@@ -1,3 +1,4 @@
+import { legs, cycleSpeed } from './maya/paws.js';
 import { face } from './maya/face.js';
 import { groom } from './maya/fur.js';
 import * as T from 'three';
@@ -56,54 +57,6 @@ function coat(ctx) {
       );
   };
   return mat;
-}
-function legs(model, procedural) {
-  const legs = [];
-  for (const end of [
-    'front_leg_foot_l',
-    'front_leg_foot_r',
-    'back_leg_toe_l',
-    'back_leg_toe_r',
-  ]) {
-    const paw = model.getObjectByName(end);
-    procedural.push(paw.parent, paw.parent.parent, paw.parent.parent.parent);
-    legs.push({ paw, lock: new T.Vector3(), planted: false });
-  }
-  const p = new T.Vector3(),
-    goal = p.clone(),
-    pivot = p.clone(),
-    a = p.clone(),
-    b = p.clone(),
-    q = new T.Quaternion(),
-    identity = new T.Quaternion();
-  return (ground, walking) => {
-    model.updateMatrixWorld(true);
-    for (const leg of legs) {
-      const { paw } = leg;
-      paw.getWorldPosition(p);
-      if (p.y > ground + 0.055) {
-        leg.planted = false;
-        continue;
-      }
-      goal.copy(p);
-      goal.y = ground + 0.021;
-      if (!leg.planted || !walking || leg.lock.distanceTo(goal) > 0.095)
-        leg.lock.copy(goal);
-      leg.planted = true;
-      for (let joint = paw.parent, i = 0; i < 3; i++, joint = joint.parent) {
-        joint.getWorldPosition(pivot);
-        joint.parent.getWorldQuaternion(q).invert();
-        a.copy(paw.getWorldPosition(p))
-          .sub(pivot)
-          .normalize()
-          .applyQuaternion(q);
-        b.copy(leg.lock).sub(pivot).normalize().applyQuaternion(q);
-        q.setFromUnitVectors(a, b);
-        joint.quaternion.premultiply(q.slerp(identity, 0.63));
-        joint.updateMatrixWorld(true);
-      }
-    }
-  };
 }
 registerSystem({
   id: 'maya',
@@ -192,7 +145,7 @@ registerSystem({
         ear = model.getObjectByName('ear_1_l');
         head = model.getObjectByName('head');
         procedural.push(head, tail, ear);
-        plant = legs(model, procedural);
+        plant = legs(model, procedural, T);
         mixer = new T.AnimationMixer(model);
         clips = Object.fromEntries(
           g.animations.map((c) => [c.name, mixer.clipAction(c)]),
@@ -229,6 +182,8 @@ registerSystem({
       let pose =
         awake < 0.3 ? 'sleep' : state.sit ? 'sit' : pet ? 'idle-alert' : 'idle';
       let target = p;
+      const x0 = pos.x,
+        z0 = pos.z;
       if (
         pose === 'idle' &&
         d > (route.length ? 1.16 : 1.46) &&
@@ -262,7 +217,8 @@ registerSystem({
         const delta =
           Math.atan2(target.x - pos.x, target.z - pos.z) - dog.rotation.y;
         dog.rotation.y +=
-          Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 9);
+          Math.atan2(Math.sin(delta), Math.cos(delta)) *
+          (1 - Math.exp(-dt * 9));
       }
       if (Object.hasOwn(clips, ctx.params.get('maya')))
         pose = ctx.params.get('maya');
@@ -277,6 +233,10 @@ registerSystem({
       // track may skip updating its property when the sample is unchanged.
       for (const b of procedural)
         if (b.userData.base) b.quaternion.copy(b.userData.base);
+      current.timeScale = cycleSpeed(
+        current,
+        dt ? Math.hypot(pos.x - x0, pos.z - z0) / dt : 0,
+      );
       mixer.update(dt);
       // Offsets measured from the lowest skinned vertices over each rest clip.
       const curl =
@@ -293,7 +253,7 @@ registerSystem({
       ear.rotation.x += Math.sin(time * 6) * 0.067;
       if (pet) head.rotation.z += 0.33 * Math.sin(pet * Math.PI * 0.5);
       if (pose === 'walk' || pose === 'trot' || pose === 'idle')
-        plant(ctx.O.y, pose !== 'idle');
+        plant(ctx.O.y, pose !== 'idle', current);
     };
     this.dispose = () => {
       gone = true;

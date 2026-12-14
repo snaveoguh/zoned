@@ -8,19 +8,36 @@ and the CC0 [Mesh2Motion fox skeleton and 21 clips](https://github.com/Mesh2Moti
 Three r183.1 GLTFLoader, SkeletonUtils and meshopt decoder are the stock engine addons.
 The rig fits the reshaped and subdivided model by automatic weights. To rebuild in a scratch directory, put husky.blend, skeleton.glb and the 21 animation GLBs there. Run build.py with bpy 5.3.1, then pack.mjs with @gltf-transform/core, @gltf-transform/extensions and meshoptimizer available. Move maya.glb to assets/maya. The packer expands normalized quaternion data before recompression and keeps only rotations and hip translation.
 
-K toggles sit and follow. Look down at Maya and press E to pet. Try &maya=sleep or &maya=howl to inspect a clip. The player wakes before follow starts. Paw correction uses short CCD chains near the flat floor. The navigation grid is for the flat only. No stairs, dynamic navmesh or obstacle avoidance for loose rubble. Coat colour and sheen, eye surfaces and guard hairs are procedural. Pose comparisons include close camera views. This remains a stylized canine, especially around the eyes and muzzle.
+K toggles sit and follow. Look down at Maya and press E to pet. Try &maya=sleep or &maya=howl to inspect a clip. The player wakes before follow starts. Paw correction uses two-segment leg solves against the flat floor. The navigation grid is for the flat only. No stairs, dynamic navmesh or obstacle avoidance for loose rubble. Coat colour and sheen, eye surfaces and guard hairs are procedural. Pose comparisons include close camera views. This remains a stylized canine, especially around the eyes and muzzle.
 
 
 ### Rendering and interaction
 
 The 922,236-byte GLB loads asynchronously after the first bake. A single skinned body and one attached layer of tapered hair tufts use the same rest-space coat shader. Head details are two merged meshes. The skinned body and tufts use conservative bounds so shadow and camera passes can cull them. The tuft draw drops out beyond about 4.7 m. The coat and face use the engine’s probe lighting and box-projected reflection. Motion, skinning, groom and shaders are all in the browser at runtime.
 
-Maya tilts her head and wags when petted. Petting a seated dog preserves stay. The gesture animates the dog only. The sit animation holds its last pose. Foot locks release on paw lift or when the hip moves past the reach tolerance. Pathfinding smooths out grid corners but she can still brush furniture while turning, and a sustained walk may show some paw sliding. The GLB contains the other clips for inspection by URL.
+Maya tilts her head and wags when petted. Petting a seated dog preserves stay. The gesture animates the dog only. The sit animation holds its last pose. Each paw follows its own contact phase, with the pads kept flat in stance and free to roll during the swing. Pathfinding smooths out grid corners but she can still brush furniture while turning, and a sustained walk may show some paw sliding. The GLB contains the other clips for inspection by URL.
 
 The shots directory includes an empty-floor baseline, an awake portrait, a seated pose, sleep and howl. The portraits use a close camera, hidden player mesh and the regular post chain at 1920×1080 with fast GI and low quality. The light from the window washes out some flank markings. The seated pose reads as a high crouch from some angles. The face is stylized, the coat still has some visible triangles at the silhouette, and the sleeping dog can clip the floor slightly. The integrated branch benchmark is reported separately.
 
 Brief: `docs/zoneone/briefs/maya.md` + `docs/zoneone/briefs/ONE-SHOT.md` (no saves; reset on `run:started`;
 `ctx.run.persist` only if the core session's `run.js` exists).
+
+### Paw contact regression
+
+Run `node --test scripts/zoneone/tests/paws.mjs`. The test loads the shipped meshopt GLB through the vendored GLTFLoader, applies the runtime groom and measures each skinned paw during straight travel. Each row below covers four simulated seconds, excluding the first second. Contact requires the foot or toe joint to be within 36 mm of the ground on two consecutive frames. Slip is the mean horizontal speed of the centroid of every 45th vertex in the sole region (bind-space y below 0.05). The height range is the lowest of those samples in each contact frame.
+
+| Movement | Step rate | Mean slip before → after (m/s) | Lowest sampled sole before → after (mm) |
+| --- | ---: | ---: | ---: |
+| Walk at 1.08 m/s | 20 Hz | 0.424 → 0.014 | −87.6 → 2.5 |
+| Walk at 1.08 m/s | 60 Hz | 0.430 → 0.042 | −92.8 → 2.5 |
+| Trot at 2.15 m/s | 20 Hz | 1.146 → 0.023 | −95.2 → 2.5 |
+| Trot at 2.15 m/s | 60 Hz | 1.311 → 0.036 | −95.2 → 2.5 |
+
+The old solve from `450b3a1` failed all four slip tests. It ran the 0.917 s walk and 0.625 s trot loops at their authored rate regardless of speed, and rotating joints near contact could tip the pad into the floor. The new 0.635 m walk and 0.645 m trot strides advance with actual displacement, giving 1.70 and 3.33 full cycles per second respectively. Each target moves backward at the approach speed while planted. A smooth forward sweep and arch lift return it before the next step. Knee bend directions differ between forelegs and hindlegs. Ankle rotation blends toward its rest alignment in stance.
+
+The tests require mean sole and joint slip under 0.10 m/s with at least one-quarter of frames in contact. The lowest sampled point must stay between −8 and +28 mm during contact. These are sparse samples on a level floor. Fast turns, starting or stopping, loose debris and stairs are outside the measured bounds. Sleep, howl and sit bypass this gait layer.
+
+[Before](shots/paws/before.png) and [after](shots/paws/after.png) show frame 54 at 60 Hz from a fixed camera. The [contact sheet](shots/paws/stride.jpg) samples every six frames from 30 to 72, with the old walk in the top two rows and the new walk below. Maya was already awake for the second pass and is 162 mm farther along the same path. The gait phases differ. Direct sunlight clips the bright fur, so use these views to judge leg movement.
 
 ## Original research and design notes
 
