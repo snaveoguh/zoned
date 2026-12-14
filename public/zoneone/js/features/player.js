@@ -271,6 +271,78 @@ registerSystem({
           s * key(8, sip) * scoop,
         );
       }
+      const route = ctx.state.parkour;
+      if (route?.move) {
+        state.action = route.move;
+        const climb = route.move === 'climb' || route.move === 'descend';
+        const slide = route.move === 'slide';
+        const f = route.move === 'descend' ? 1 - route.phase : route.phase;
+        const w = smoothstep(f, 0, 0.21) * (1 - smoothstep(f, 0.75, 1));
+        const pull = smoothstep(f, 0.32, 0.69);
+        const blend = (angle, target) => lerp(angle, target, w);
+        parts.Pelvis.rotation.y = blend(
+          yaw,
+          slide ? 0.39 : climb ? -0.08 : 0.48,
+        );
+        parts.Pelvis.position.y = blend(
+          parts.Pelvis.position.y,
+          slide ? 0.29 : climb ? 0.9 - 0.24 * pull : 0.66,
+        );
+        parts.Spine.rotation.x = blend(
+          parts.Spine.rotation.x,
+          slide ? -0.46 : climb ? 0.07 + 0.66 * pull : 0.59,
+        );
+        parts.Spine.rotation.z = blend(
+          parts.Spine.rotation.z,
+          slide ? -0.31 : climb ? 0.04 : 0.29,
+        );
+        parts.Skull.rotation.x = blend(
+          parts.Skull.rotation.x,
+          slide ? 0.4 : climb ? -0.52 : -0.32,
+        );
+        for (const l of ['L', 'R']) {
+          const left = l === 'L',
+            sign = left ? -1 : 1;
+          const arm = parts[l + 'Shoulder'].rotation;
+          const leg = parts[l + 'Hip'].rotation;
+          const knee = parts[l + 'Knee'].rotation;
+          const el = parts[l + 'Elbow'].rotation;
+          arm.x = blend(
+            arm.x,
+            climb
+              ? -2.51 + 2.24 * pull
+              : slide
+                ? left
+                  ? 0.16
+                  : -0.96
+                : left
+                  ? -0.82
+                  : 0.56,
+          );
+          arm.z = blend(arm.z, sign * (climb ? 0.16 : slide ? 0.49 : 0.64));
+          el.x = blend(
+            el.x,
+            climb ? -0.28 - 1.07 * Math.sin(pull * Math.PI) : -0.42,
+          );
+          leg.x = blend(
+            leg.x,
+            slide
+              ? left
+                ? -2.21
+                : -1.47
+              : climb
+                ? (left ? -1.44 : -0.53) - 0.39 * pull
+                : left
+                  ? -1.96
+                  : -1.1,
+          );
+          leg.z = blend(leg.z, sign * (climb ? 0.14 : 0.32));
+          knee.x = blend(
+            knee.x,
+            slide ? (left ? 1.51 : 0.28) : climb ? (left ? 1.65 : 0.95) : 1.87,
+          );
+        }
+      }
     };
     this.dispose = () => {
       disposed = true;

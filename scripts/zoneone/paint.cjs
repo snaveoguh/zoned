@@ -1,4 +1,4 @@
-// Offline art source. Run with the 1K ambientCG GraffitiSet001 opacity mask.
+// Offline art source. Run with the 4K ambientCG GraffitiSet001 opacity mask.
 const { chromium } = require('playwright'),
   fs = require('node:fs');
 (async () => {
@@ -19,12 +19,7 @@ const { chromium } = require('playwright'),
     const g = canvas.getContext('2d');
     const ink = '#130f10',
       ash = '#f6eed4',
-      blood = '#ce2517',
-      turq = '#459a96';
-    const fill = (p, c) => {
-      g.fillStyle = c;
-      g.fill(new Path2D(p), 'evenodd');
-    };
+      blood = '#701d15';
     function stroke(p, c, s, blur = 0) {
       g.lineJoin = 'round';
       g.lineCap = 'round';
@@ -35,73 +30,28 @@ const { chromium } = require('playwright'),
       g.stroke(new Path2D(p));
       g.shadowBlur = 0;
     }
-    function dot(x, y, rad, c) {
-      g.fillStyle = c;
-      g.beginPath();
-      g.arc(x, y, rad, 0, Math.PI * 2);
-      g.fill();
-    }
-    function burst(x, y, c, n = 160) {
-      for (let i = 0; i < n; i++) {
-        let a = r() * Math.PI * 2,
-          l = r() ** 2 * 148;
-        g.globalAlpha = 0.15 + r() * 0.82;
-        dot(
-          x + Math.cos(a) * l,
-          y + Math.sin(a) * l * 0.66,
-          0.3 + r() ** 5 * 7,
-          c,
-        );
-      }
-      g.globalAlpha = 1;
-    }
-    function leak(x, y, len, c) {
-      g.globalAlpha = 0.65 + r() * 0.32;
-      const a = x + 2 * r() - 1,
-        b = y + len;
-      const s = 1 + r() * 4;
-      stroke(
-        'M' +
-          x +
-          ' ' +
-          y +
-          ' Q' +
-          a +
-          ' ' +
-          (y + len * 0.55) +
-          ' ' +
-          a +
-          ' ' +
-          b,
-        c,
-        s,
-        1,
-      );
-      dot(a, b, s * 0.9, c);
-      g.globalAlpha = 1;
-    }
     function tag(i, x, y, width, c, opacity, rotate = 0) {
       const t = document.createElement('canvas');
-      t.width = t.height = 256;
+      t.width = t.height = 1024;
       const a = t.getContext('2d');
       a.drawImage(
         mask,
-        (i % 4) * 256,
-        Math.floor(i / 4) * 256,
-        256,
-        256,
+        (i % 4) * 1024,
+        Math.floor(i / 4) * 1024,
+        1024,
+        1024,
         0,
         0,
-        256,
-        256,
+        1024,
+        1024,
       );
-      const pixels = a.getImageData(0, 0, 256, 256);
+      const pixels = a.getImageData(0, 0, 1024, 1024);
       for (let j = 0; j < pixels.data.length; j += 4)
         pixels.data[j + 3] = pixels.data[j];
       a.putImageData(pixels, 0, 0);
       a.globalCompositeOperation = 'source-in';
       a.fillStyle = c;
-      a.fillRect(0, 0, 256, 256);
+      a.fillRect(0, 0, 1024, 1024);
       g.save();
       g.translate(x, y);
       g.rotate(rotate);
@@ -169,121 +119,70 @@ const { chromium } = require('playwright'),
       const p = g.getImageData(0, 0, w, h);
       for (let j = 3; j < p.data.length; j += 4)
         p.data[j] =
-          Math.floor((p.data[j] * (0.84 + r() ** 12 * 0.2)) / 24) * 24;
+          Math.floor((p.data[j] * (0.63 + r() ** 1.6 * 0.4)) / 24) * 24;
       g.putImageData(p, 0, 0);
       const file = canvas.toDataURL('image/webp', 0.8).split(',')[1];
       g.clearRect(0, 0, w, h);
       return file;
     }
-    tag(1, 44, 90, 385, ink, 0.59, 0.12);
-    tag(14, 1000, 59, 410, '#73261a', 0.6, -0.15);
-    const word = [
-      'M85 349L197 285L333 251L365 408L438 219L559 210L426 303L396 320L442 309L364 563L298 589L255 404L201 584L113 622L165 520L111 533L188 473L234 315Z',
-      'M448 429Q509 224 667 217Q819 208 680 468Q624 581 458 560Q366 543 448 429ZM515 473Q571 504 635 333Q597 276 515 473Z',
-      'M669 339L743 221Q1110 133 962 333L873 388L1008 559L867 520L802 410L749 548L652 570L753 309ZM830 281L805 346Q985 261 830 281Z',
-      'M907 484L1179 182L1251 230L1231 469L1382 428L1185 591L1194 554L1106 569L1122 460L1043 470L986 553L903 528L969 454L904 475ZM1092 398L1147 381L1162 300Z',
-    ];
-    const sweep = 'M149 350Q534 158 1217 184M160 544Q753 431 1324 481';
-    stroke(sweep, ink, 46, 49);
-    for (let i = 0; i < 36; i++) {
-      const x = 115 + r() * 1160,
-        y = 290 + r() * 232;
-      dot(x, y, 13 + r() * 95, i % 3 === 0 ? turq : ink);
-    }
-    for (let i = 0; i < 19; i++)
-      burst(173 + r() * 1140, 180 + r() * 367, i % 4 === 0 ? blood : ink);
-    for (let i = 0; i < 45; i++)
-      leak(
-        178 + r() * 1000,
-        430 + r() * 57,
-        r() ** 1.15 * 226 + 31,
-        i % 5 === 0 ? turq : ink,
-      );
-    for (let l = 0; l < 2; l++) {
-      g.save();
-      g.translate(-16, 25);
-      for (const p of word) stroke(p, l ? ink : turq, l ? 42 : 57, 3);
-      g.restore();
-    }
-    const grad = g.createLinearGradient(0, 199, 25, 554);
-    grad.addColorStop(0, '#ff9051');
-    grad.addColorStop(0.35, '#f34523');
-    grad.addColorStop(0.55, blood);
-    grad.addColorStop(1, '#731922');
-    for (const p of word) {
-      stroke(p, ink, 23);
-      fill(p, grad);
-      g.save();
-      g.clip(new Path2D(p), 'evenodd');
-      for (let i = 0; i < 52; i++) {
-        const y = 300 + r() * 260;
-        dot(r() * 1280, y, r() ** 2 * 12, '#ff8254');
-      }
-      g.restore();
-    }
-    stroke(
-      'M177 310L318 266L328 304 M394 390L433 304 M484 372Q557 226 666 231M719 295L752 233Q920 196 962 227 M1035 359L1182 200L1210 213 M1116 525L1123 478',
-      ash,
-      7,
-      5,
-    );
-    stroke(
-      'M125 599L201 563M477 530Q555 568 637 490 M825 440L865 503L915 519M971 525L1017 470',
-      '#ff6841',
-      5,
-    );
-    stroke('M284 638Q663 529 1161 602L1036 630Q1199 592 1358 590', ink, 14, 7);
-    stroke('M247 657Q732 534 1069 601', blood, 8);
-    line('WHERE IS', 367, 112, 656, 103, ink, 23, -0.06);
-    line('WHERE IS', 367, 112, 656, 103, ash, 13, -0.06);
-    stroke(
-      'M1240 235C1408 13 1574 261 1371 337L1349 391 M1335 438L1322 457',
-      ink,
-      37,
-      18,
-    );
-    stroke(
-      'M1240 235C1408 13 1574 261 1371 337L1349 391 M1335 438L1322 457',
-      ash,
-      21,
-      5,
-    );
-    tag(15, 1250, 477, 232, ink, 0.91, -0.04);
+    // Tiers of old paint and over-writing. Every large mark is an atlas crop.
+    tag(4, 91, -86, 865, '#41413b', 0.64, 0.045);
+    tag(1, 885, -45, 575, ink, 0.93, 0.078);
+    tag(14, 63, 128, 605, '#6e261b', 0.86, 0.055);
+    tag(15, 734, 241, 516, ash, 0.91, -0.08);
+    tag(11, 1189, 344, 289, ink, 0.92, -0.11);
+    // One pass with an almost-empty marker, squeezed in below the throw-up.
+    const plea =
+      'M340 508Q341 630 370 533L380 591L399 510 M406 532L401 594 M434 523L427 605 M397 565L443 555 M480 524L451 536L446 595L485 586M445 564L470 555 M494 529L492 590M487 537C531 498 552 530 497 554L538 591 M575 515L545 528L541 588L582 581M538 552L565 542 M632 509L620 578 M680 507C574 555 746 540 643 580 M728 591L734 500L766 573L778 485 M819 498C780 481 763 607 811 558Q845 495 806 500 M846 489L837 568M830 503C888 462 895 517 844 520L889 565 M894 581L933 479L945 568 M891 540L963 522 M972 498Q1034 440 997 514L987 540 M983 562L982 566';
+    stroke(plea, ink, 6, 4);
+    g.save();
+    g.translate(1, 2);
+    g.globalAlpha = 0.44;
+    stroke(plea, ink, 3);
+    g.restore();
     const nora = finish();
-    line('THE HAZE IS', 189, 132, 1149, 119, ink, 13);
-    line('IN THE RAIN', 211, 290, 1111, 122, ink, 12);
-    stroke('M430 440L1360 357M965 414L1342 377', blood, 13, 3);
-    line('BOIL IT. FILTER IT. DONT TRUST IT', 94, 487, 1370, 81, ink, 7);
+    tag(0, 1100, 183, 361, ink, 0.62, -0.05);
+    tag(10, 33, 354, 333, '#5b1d14', 0.77, 0.14);
+    line('THE HAZE IS IN THE RAIN', 146, 171, 1176, 116, ink, 8, -0.068);
+    line(
+      'BOIL IT. FILTER IT. DONT TRUST IT',
+      180,
+      332,
+      939,
+      76,
+      ink,
+      7,
+      -0.035,
+    );
     for (let n = 0; n < 19; n++) {
-      const x = 391 + Math.floor(n / 4) * 167 + (n % 4) * 31;
+      const x = 401 + Math.floor(n / 4) * 133 + (n % 4) * 24;
       stroke(
-        'M' + x + ' ' + (590 + r() * 16) + 'l-18 ' + (78 + r() * 17),
+        'M' + x + ' ' + (478 + r() * 29) + 'l-13 ' + (81 + r() * 19),
         ink,
-        8,
+        6,
       );
-      if (n % 4 === 3) stroke('M' + (x - 149) + ' 676l172 -87', blood, 10);
+      if (n % 4 === 3) stroke('M' + (x - 101) + ' 544l133 -43', blood, 9);
     }
     const rain = finish();
-    tag(5, 891, 17, 521, ink, 0.38, 0.04);
-    tag(10, 35, 160, 448, ink, 0.6, 0.04);
-    line('AGENDA 33', 211, 125, 1158, 191, ink, 19, 0.024);
-    stroke('M167 150L1374 285M1426 112L175 344', blood, 14, 6);
-    for (let j = 0; j < 12; j++) burst(295 + r() * 987, 220 + r() * 328, ink);
-    for (let j = 0; j < 28; j++)
-      leak(360 + r() * 789, 407 + r() * 61, 70 + r() * 194, ink);
-    stroke('M410 505Q770 428 1118 422', ink, 191, 26);
-    line('LIES', 345, 343, 910, 278, '#ffc43a', 25, -0.111);
-    stroke('M233 692Q510 581 1238 599L1004 653', '#ffc43a', 16, 11);
-    tag(1, 1129, 407, 332, blood, 0.94, -0.22);
+    tag(8, 60, -12, 616, ink, 0.87, 0.056);
+    tag(6, 578, -130, 839, '#36322b', 0.56, -0.02);
+    tag(13, 1023, 177, 479, ink, 0.93, 0.032);
+    tag(2, 35, 308, 380, ash, 0.7, -0.07);
+    line('AGENDA 33', 464, 372, 498, 77, ink, 8, 0.01);
+    stroke('M428 475L1001 354', blood, 7);
+    stroke(
+      'M633 438L601 586L709 543 M750 428L702 575M831 444Q741 450 785 492Q721 575 806 535M903 433C716 503 1009 434 818 546',
+      blood,
+      13,
+      7,
+    );
     const lies = finish();
-    line('THEY ARE NOT', 189, 155, 1197, 176, ink, 12);
-    line('SAVING US', 132, 396, 1278, 213, ink, 17);
-    stroke('M140 666Q757 541 1417 557L1014 627', blood, 15, 11);
-    for (let j = 0; j < 19; j++) {
-      const t = r();
-      leak(140 + 1234 * t, 666 - 250 * t + 141 * t * t, 14 + r() * 73, blood);
-    }
-    tag(14, 1051, 522, 335, ink, 0.8, -0.18);
+    tag(7, 690, -56, 738, ink, 0.88, 0.078);
+    tag(3, 94, 222, 459, '#401f18', 0.78, -0.03);
+    tag(5, 93, -47, 519, ink, 0.78, -0.07);
+    line('THEY ARE NOT', 516, 446, 611, 74, ink, 8, -0.037);
+    line('SAVING US', 576, 533, 484, 83, ink, 10, -0.022);
+    tag(15, 1146, 362, 301, '#68251b', 0.86, 0.077);
     return { nora, rain, lies, warning: finish() };
   }, masks);
   for (const [name, img] of Object.entries(art))

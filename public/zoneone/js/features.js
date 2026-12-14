@@ -29,6 +29,7 @@ import './features/maya.js';
 // n
 // o
 // p
+import './features/parkour.js';
 import './features/player.js';
 // q
 // r
