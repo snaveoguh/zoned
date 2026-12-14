@@ -1,5 +1,5 @@
 {
-  "name": "zone-one",
+  "name": "zoned",
   "private": true,
   "description": "ZONE ONE: photoreal browser game, custom three.js engine (no build step)",
   "scripts": {
