@@ -1,0 +1,339 @@
+import * as T from 'three';
+import { registerSystem } from '../systems.js';
+import { estate } from './city/layout.js';
+
+// A single facade per block. Each cell is a flat with a virtual room behind the glass.
+const facade = {
+  vertexShader: `
+varying vec3 p,n,local; varying float seed;
+void main(){
+vec4 world=instanceMatrix*vec4(position,1.);
+p=world.xyz; local=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+seed=instanceMatrix[3].x;
+n=normalize(mat3(instanceMatrix)*normal);
+gl_Position=projectionMatrix*viewMatrix*world;}`,
+  fragmentShader: `
+uniform sampler2D concrete;
+uniform float night;
+varying vec3 p,n,local; varying float seed;
+float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+void main(){
+vec3 eye=normalize(cameraPosition-p);
+float dist=distance(cameraPosition,p);
+vec3 u=normalize(vec3(n.z+.0001,0.,-n.x));
+vec2 st=vec2(dot(p,u),p.y);
+vec2 grid=st/vec2(2.75+fract(seed*.17),2.94);
+vec2 b=fract(grid),id=floor(grid);
+float k=hash(id+seed), row=hash(vec2(id.x,seed));
+float runoff=texture2D(concrete,st*vec2(.11,.018)).r;
+float stone=texture2D(concrete,st*.29).r;
+float ao=(.45+.55*smoothstep(0.,55.,p.y))*(.6+.4*smoothstep(0.,.35,1.-b.y));
+vec3 c=vec3(.82,.72,.61)*(.035+.27*stone+.16*runoff)*ao*(.62+.55*row);
+c*=.65+1.7*max(0.,dot(n,vec3(-.9,.3,.32)));
+c*=mix(vec3(1.),vec3(.032,.065,.13),night);
+if(n.y>.5){
+ c=vec3(.22,.21,.2)*(.2+texture2D(concrete,p.xz*.09).r)*mix(1.,.055,night);
+}else if(row>.105 && b.x>.105 && b.x<.9 && b.y>.18 && b.y<.88){
+ vec2 q=(b-vec2(.105,.18))/vec2(.795,.7);
+ vec2 ray=-vec2(dot(eye,u),eye.y)/max(.05,dot(n,eye));
+ vec2 t=(step(vec2(0.),ray)-q)/(ray+.00001);
+ float z=min(.85,min(t.x,t.y));
+ vec2 room=q+ray*z;
+ float shade=(.28+.6*room.y)*(.5+z)*(.45+.55*step(.16,room.x));
+ float slat=step(.94,fract(q.y*9.))*step(k,.35);
+ float frame=step(.022,abs(q.x-.5))*step(.022,abs(q.y-.76));
+ float lit=step(k,mix(.058,.62,night));
+ vec3 lamp=mix(vec3(1.,.4,.105),vec3(.26,.82,1.),step(.42,hash(id+12.)));
+ c=vec3(.021,.031,.038)*(.5+k)*mix(1.,.075,night)+
+ lamp*lit*shade*(.4+hash(id+3.))*mix(.65,.18,night);
+ c*=mix(.15,1.,frame)*(1.-.62*slat);
+}
+if(dist>650.) c=mix(c,vec3(.095,.087,.078)*mix(1.,.08,night),smoothstep(650.,1700.,dist)*.82);
+gl_FragColor=vec4(c,1.);
+}`,
+};
+
+function letters(word) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 1024;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#091015';
+  g.fillRect(0, 0, 128, 1024);
+  g.strokeStyle = '#ef9b5a';
+  g.lineWidth = 4;
+  g.strokeRect(6, 6, 116, 1012);
+  g.font = 'bold 102px sans-serif';
+  g.textAlign = 'center';
+  g.fillStyle = '#ff9150';
+  for (let i = 0; i < word.length; i++)
+    g.fillText(word[i], 64, 545 + (i - (word.length - 1) / 2) * 132);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+
+function populate(ctx, root, night) {
+  const mat = new T.ShaderMaterial({
+    ...facade,
+    uniforms: { night, concrete: { value: ctx.mats.facade.map } },
+  });
+  const blocks = [],
+    trim = [],
+    foam = [],
+    pose = new T.Object3D();
+  function add(list, x, y, z, w, h, d, ry = 0) {
+    pose.position.set(x, y, z);
+    pose.scale.set(w, h, d);
+    pose.rotation.y = ry;
+    pose.updateMatrix();
+    list.push(pose.matrix.clone());
+  }
+  function batch(list, material, name) {
+    const m = new T.InstancedMesh(new T.BoxGeometry(), material, list.length);
+    list.forEach((a, i) => m.setMatrixAt(i, a));
+    m.name = name;
+    root.add(m);
+  }
+  estate().forEach(([x, z, w, d, h], i) => {
+    add(blocks, x, h / 2, z, w, h, d);
+    add(
+      blocks,
+      x + w * 0.16,
+      h * 0.56,
+      z - d * 0.12,
+      w * 0.49,
+      h * 1.12,
+      d * 0.61,
+    );
+    if (Math.hypot(x, z) > 410) return;
+    add(trim, x, h, z, w + 0.7, 0.55, d + 0.7);
+    for (let j = 0; j < 5; j++)
+      add(trim, x - w * 0.3, h + 1, z + d * (j - 2) * 0.17, 4, 2, 2.2);
+    add(trim, x, h * 1.12 + 6, z, 0.21, 12, 0.21);
+    add(trim, x, h * 1.12, z, w * 0.18, 1, d * 0.24);
+    add(foam, x, 1.41, z, w + 3, 0.02, d + 3);
+    if (Math.hypot(x, z) > 225) return;
+    const side = x < 0 ? 1 : -1;
+    for (let j = -1; j <= 1; j++)
+      add(
+        trim,
+        x + side * (w / 2 + 0.16),
+        h / 2,
+        z + d * 0.39 + j * 0.44,
+        0.32,
+        h,
+        0.3,
+      );
+    for (let y = 3; y < h; y += 2.94) {
+      add(trim, x + side * (w / 2 + 0.6), y, z - d * 0.15, 1.6, 0.21, d * 0.55);
+      add(
+        trim,
+        x + side * (w / 2 + 1.33),
+        y + 0.5,
+        z - d * 0.15,
+        0.14,
+        0.85,
+        d * 0.55,
+      );
+    }
+    if (i < 6) {
+      const sign = new T.Mesh(
+        new T.PlaneGeometry(4, 32),
+        new T.MeshBasicMaterial({
+          map: letters(['VESPER', 'ORIEL', 'VALE', 'NIVAL', 'SILT', 'AERA'][i]),
+          color: new T.Color(3, 3, 3),
+        }),
+      );
+      sign.rotation.y = (side * Math.PI) / 2;
+      sign.position.set(x + side * (w / 2 + 0.62), h * 0.73, z + d * 0.276);
+      root.add(sign);
+    }
+  });
+  for (let j = 0; j < 520; j++) {
+    const a = j * 2.4,
+      r = 12 + 144 * Math.abs(Math.sin(j * 5.33));
+    add(
+      trim,
+      r * Math.cos(a),
+      1.43,
+      r * Math.sin(a),
+      0.2 + 0.4 * Math.abs(Math.sin(j)),
+      0.12,
+      0.25 + (j % 6) * 0.22,
+      j,
+    );
+  }
+  batch(blocks, mat, 'tenements');
+  batch(
+    trim,
+    new T.MeshStandardMaterial({
+      color: 0x514a44,
+      roughness: 0.31,
+      envMap: ctx.env.sky,
+    }),
+    'service',
+  );
+  batch(
+    foam,
+    new T.ShaderMaterial({
+      uniforms: { wave: { value: ctx.exterior.nrm }, clock },
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `varying vec2 v;varying vec3 p;void main(){v=uv;p=(instanceMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+      fragmentShader: `varying vec2 v;varying vec3 p;uniform float clock;uniform sampler2D wave;void main(){float f=texture2D(wave,p.xz*.073+clock*.01).x;gl_FragColor=vec4(.45,.48,.4,smoothstep(.45,.9,f)*smoothstep(.45,.5,min(v.x,1.-v.x)+.46)*smoothstep(.0,.06,min(v.y,1.-v.y))*.6);}`,
+    }),
+    'surf',
+  );
+  return mat;
+}
+const clock = { value: 0 };
+// A cached planar reflection, refreshed only when the camera moves.
+// The mirrored camera sees the exterior layer alone.
+function flood(ctx, night) {
+  const { water, nrm } = ctx.exterior,
+    old = water.material;
+  const rt = new T.WebGLRenderTarget(512, 288, { type: T.HalfFloatType });
+  const mirror = ctx.camera.clone(),
+    vp = new T.Matrix4(),
+    last = new T.Matrix4(),
+    look = new T.Vector3();
+  mirror.layers.set(ctx.layers.EXTERIOR);
+  const mat = new T.ShaderMaterial({
+    uniforms: {
+      night,
+      wave: { value: nrm },
+      clock,
+      mirrorVP: { value: vp },
+      reflection: { value: rt.texture },
+    },
+    vertexShader: `varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform sampler2D wave,reflection;uniform mat4 mirrorVP;uniform float clock,night;varying vec3 p;
+ void main(){
+ vec2 w=texture2D(wave,p.xz*.027+clock*vec2(.008,.002)).xy-.5;
+ w+=.45*(texture2D(wave,p.zx*vec2(.156,.091)-clock*.012).xy-.5);
+ vec4 h=mirrorVP*vec4(p,1.);
+ vec2 uv=clamp(.5+.5*h.xy/h.w+w*vec2(.022,.076),.002,.998);
+ vec3 r=texture2D(reflection,uv).rgb;
+ float f=pow(1.-abs(normalize(cameraPosition-p).y),3.);
+ gl_FragColor=vec4(vec3(.018,.035,.034)*(1.-.94*night)+r*(.18+.56*f),1.);
+ }`,
+  });
+  water.material = mat;
+  return {
+    draw() {
+      const { camera, renderer, scene } = ctx;
+      camera.updateMatrixWorld();
+      if (last.elements.every((a,i)=>Math.abs(a-camera.matrixWorld.elements[i])<(i>=12?.45:.042)) && mirror.aspect === camera.aspect)
+        return;
+      last.copy(camera.matrixWorld);
+      mirror.aspect = camera.aspect;
+      mirror.fov = camera.fov + 5;
+      mirror.updateProjectionMatrix();
+      mirror.position.copy(camera.position);
+      mirror.position.y = 2 * water.position.y - camera.position.y;
+      camera.getWorldDirection(look);
+      look.y *= -1;
+      mirror.lookAt(look.add(mirror.position));
+      mirror.updateMatrixWorld();
+      vp.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+      const target = renderer.getRenderTarget(),
+        auto = renderer.shadowMap.autoUpdate;
+      water.visible = false;
+      renderer.shadowMap.autoUpdate = false;
+      try {
+        renderer.setRenderTarget(rt);
+        renderer.render(scene, mirror);
+      } finally {
+        renderer.setRenderTarget(target);
+        renderer.shadowMap.autoUpdate = auto;
+        water.visible = true;
+      }
+    },
+    dispose() {
+      water.material = old;
+      mat.dispose();
+      rt.dispose();
+    },
+  };
+}
+
+registerSystem({
+  id: 'city',
+  init(ctx) {
+    const { exterior, sun, sunInfo, post, scene, GI } = ctx;
+    const group = new T.Group(),
+      night = { value: 0 };
+    const hidden = exterior.root.children.filter((m) => m.name === 'estate');
+    hidden.forEach((m) => (m.visible = false));
+    const old = exterior.blocks.material;
+    exterior.blocks.material = populate(ctx, group, night);
+    group.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
+    scene.add(group);
+    const mirror = flood(ctx, night);
+    this.update = (_, dt, time) => {
+      clock.value = time;
+      mirror.draw();
+    };
+    const original = [
+      sun.intensity,
+      sun.color.clone(),
+      sunInfo.fogCol.clone(),
+      sunInfo.ambCol.clone(),
+      post.fog.u.haze.value,
+      post.ev,
+      scene.backgroundIntensity,
+    ];
+    const walls = exterior.root.children.filter(
+      (m) => m.geometry?.parameters.openEnded,
+    );
+    walls.forEach((m) => (m.scale.y = 1.85));
+    const roof = exterior.roofs.material;
+    const rough = roof.roughness;
+    roof.roughness = 0.17;
+    this.setTime = (slot) => {
+      const dark = slot === 'night';
+      night.value = Number(dark);
+      ctx.state.city.slot = dark ? 'night' : 'golden';
+      sun.intensity = original[0] * (dark ? 0.009 : 1);
+      sun.color.copy(original[1]);
+      if (dark) sun.color.setRGB(0.25, 0.5, 1);
+      scene.backgroundIntensity = dark ? 0.003 : 1;
+      sunInfo.fogCol.copy(original[2]).multiplyScalar(dark ? 0.007 : 0.58);
+      sunInfo.ambCol.copy(original[3]);
+      if (dark) {
+        sunInfo.ambCol.set(0.002, 0.009, 0.024);
+        sunInfo.fogCol.set(0.018, 0.044, 0.091);
+      }
+      GI.giSky.value.forEach((v, i) =>
+        v.copy(ctx.sky.sh[i]).multiplyScalar(dark ? 0.025 : 1),
+      );
+      post.fog.u.haze.value = dark ? 0.00047 : 0.000215;
+      post.ev = dark ? -1.35 : -0.38;
+      ctx.events.emit('city:time', ctx.state.city.slot);
+      if (dark || ctx.state.city.ready) ctx.rebake();
+    };
+    this.setTime(ctx.params.get('city'));
+    ctx.state.city.ready = true;
+    this.dispose = () => {
+      this.setTime('golden');
+      post.ev = original[5];
+      post.fog.u.haze.value = original[4];
+      scene.backgroundIntensity = original[6];
+      sunInfo.fogCol.copy(original[2]);
+      ctx.state.city.ready = false;
+      hidden.forEach((m) => (m.visible = true));
+      walls.forEach((m) => (m.scale.y = 1));
+      roof.roughness = rough;
+      exterior.blocks.material = old;
+      mirror.dispose();
+      group.removeFromParent();
+      group.traverse((m) => {
+        m.geometry?.dispose();
+        m.material?.map?.dispose();
+        m.material?.dispose();
+        m.dispose?.();
+      });
+    };
+  },
+});
