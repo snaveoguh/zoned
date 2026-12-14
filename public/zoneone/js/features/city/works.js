@@ -57,7 +57,13 @@ export function works(root, estate, night, clock) {
     const at = (t, h, side) =>
       a.clone().lerp(b, t).addScaledVector(up, h).addScaledVector(normal, side);
     const count = Math.ceil(b.distanceTo(a) / 5);
-    beam(a, b, width, grey, 0.62);
+    // Align the road bed to the abutments even on oblique crossings.
+    piece(
+      a.clone().lerp(b, 0.5).toArray(),
+      [width, 0.62, b.distanceTo(a)],
+      grey,
+      new T.Quaternion().setFromAxisAngle(up, Math.atan2(b.x - a.x, b.z - a.z)),
+    );
     for (const side of [-1, 1]) {
       const s = side * width * 0.5;
       for (const y of [-1.55, -0.4, 0.8, 1.31])
@@ -186,6 +192,36 @@ export function works(root, estate, night, clock) {
     new T.MeshStandardMaterial({ metalness: 0.28, roughness: 0.39 }),
   );
   batch(lights, new T.MeshBasicMaterial());
+  // Scatter a little light through spray around each working lamp.
+  const glow = new T.BufferGeometry(),
+    positions = [],
+    rgb = [];
+  for (const [m, c] of lights) {
+    positions.push(...m.elements.slice(12, 15));
+    rgb.push(c.r, c.g, c.b);
+  }
+  glow.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  glow.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
+  const halos = new T.Points(
+    glow,
+    new T.ShaderMaterial({
+      transparent: true,
+      vertexColors: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      uniforms: { night },
+      vertexShader: `varying vec3 lamp;void main(){
+      vec4 mv=modelViewMatrix*vec4(position,1.);
+      lamp=color*exp(mv.z*.004);
+      gl_PointSize=clamp(3900./max(1.,-mv.z),1.,92.);
+      gl_Position=projectionMatrix*mv;
+    }`,
+      fragmentShader: `varying vec3 lamp;uniform float night;
+    void main(){float r=length(gl_PointCoord-.5);
+    gl_FragColor=vec4(lamp,night*.38*exp(-14.*r));}`,
+    }),
+  );
+  root.add(halos);
   // Slanting rain stays outside the building, follows the air over the canal.
   const g = new T.BufferGeometry(),
     pts = [];
@@ -193,7 +229,7 @@ export function works(root, estate, night, clock) {
     const x = -1 - rand() ** 2 * 49,
       y = rand() * 31,
       z = (rand() - 0.5) * 63;
-    pts.push(x, y, z, x + 0.021, y - 0.12 - rand() * 0.19, z + 0.034);
+    pts.push(x, y, z, x, y, z);
   }
   g.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
   const rain = new T.LineSegments(
@@ -206,8 +242,9 @@ export function works(root, estate, night, clock) {
  vec3 p=position;
  float speed=8.+fract(float(gl_VertexID/2)*.328)*6.;
  p.y=mod(p.y-clock*speed,31.)+45.;
+ if(gl_VertexID%2==1)p+=vec3(.021,-.2,.034);
  p.x+=sin(clock+position.z)*.5;
- a=.26*smoothstep(0.,2.,-p.x)*exp(p.x*.055);
+ a=smoothstep(0.,.5,min(p.y-45.,76.-p.y))*.46*smoothstep(0.,2.,-p.x)*exp(p.x*.055);
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
       fragmentShader: `uniform float night;varying float a;void main(){
  gl_FragColor=vec4(.18,.27,.34,a*smoothstep(.1,.65,night));}`,

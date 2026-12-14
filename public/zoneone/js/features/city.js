@@ -249,7 +249,7 @@ function populate(ctx, root, night) {
     trim,
     new T.MeshStandardMaterial({
       color: 0x514a44,
-      roughness: 0.31,
+      roughness: 0.49,
       envMap: ctx.env.sky,
     }),
     'service',
@@ -366,6 +366,8 @@ registerSystem({
       mirror.draw();
     };
     const sky = ctx.sky.background;
+    const grain = post.lens.grain;
+    post.lens.grain = 0.014;
     const original = [
       sun.intensity,
       sun.color.clone(),
@@ -386,11 +388,11 @@ registerSystem({
       parent.traverse(({ material: m }) => {
         if (m?.isMeshStandardMaterial) surfaces.set(m, m.envMapIntensity);
       });
-    roof.roughness = 0.17;
+    roof.roughness = 0.29;
     this.setTime = (slot) => {
       const dark = slot === 'night',
         storm = !dark && slot !== 'golden';
-      night.value = storm ? 0.84 : Number(dark);
+      night.value = storm ? 0.91 : Number(dark);
       for (const [m, intensity] of surfaces)
         m.envMapIntensity = intensity * (dark ? 0.026 : storm ? 0.092 : 1);
       mirror.invalidate();
@@ -402,18 +404,18 @@ registerSystem({
             : [1, 0.7, 0.45]),
       );
       ctx.state.city.slot = dark ? 'night' : storm ? 'rain' : 'golden';
-      sun.intensity = original[0] * (dark ? 0.009 : storm ? 0.18 : 1);
+      sun.intensity = original[0] * (dark ? 0.009 : storm ? 0.12 : 1);
       sun.color.copy(original[1]);
       if (dark) sun.color.setRGB(0.25, 0.5, 1);
       ctx.sky.background = dark || storm ? ctx.sky.env : sky;
       scene.background = ctx.sky.background;
-      scene.backgroundIntensity = dark ? 0.003 : storm ? 0.096 : 1;
+      scene.backgroundIntensity = dark ? 0.003 : storm ? 0.068 : 1;
       sunInfo.fogCol.copy(original[2]).multiplyScalar(dark ? 0.007 : 0.58);
       sunInfo.fogCol.multiply(new T.Vector3(1.35, 0.86, 0.57));
       sunInfo.ambCol.copy(original[3]);
       if (storm) {
-        sunInfo.ambCol.set(0.042, 0.074, 0.103);
-        sunInfo.fogCol.set(0.58, 0.39, 0.27);
+        sunInfo.ambCol.set(0.023, 0.064, 0.099);
+        sunInfo.fogCol.set(0.38, 0.235, 0.155);
       }
       if (dark) {
         sunInfo.ambCol.set(0.002, 0.009, 0.024);
@@ -422,7 +424,7 @@ registerSystem({
       GI.giSky.value.forEach((v, i) =>
         v.copy(ctx.sky.sh[i]).multiplyScalar(dark ? 0.025 : storm ? 0.21 : 1),
       );
-      post.fog.u.haze.value = dark ? 0.00055 : storm ? 0.00094 : 0.000215;
+      post.fog.u.haze.value = dark ? 0.00055 : storm ? 0.00078 : 0.000215;
       post.ev = dark ? -1.8 : storm ? -1.32 : -0.38;
       ctx.events.emit('city:time', ctx.state.city.slot);
       if (dark || storm || ctx.state.city.ready) ctx.rebake();
@@ -431,6 +433,7 @@ registerSystem({
     ctx.state.city.ready = true;
     this.dispose = () => {
       this.setTime('golden');
+      post.lens.grain = grain;
       post.ev = original[5];
       post.fog.u.haze.value = original[4];
       scene.backgroundIntensity = original[6];
