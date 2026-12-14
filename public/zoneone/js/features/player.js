@@ -39,12 +39,14 @@ function worn(ctx, canvas, hideChest) {
         '#include <color_fragment>',
         canvas
           ? `
+#include <color_fragment>
  float worn=vnoise(restP.xy*12.+restP.z*7.)*.5+vnoise(restP.yz*33.+restP.x*12.)*.35+vnoise(restP.xy*131.)*.15;
  float thread=sin(restP.y*1140.)*sin((restP.x+restP.z)*920.);
  diffuseColor.rgb*=.59+.78*worn+.09*thread;
  diffuseColor.rgb+=vec3(.08,.061,.037)*smoothstep(.68,.9,worn);
  `
-          : `diffuseColor.rgb*=.92+.16*vnoise(restP.xy*330.+restP.z*99.);`,
+          : `#include <color_fragment>
+diffuseColor.rgb*=.92+.16*vnoise(restP.xy*330.+restP.z*99.);`,
       );
   };
   return m;
