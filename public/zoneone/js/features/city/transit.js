@@ -47,7 +47,7 @@ export function transit(root, clock) {
       vertexShader: `uniform float clock;varying vec3 tint;
     void main(){
       vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
-      float t=mod(clock*9.+32.,160.)-48.;
+      float t=mod(clock*9.+47.,160.)-48.;
       p+=vec3(-72.-7.*(t+p.z+35.)/129.,32.,t);
       tint=instanceColor*(.78+.22*normal.y);
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
