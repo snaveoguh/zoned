@@ -9,7 +9,7 @@ function coat(ctx) {
   const mat = ctx.patchMaterial(
     new T.MeshPhysicalMaterial({
       roughness: 0.89,
-      sheen: 0.23,
+      sheen: 0.12,
       sheenColor: 0x827765,
       sheenRoughness: 0.85,
     }),
@@ -36,10 +36,10 @@ function coat(ctx) {
  float strand=fract(sin(dot(cell,vec3(13.13,39.31,44.19)))*4732.41);
  float ripple=.015*sin(p.z*32.+p.y*44.)+.009*cos(p.y*95.-p.x*31.);
  float edge=(strand-.5)*.067+ripple;
- float saddle=smoothstep(.70,.98,p.y+.09*cos(5.*p.z)+edge)*(1.-smoothstep(.32,.89,p.z));
+ float saddle=smoothstep(.53,.82,p.y+.06*cos(5.*p.z)+edge)*(1.-smoothstep(.48,.94,p.z));
  float mask=smoothstep(1.12,1.38,p.z+edge*.55);
  float ear=smoothstep(1.395,1.52,p.y+edge*.45)*smoothstep(.035,.12,p.x);
- float socket=1.-smoothstep(.13,.95,length((p-vec3(.114,1.32,1.175))*vec3(11.,15.,9.)));
+ float socket=1.-smoothstep(.18,1.32,length((p-vec3(.114,1.32,1.175))*vec3(11.,15.,9.)));
  float brow=1.-smoothstep(.2,1.25,length((p-vec3(.095,1.383,1.17))*vec3(21.,31.,14.)));
  float cream=smoothstep(.77,.9,p.z+edge)*(1.-smoothstep(.95,1.21,p.y+edge));
  cream+=smoothstep(.84,.99,p.z)*(1.-smoothstep(1.15,1.28,p.y+edge))*(1.-smoothstep(1.13,1.25,p.z));
@@ -49,7 +49,7 @@ function coat(ctx) {
  vec3 russet=mix(vec3(.33,.109,.035),vec3(.52,.24,.081),smoothstep(.71,1.26,p.y));
  vec3 base=mix(russet,vec3(.84,.67,.43),clamp(cream+brow,0.,1.));
  float marking=clamp(max(max(saddle,ear),max(socket,mask))-.91*brow,0.,1.);
- vec3 coat=mix(base,vec3(.019,.013,.011),marking);
+ vec3 coat=mix(base,vec3(.010,.008,.007),marking);
  coat=mix(coat,vec3(.008,.004,.003),lip);
  diffuseColor.rgb=coat*(.54+.88*strand+3.*ripple);
   `,

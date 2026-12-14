@@ -18,15 +18,15 @@ export function face(ctx, body) {
     g.setAttribute('color', attr);
     batch.push(g);
   }
-  lobe(muzzle, 0x191717, 0, 1.259, 1.443, 0.067, 0.044, 0.043);
-  lobe(muzzle, 0x120e0c, 0, 1.227, 1.452, 0.032, 0.029, 0.027);
+  lobe(muzzle, 0x191717, 0, 1.259, 1.396, 0.061, 0.036, 0.047);
+  lobe(muzzle, 0x120e0c, 0, 1.227, 1.403, 0.032, 0.025, 0.027);
   for (const s of [-1, 1]) {
     lobe(
       muzzle,
       0x080605,
       0.034 * s,
       1.26,
-      1.478,
+      1.434,
       0.017,
       0.012,
       0.007,
@@ -44,7 +44,7 @@ export function face(ctx, body) {
       0.62 * s,
     );
     lobe(eye, 0x0d0804, 0.119 * s, 1.323, 1.182, 0.039, 0.027, 0.023, 0.62 * s);
-    lobe(eye, 0x9c5922, 0.121 * s, 1.324, 1.193, 0.023, 0.022, 0.014, 0.53 * s);
+    lobe(eye, 0x73421f, 0.121 * s, 1.324, 1.193, 0.023, 0.022, 0.014, 0.53 * s);
     lobe(eye, 0x090708, 0.124 * s, 1.326, 1.198, 0.015, 0.018, 0.012, 0.53 * s);
     lobe(eye, 0xece6d2, 0.13 * s, 1.336, 1.204, 0.004, 0.004, 0.004);
   }
@@ -60,5 +60,5 @@ export function face(ctx, body) {
     return o;
   }
   join(muzzle, 0.36);
-  return join(eye, 0.08);
+  return join(eye, 0.15);
 }
