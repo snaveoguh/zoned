@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<base href="/zoneone/" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>ZONE ONE · the flat (engine demo)</title>
+<meta name="description" content="ZONE ONE: a photoreal first-person browser engine demo. An abandoned council flat at golden hour, lit by a custom global illumination system." />
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #e8e2d6;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  /* Four corner stacks. Features add their panels with ctx.hud.addPanel(el, { slot }) and their CSS with
+     ctx.hud.addStyle(css): nobody edits this file to add HUD (CONTRACT.md). */
+  .stack { position: absolute; display: flex; gap: 12px; }
+  #hud-tl { top: 18px; left: 22px; flex-direction: column; align-items: flex-start; }
+  #hud-tr { top: 18px; right: 22px; flex-direction: column; align-items: flex-end; }
+  #hud-bl { bottom: 22px; left: 22px; flex-direction: column-reverse; align-items: flex-start; }
+  #hud-br { bottom: 22px; right: 22px; flex-direction: column-reverse; align-items: flex-end; }
+  /* bodycam overlay */
+  #cam { font-size: 13px; letter-spacing: .08em;
+    text-shadow: 0 0 2px #000, 0 1px 3px #000; opacity: .9; line-height: 1.5; }
+  #cam .rec { color: #ff3b30; }
+  #cam .rec::before { content: "●"; margin-right: 6px; animation: blink 1.2s steps(2) infinite; }
+  #camR { font-size: 13px; letter-spacing: .08em;
+    text-align: right; text-shadow: 0 0 2px #000, 0 1px 3px #000; opacity: .85; line-height: 1.5; }
+  @keyframes blink { 50% { opacity: 0 } }
+  #obj { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); font-size: 14px;
+    letter-spacing: .16em; text-transform: uppercase; background: rgba(0,0,0,.35); padding: 8px 14px;
+    border-left: 2px solid #e8c37a; backdrop-filter: blur(4px); transition: opacity .6s; }
+  #prompt { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 13px;
+    letter-spacing: .14em; opacity: 0; transition: opacity .25s; text-shadow: 0 1px 4px #000; }
+  #prompt b { border: 1px solid #e8e2d6; padding: 1px 6px; margin-right: 6px; }
+  #keys { font-size: 11px; letter-spacing: .1em; opacity: .55; text-align: right; line-height: 1.7 }
+  #dot { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1px; background: rgba(255,255,255,.55); border-radius: 50%; }
+  #load { position: fixed; inset: 0; background: #050505; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 18px; z-index: 10; transition: opacity 1.4s; }
+  #load h1 { margin: 0; font: 600 44px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: .42em; padding-left: .42em; }
+  #load p { margin: 0; font-size: 12px; letter-spacing: .22em; opacity: .6; text-transform: uppercase; }
+  #load .bar { width: 260px; height: 2px; background: #222; }
+  #load .bar i { display: block; height: 100%; width: 0; background: #e8c37a; transition: width .2s; }
+  #start { pointer-events: auto; cursor: pointer; border: 1px solid #e8e2d6; padding: 12px 22px; font: inherit;
+    letter-spacing: .3em; background: none; color: inherit; opacity: 0; transition: opacity .6s; }
+  #start:hover { background: #e8e2d6; color: #000; }
+  .fine { position: absolute; bottom: 18px; font-size: 10px; letter-spacing: .14em; opacity: .35; text-align: center; padding: 0 20px; }
+  #fade { position: fixed; inset: 0; background: #000; pointer-events: none; opacity: 1; transition: opacity 3s; z-index: 5; }
+  #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font: 600 15px ui-sans-serif, system-ui;
+    letter-spacing: .3em; opacity: 0; transition: opacity 1s; text-shadow: 0 1px 6px #000; text-align: center; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.min.js",
+  "three/addons/": "./vendor/addons/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="hud-tl" class="stack"><div id="cam"><span class="rec">REC</span><br><span id="ts">--</span><br><span id="loc">ZONE 5 · HOLLOWAY HEIGHTS · FL 21</span></div></div>
+  <div id="hud-tr" class="stack"><div id="camR"><span id="mode">BODYCAM</span><br><span id="fps"></span></div></div>
+  <div id="dot"></div>
+  <div id="prompt"><b>E</b><span id="ptext"></span></div>
+  <div id="obj">Wake up</div>
+  <div id="toast"></div>
+  <div id="hud-bl" class="stack"></div>
+  <div id="hud-br" class="stack"><div id="keys">WASD move · SHIFT run · C crouch<br>E use · F torch · V 1st / 3rd person<br>G re-bake light · H hide HUD</div></div>
+</div>
+<div id="fade"></div>
+<div id="load">
+  <h1>ZONE ONE</h1>
+  <p id="lstat">loading the flat</p>
+  <div class="bar"><i id="lbar"></i></div>
+  <button id="start">WAKE UP</button>
+  <div class="fine">Engine demo · custom probe GI + HDR in the browser · textures &amp; sky: Poly Haven (CC0) · a work of fiction</div>
+</div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# ZONE ONE's feature list is one import per line and only ever gains lines, so when two branches both add
+# one, keep both instead of conflicting. (Honoured by `git merge` / rebase locally; GitHub's merge button
+# may still report a conflict: merge main into the branch locally and push.)
+public/zoneone/js/features.js merge=union

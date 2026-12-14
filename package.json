@@ -1,0 +1,14 @@
+{
+  "name": "zone-one",
+  "private": true,
+  "description": "ZONE ONE: photoreal browser game, custom three.js engine (no build step)",
+  "scripts": {
+    "serve": "python3 -m http.server 8080 --directory public",
+    "smoke": "node scripts/zoneone/smoke.cjs",
+    "test": "node --test scripts/zoneone/tests/*.mjs"
+  },
+  "devDependencies": {
+    "eslint": "^9.27.0",
+    "playwright": "^1.53.1"
+  }
+}

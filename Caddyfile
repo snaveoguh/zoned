@@ -1,0 +1,10 @@
+:{$PORT:8080} {
+	root * /srv
+	encode gzip zstd
+	redir / /zoneone/
+	redir /zoneone /zoneone/
+	header /zoneone/tex/* Cache-Control "public, max-age=86400"
+	header /zoneone/hdri/* Cache-Control "public, max-age=86400"
+	header /zoneone/vendor/* Cache-Control "public, max-age=86400"
+	file_server
+}
