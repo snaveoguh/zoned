@@ -21,3 +21,5 @@ The moving assembly uses 14 shadowed meshes sharing one GI material, plus three 
 
 The roof shots were captured against the original feature/maya stack and show the earlier skyline. The hero camera shows a sliver of the player at frame left. Some geometry such as the decorative parapet lacks a level collider, so the scan effect can extend past its silhouette. The rigid panels and clean mechanical edges could use more localized weathering.
 In the low profile shot the old player mannequin is visible directly behind the machine. This is a gait inspection frame.
+
+See the [combined demo review](demo-review.md) for measured frame times and test conditions.

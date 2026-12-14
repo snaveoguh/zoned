@@ -13,3 +13,5 @@ All geometry, skinning, surface colours and motion authored in code for this gam
 Checks live in scripts/zoneone/tests/player.mjs and scripts/zoneone/checks/player.cjs. Shots in docs/zoneone/shots/player use fast GI, low preset and a 1920×1080 render with HUD hidden.
 
 These comparisons were captured on the player branch before the rain front and new wall lettering were merged. The close third-person camera distance in detail.png is 1.65 m. The other frames use normal view distances. The first-person drink hides the vest triangles during the lean so that the chest cannot occlude the tap. The upper sleeves still fill the lower corners of the bodycam frame.
+
+See the [combined demo review](demo-review.md) for measured frame times and test conditions.

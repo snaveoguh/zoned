@@ -14,3 +14,5 @@ The finished WebP files ship with the game. For offline edits only, extract `Gra
 For the living room comparison, use `__z1.setView(3.96,0,6.68,-1.78,-0.15)` after waking up. The captures use the low graphics preset, fast GI, no HUD and a 1920 × 1080 render.
 
 The kitchen's lower line is faint where plaster has flaked away. The living-room piece is a relatively polished mural, with a small photo overlapping the punctuation. The two hall pieces were checked in the source atlas only.
+
+See the [combined demo review](demo-review.md) for measured frame times and test conditions.
