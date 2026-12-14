@@ -1,0 +1,102 @@
+# ZONE ONE · `maya` (the dog): hand-over notes
+
+**Status: PAUSED on 2026-12-14 (owner's decision, relayed by the coordinating session) after the research phase.
+No game code exists yet.** There is no `js/features/maya.js`, no line in `js/features.js`, no assets in
+`public/zoneone/assets/maya/`, no check and no test. `smoke.cjs` is unchanged by this branch (no game file touched).
+What's committed is these notes plus four small asset-inspection scripts in `scripts/zoneone/maya/`.
+
+Brief: `docs/zoneone/briefs/maya.md` + `docs/zoneone/briefs/ONE-SHOT.md` (no saves; reset on `run:started`;
+`ctx.run.persist` only if the core session's `run.js` exists).
+
+## 1. Sources found (all CC0, all public GitHub; nothing downloaded into the repo yet)
+
+### No CC0 German Shepherd mesh exists that I could find
+- "Mint's CC0 German Shepherd" (named in the brief) was **not found**: web searches over Sketchfab, OpenGameArt,
+  Poly Pizza, itch.io, Free3D, RenderHub, CGTrader and TurboSquid, plus the Mesh2Motion repos below.
+- Every free German Shepherd on Sketchfab is **CC-BY** (needs attribution, so not allowed by the brief), e.g. "German
+  Shepherd Rig" by Puppies4life (~17.9k tris), "German Shepherd (Low Poly)" by TdoubleU8 (~3.4k tris), others by
+  Akinremi, victorberdugo1, Brian Trepanier. Store models are paid or royalty-free. **Don't use any of them.**
+- Conclusion: the "better CC0 route" is to build Maya ourselves from CC0 parts (section 3).
+
+### Mesh2Motion (Scott Petrovic): the quadruped rig + animations, CC0
+Art assets (models, rigs, animations) are CC0 (`LICENSE-CC0.MD`, README "Licenses"); code is MIT (we use none of the code).
+- **App repo** https://github.com/mesh2motion/mesh2motion-app , folder `static/assets/fox/` (the quadruped rig is the "fox" rig):
+  - `skeleton.glb` (15 KB): the rig alone, 53 bones + `Armature` node. Bone names: `root, hips, spine_1..spine_5, head, nose,
+    head_tip, mouth, mouth_tip, ear_1_l/ear_2_l/ear_tip_l (+ _r), chest, chest_tip, stomach, stomach_tip, tail_1..tail_4, tail_tip,
+    front_leg_{shoulder,upper,lower,ankle,foot,tip}_{l,r}, back_leg_{pelvis,upper,lower,ankle,foot,toe,tip}_{l,r}`.
+    `root` carries a -90° X rest rotation (Blender Z-up); units are big (the shiba model is ~3.5 units long): scale to metres at load.
+  - `animations/*.glb` (~50 KB each, **EXT_meshopt_compression**: three's GLTFLoader needs `MeshoptDecoder`
+    (`three/addons/libs/meshopt_decoder.module.js`; not in `vendor/` yet: copy it unmodified from three@0.183.1 if we load these
+    directly, or re-export without meshopt). 21 clips, 24 fps: bark, bite, death, fall, fetch, flip, howl, idle-alert, idle, jump,
+    play-bow, rest-pose, run, scratch-ear, shake-off, sit, sleep, sneak, swim, trot, walk. Loop flags + durations are in
+    `static/assets/manifest.json` (`rigs.fox.animations`), e.g. Idle 1.625 s loop, Idle Alert 1.96 s loop, Bark 2.75 s, Howl 2.83 s.
+  - **Every clip keys translation + rotation + scale on all 53 bones** (baked). When we fit the rig to a different body, drop the
+    translation tracks of every bone except `hips` (and scale the hips track by our hip height / the fox's), and drop the scale
+    tracks (check first that they're ~1). I suspect this is why the previous attempt saw sleep/howl "broken". Untested.
+  - `variations/dog.glb` (394 KB) is the "Dog" variation: a **cartoon Shiba** (orange/white, big eyes), not a German Shepherd.
+    Preview: `static/variation-previews/fox/dog.png`. `variations/base.glb` is the fox.
+  - Their retargeting code, if we need to see how they map clips onto a user-fitted skeleton: `src/retarget/AnimationRetargetService.ts`
+    (line ~190-216 handles position / scale tracks), `src/retarget/retarget.ts`.
+- **Assets repo** https://github.com/Mesh2Motion/mesh2motion-assets :
+  - `rigs/fox/animation-fox-*.blend`: the same 21 clips as Blender actions (source of the GLBs above).
+  - `rig-variations/fox-dog.blend`: `Armature` (53 bones) + the Shiba "Dog Model" skinned to it (1310 verts, 51 groups, one
+    material using `3d-models/Dog.png`, 512², orange Shiba coat).
+  - `3d-models/model-husky.blend` and `model-real-wolf.blend`: **Quaternius "Ultimate Animated Animals" (CC0)** low-poly husky and
+    wolf. Half meshes with a MIRROR modifier (husky 609 verts / 586 polys before mirroring; wolf 529 / 508), **no UVs**, flat colour
+    materials, old vertex groups + actions but **no armature object**. Husky faces -Y (head y≈-2, tail y≈+2.6), z up, ~3.2 units
+    tall. Husky materials: 0 dark coat, 1 nose, 2 light coat, 3 pupil, 4 eye white (eyes are 6 faces each at ~(0.21,-1.89,2.68)).
+  - `3d-models/model-dog.blend` + `Dog.png`: the Shiba again, unrigged.
+
+Previews I rendered (Cycles CPU) of the husky and wolf: realistic canine proportions, faceted low-poly. **The husky is the better
+German Shepherd base** (cleaner dog anatomy: deep chest, upright ears, defined stop); the wolf has a jagged ruff and tail.
+
+## 2. Engine facts that matter for this feature (from reading the code)
+- `ctx.patchMaterial(MeshStandardMaterial, { boxProj: true })` is the only way to get GI; it replaces `lights_fragment_maps` and
+  adds `vGIPos` after `project_vertex` (works for SkinnedMesh). A fur material must chain its own `onBeforeCompile` after the
+  patch's and extend `customProgramCacheKey` (the patch sets `'z1:b'`).
+- The dog is layer 1 (DYNAMIC) on every mesh (layers aren't inherited). Sun shadow map covers only a 24 m square round the flat.
+- Colliders are world AABBs in `ctx.builder.colliders`; the player is a 0.26 m column with 0.34 m step-up. Furniture in the flat
+  (flat-local): kitchen units x 0-0.6 z 0.15-3.38, fridge on its side in the lobby at (5.05, 2.2) yawed, mattress at (4.6, 7.6)
+  1.92×0.92 yaw 0.25, crate table (3.25, 7.9), chair (1.1, 5.2), bed frame x 10.5-12.6 z 7.6-8.9, the boarded front door at the
+  north wall x 4.6-5.55. The player wakes at mattress + (0.2, 0, -0.95) facing yaw π/2 (west).
+- No CC0 audio found yet; `ctx.sound` gives `a` (AudioContext), `out`, `noise` buffer and `burst(...)` for synthesised sounds.
+- `__z1.setView` moves the PLAYER (feet); for HUD-free dog shots, a shot script should wrap `__z1.player.update` to place the camera
+  after it runs, and hide the HUD with `__z1.ctx.hud.setVisible(false)`.
+
+## 3. What I would do next (the plan that was about to start)
+1. **Build the mesh in Blender headless** (`bpy` 5.3.1 from PyPI works on Python 3.13 here:
+   `uv venv --python 3.13 env && VIRTUAL_ENV=$PWD/env uv pip install bpy==5.3.1 numpy`; EEVEE/Workbench need EGL, which isn't
+   installed: render previews with Cycles CPU, as `preview.py` does). A script `scripts/zoneone/maya/build_maya.py` that:
+   - opens `model-husky.blend`, applies the mirror, deletes old vertex groups, scales to a real female GSD (withers ~0.60 m,
+     nose to tail base ~1.0 m), reshapes toward a GSD (ears ×1.3 and taller, longer muzzle, sloped topline / lower croup,
+     bushier tail hanging low), subdivides once (Catmull-Clark, ~4.7k quads);
+   - replaces the flat eye faces with proper eyeballs (sphere + iris/pupil, weight 1 to `head`), a wet nose, a mouth interior +
+     tongue for panting if the jaw can open;
+   - imports the fox `Armature` from `rig-variations/fox-dog.blend`, fits it by **translating bones and scaling them along their
+     own axis only** (so rest orientations stay the fox's and the clips' rotation tracks transfer 1:1), parents with automatic
+     weights;
+   - Smart-UV-unwraps and bakes a procedural German Shepherd coat (black saddle + tan legs/chest + black muzzle mask + dark ears +
+     tan brows, fur-clump noise) to a 1024² albedo, plus a fur-length/comb map;
+   - exports one GLB (meshopt + quantised via gltf-transform in node) to `public/zoneone/assets/maya/maya.glb`, with the core clips
+     (sleep, idle, walk, trot, sit) under ~1 MB for before WAKE UP and the rest lazy-loaded after `game:start`.
+2. **Runtime look** (`js/features/maya/`): base skin + ~6 alpha-tested fur shells in ONE draw (shell index attribute; strand noise
+   sampled in bind-pose object space so it sticks to the skin; root darkening; Kajiya-Kay anisotropic highlight along the comb
+   direction + soft sheen), only the base casts shadows; wet glossy eyes and nose; spring-damper secondary motion on ears and tail;
+   two-bone foot IK against the colliders (stairs). Budget: ≤ 6 draw calls, ≤ 40k triangles.
+3. **Behaviour** (`js/features/maya.js`): starts asleep by the mattress, wakes when the player does, follows (direct steering with
+   line of sight, else A* on a 2.5D heightfield grid built from the colliders with the player's 0.34 m step rule, else the player's
+   breadcrumb trail), sit/stay on a key + pad button, pet on E, growl + point on `threat:near`, sniff/indicate on `stash:near`,
+   `maya:distract` (go to a position, bark), `maya:blocked` (stops and whines at checkpoints), synthesised bark / whine / pant /
+   growl, reset on `run:started`, `ctx.run.persist('maya', …)` if present. Pure logic (state machine, grid A*) in a module with no
+   three / DOM import so `scripts/zoneone/tests/maya.mjs` can test it in node; `checks/maya.cjs` for the browser.
+4. Shots (3-6 HUD-free 1920×1080 in `docs/zoneone/shots/maya/`), frame cost with `?perf=1`, smoke ALL PASS, push.
+
+## 4. Helper scripts committed (`scripts/zoneone/maya/`)
+Run them with the `bpy` venv above (`env/bin/python <script> -- <file.blend> [out]`):
+- `inspect_blend.py -- file.blend`: objects, mesh stats, armatures, images, actions, materials.
+- `inspect_materials.py -- file.blend`: per-material face counts, colours and bounds of the first mesh, vertex group names.
+- `preview.py -- file.blend outprefix`: three Cycles CPU previews (side, three-quarter, front).
+- `glbinfo.py file.glb …` (plain python3): nodes (with `-v` or a single file) and every animation's channels per path.
+
+## Controls / switches
+None yet (nothing is wired into the game).

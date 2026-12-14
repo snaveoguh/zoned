@@ -29,6 +29,7 @@
 // p
 // q
 // r
+import './features/run.js';
 // s
 // t
 import './features/thirst.js';

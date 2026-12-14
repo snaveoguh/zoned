@@ -6,7 +6,7 @@ Read this, then `public/zoneone/CONTRACT.md`, then `docs/engine.md`. They're sho
 
 A browser game pitched to Netflix: photoreal, first and third person, bodycam feel, custom three.js r183 engine with its own global illumination (`js/gi.js`), post chain (`js/post.js`) and player (`js/player.js`). No bundler, no TypeScript, no npm packages in the game: plain browser ES modules loaded through the import map in `public/zoneone/index.html`.
 
-What exists today: one level, the abandoned flat on floor 21 at golden hour (wake up, drink from the sink, look out over the city). Everything else is planned in `docs/zoneone/briefs/` (one brief per workstream).
+What exists today: one level, the abandoned flat on floor 21 at golden hour (wake up, drink from the sink, look out over the city), and the one-shot run module (`js/features/run.js`: end card, a fresh run, resume once). Everything else is planned in `docs/zoneone/briefs/` (one brief per workstream), and each workstream's research and plan so far is in `docs/zoneone/<workstream>.md`: read it before starting, it saves you the research.
 
 ## Hard rules
 
@@ -40,7 +40,7 @@ What exists today: one level, the abandoned flat on floor 21 at golden hour (wak
 | `combat` | weapons, stealth, disguises, health |
 | `gate` | the first checkpoint, money, papers |
 | `media` | TVs, radio, story text, missions |
-| `core` | quality tiers, load time, menus, gamepad, the run module (`js/features/run.js`) |
+| `core` | quality tiers, load time, menus, gamepad (the run module is done) |
 | `survival` | thirst and collapse |
 
 Not started yet: Zones 4 → 1 and the ending. They reuse the systems above with new areas and harder security.

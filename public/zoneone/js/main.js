@@ -14,7 +14,7 @@ import { ProbeGI, prepareSky } from './gi.js';
 import { Post } from './post.js';
 import { Player } from './player.js';
 import { Sound } from './audio.js';
-import { LAYERS, makeEvents, makeSave, makeHud, makeReach, makeControls } from './ctx.js';
+import { LAYERS, makeEvents, makeSave, makeHud, makeReach, makeControls, makeRun } from './ctx.js';
 import { initSystems, updateSystems, keySystems, interactSystems, promptSystems, disposeSystems, getSystem, isLive, systemStats, setTiming } from './systems.js';
 import './features.js';   // every feature registers its system(s) on import
 
@@ -97,10 +97,17 @@ GI.envPos.value.set(O.x + 3.0, O.y + 1.3, O.z + 5.6);
 
 // ---------------------------------------------------------------- player
 const player = new Player(scene, camera, B);
-player.pos.set(O.x + MATTRESS.x + 0.2, O.y, O.z + MATTRESS.z - 0.95);
-player.yaw = Math.PI / 2; player.pitch = 0.95;
-player.mode = 'fp';
+// where every run begins: lying on the mattress, looking up through the hole in the roof
+function toMattress() {
+  player.pos.set(O.x + MATTRESS.x + 0.2, O.y, O.z + MATTRESS.z - 0.95);
+  player.vel.set(0, 0, 0);
+  player.yaw = Math.PI / 2; player.pitch = 0.95;
+  player.mode = 'fp';
+}
+toMattress();
 const controls = makeControls(player);
+// the run in progress (ONE SHOT: one life, no saves). js/features/run.js drives it; CONTRACT.md "Run".
+const run = makeRun({ events, save, state });
 
 const sound = new Sound();
 const post = new Post(renderer, { samples: LOW ? 0 : 4 });
@@ -128,7 +135,7 @@ function renderSunDepth() {
 // The ONE object every system gets. ADDITIVE ONLY: add fields, never rename or remove one (CONTRACT.md).
 const ctx = {
   THREE, renderer, scene, camera, canvas, player, post, GI, sunInfo, mats, builder: B, sound,
-  hud, state, events, save, controls,
+  hud, state, events, save, controls, run,
   layers: LAYERS, O, quality: { fast: FAST, low: LOW }, params: Q,
   level: { meshes: flatMeshes, decals, glass, sinkWater, drips },
   systems: { get: getSystem, live: isLive, stats: systemStats },
@@ -209,6 +216,7 @@ async function boot() {
   status('the room is lit', 1);
   $('start').style.opacity = 1;
   ready = true;
+  events.emit('game:ready');                      // the title's buttons may show (js/features/run.js adds RESUME RUN)
 }
 
 let baking = null;
@@ -265,13 +273,36 @@ function pumpBake() {
 
 // ---------------------------------------------------------------- input
 let ready = false, started = false, wake = -1;
-$('start').onclick = () => {
-  if (!ready) return;
-  started = true; wake = Q.get('wake') === '0' ? 99 : 0; sound.start(); $('fade').style.opacity = 0;
+// The title's buttons: NEW RUN (#start) or RESUME RUN (resume = true: no wake-up, js/features/run.js puts you
+// back where you were). Either way state.started, then 'game:start'.
+function begin(resume = false) {
+  if (!ready || started) return;
+  started = true; wake = resume || Q.get('wake') === '0' ? 99 : 0; sound.start(); $('fade').style.opacity = 0;
   $('load').style.opacity = 0; setTimeout(() => $('load').remove(), 1500);
   canvas.requestPointerLock?.();
+  run._mode = resume ? 'resume' : 'new';
   state.started = true; events.emit('game:start');
-};
+}
+$('start').onclick = () => begin(false);
+// A new run after the last one ended (js/features/run.js, behind its end card): back on the mattress, every
+// lock dropped, asleep, and the wake-up from the start ('player:awake' again at its end).
+function wakeAgain(skip = Q.get('wake') === '0') {
+  toMattress();
+  player.torchOn = false; player.keys.KeyC = false; $('mode').textContent = 'BODYCAM';
+  controls._reset(); controls._sleep(); state.awake = false;
+  hud.setPrompt(null);
+  post.final.u.fade.value = 1;
+  wake = skip ? 99 : 0;
+}
+// put the player somewhere (a resume): flat-local metres
+function place(p) {
+  if (!p) return;
+  player.pos.set(O.x + p.x, O.y + p.y, O.z + p.z); player.vel.set(0, 0, 0);
+  player.yaw = +p.yaw || 0; player.pitch = +p.pitch || 0;
+  if (p.mode === 'tp' || p.mode === 'fp') { player.mode = p.mode; $('mode').textContent = p.mode === 'fp' ? 'BODYCAM' : 'THIRD PERSON'; }
+  player.torchOn = !!p.torch;
+}
+run._main = { start: begin, wake: wakeAgain, place };
 canvas.addEventListener('click', () => { if (started && wake < 0) canvas.requestPointerLock?.(); });
 document.addEventListener('pointerlockchange', () => { player.locked = document.pointerLockElement === canvas; });
 function toggleView() { player.mode = player.mode === 'fp' ? 'tp' : 'fp'; $('mode').textContent = player.mode === 'fp' ? 'BODYCAM' : 'THIRD PERSON'; }
@@ -378,7 +409,8 @@ function frame(now) {
   if (fpsT > 0.5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' FPS'; fpsT = 0; fpsN = 0; }
 }
 drips.onHit = (pt) => sound.drip(pt.distanceTo(camera.position));
-addEventListener('pagehide', (e) => { if (!e.persisted) disposeSystems(); });
+// 'page:hide' first (the run's snapshot is taken then, while every system still exists), then dispose
+addEventListener('pagehide', (e) => { events.emit('page:hide', e.persisted); if (!e.persisted) disposeSystems(); });
 requestAnimationFrame(frame);
 boot().catch((e) => { console.error(e); status('error: ' + e.message); });
 

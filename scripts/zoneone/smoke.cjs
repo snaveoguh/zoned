@@ -151,7 +151,7 @@ function nodeTests(fail) {
       if (!s.live && !off.has(s.id)) fail('boot', `system "${s.id}" is not live (errors: ${s.errors})`);
     }
     const hud = await g.page.evaluate(() => ({ shown: getComputedStyle(document.getElementById('hud')).display !== 'none', ts: document.getElementById('ts').textContent, fps: document.getElementById('fps').textContent }));
-    g.expect(hud.shown && /^2033-/.test(hud.ts), 'the HUD is up and its clock runs');
+    g.expect(hud.shown && /^2140-/.test(hud.ts), 'the HUD is up and its clock runs');
     await g.setView(...VIEW); await g.frames(30);
     await g.page.screenshot({ path: SHOT });
     console.log(`  screenshot: ${SHOT}`);
