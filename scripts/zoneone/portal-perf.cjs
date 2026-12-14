@@ -43,6 +43,7 @@ const fs = require('node:fs');
       const city = ctx.systems.get('city'),
         gl = r.getContext();
       ctx.hud.setVisible(false);
+      scene.getObjectByName('Worker').visible = false; // Detached camera.
       await new Promise((resolve) =>
         requestAnimationFrame(() => {
           window.requestAnimationFrame = () => 0;
@@ -67,18 +68,23 @@ const fs = require('node:fs');
       ]) {
         camera.position.set(x, ctx.O.y + 1.62, z);
         camera.rotation.set(pitch, yaw, 0, 'YXZ');
-        const records = [];
+        const records = [],
+          queries = [];
         for (let i = 0; i < 14; i++) {
-          city.cull = !!(i % 2);
+          city.cull = (i + 2) % 4 === 1 || (i + 2) % 4 === 2;
           // Simulate the same camera turn on both sides, avoiding a cached mirror on just one side.
-          camera.rotation.y = yaw + (Math.floor(i / 2) % 2) * 0.075;
+          camera.rotation.y = yaw + (i % 2) * 0.075;
           r.info.reset();
+          const q = ext && gl.createQuery();
+          if (q) gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+          queries.push(q);
           const t = performance.now();
           city.update(ctx, 0, time);
           const submit = performance.now() - t;
           post.frame = 1;
           post.render(scene, camera, sunInfo, 0, time);
           const cpu = performance.now() - t;
+          if (q) gl.endQuery(ext.TIME_ELAPSED_EXT);
           drain();
           records.push({
             cull: city.cull,
@@ -100,6 +106,8 @@ const fs = require('node:fs');
           for (const enabled of [false, true]) {
             city.cull = enabled;
             city.update(ctx, 0, time);
+            if (enabled && ctx.state.city.outlook !== 0)
+              throw Error('Partition camera no longer occluded');
             post.frame = 1;
             post.adapt.u.init.value = 1;
             post.render(scene, camera, sunInfo, 0, time);
@@ -107,6 +115,15 @@ const fs = require('node:fs');
           }
           r.setSize(320, 180, false);
           post.setSize(320, 180);
+        }
+        if (ext) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          const valid = !gl.getParameter(ext.GPU_DISJOINT_EXT);
+          queries.forEach((q, i) => {
+            if (valid && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))
+              records[i].gpu = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+            gl.deleteQuery(q);
+          });
         }
       }
       results.heap = performance.memory?.usedJSHeapSize;
