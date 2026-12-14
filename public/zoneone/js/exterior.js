@@ -199,7 +199,7 @@ export class Drones {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { sunCol: { value: new THREE.Vector3(1, .7, .45) }, sunDir: { value: new THREE.Vector3() }, scale: { value: 800 } },
       vertexShader: `attribute float age; attribute float seed; varying float vA; varying float vS; uniform float scale; varying vec3 vWp;
-        void main(){ vA = age; vS = seed; vec4 mv = modelViewMatrix * vec4(position,1.); vWp = position;
+        void main(){ if(age>=40.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;} vA = age; vS = seed; vec4 mv = modelViewMatrix * vec4(position,1.); vWp = position;
           gl_PointSize = clamp((3.0 + age * 0.9) * scale / -mv.z, 1.0, 220.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying float vA; varying float vS; uniform vec3 sunCol; uniform vec3 sunDir; varying vec3 vWp;
         void main(){ vec2 q = gl_PointCoord - .5; float r = dot(q,q) * 4.0; if (r > 1.) discard;

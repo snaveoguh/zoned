@@ -175,6 +175,12 @@ export function prepareSky(hdr, wantAzimuthDir) {
       sh[3].addScaledVector(tmp, 0.488603 * d.x);
     }
   }
+  // Keep the visible solar disc within half-float render target range.
+  // Sky irradiance and the sun were measured above from the full signal.
+  for (let i = 0; i < rot.length; i += 4) {
+    const gain = 8000 / Math.max(8000, rot[i], rot[i + 1], rot[i + 2]);
+    rot[i] *= gain; rot[i + 1] *= gain; rot[i + 2] *= gain;
+  }
   const mkTex = (arr) => {
     const t = new THREE.DataTexture(arr, W, H, THREE.RGBAFormat, THREE.FloatType);
     t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace;

@@ -343,7 +343,7 @@ function readPad() {
 
 // ---------------------------------------------------------------- loop
 let last = performance.now(), time = 0, fpsT = 0, fpsN = 0, stepPhase = 0;
-const clock0 = new Date('2140-10-14T17:42:09');
+const clock0 = new Date('2140-10-14T17:42:09Z');
 function frame(now) {
   requestAnimationFrame(frame);
   // Game time: at most 0.05 s a frame, and it stands still while the game is paused (state.hud.paused, which
@@ -403,7 +403,7 @@ function frame(now) {
   post.render(scene, camera, sunInfo, dt, time);
 
   // HUD
-  const ts = new Date(clock0.getTime() + time * 1000);
+  const ts = new Date(clock0.getTime() + (state.city.slot === 'night' ? 18000000 : 0) + time * 1000);
   $('ts').textContent = ts.toISOString().replace('T', ' ').slice(0, 19) + ' +0000';
   fpsT += dt; fpsN++;
   if (fpsT > 0.5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' FPS'; fpsT = 0; fpsN = 0; }

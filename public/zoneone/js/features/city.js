@@ -74,9 +74,11 @@ function letters(word) {
 }
 
 function populate(ctx, root, night) {
+  const concrete = ctx.mats.facade.map.clone();
+  concrete.anisotropy = 1;
   const mat = new T.ShaderMaterial({
     ...facade,
-    uniforms: { night, concrete: { value: ctx.mats.facade.map } },
+    uniforms: { night, concrete: { value: concrete } },
   });
   const blocks = [],
     trim = [],
@@ -97,21 +99,22 @@ function populate(ctx, root, night) {
   }
   estate().forEach(([x, z, w, d, h], i) => {
     add(blocks, x, h / 2, z, w, h, d);
-    add(
-      blocks,
-      x + w * 0.16,
-      h * 0.56,
-      z - d * 0.12,
-      w * 0.49,
-      h * 1.12,
-      d * 0.61,
-    );
+    if (i % 3 !== 1 || i < 6)
+      add(
+        blocks,
+        x + w * 0.16,
+        h * 0.56,
+        z - d * 0.12,
+        w * 0.49,
+        h * 1.12,
+        d * 0.61,
+      );
     if (Math.hypot(x, z) > 410) return;
     add(trim, x, h, z, w + 0.7, 0.55, d + 0.7);
     for (let j = 0; j < 5; j++)
       add(trim, x - w * 0.3, h + 1, z + d * (j - 2) * 0.17, 4, 2, 2.2);
-    add(trim, x, h * 1.12 + 6, z, 0.21, 12, 0.21);
-    add(trim, x, h * 1.12, z, w * 0.18, 1, d * 0.24);
+    if (i % 3 !== 1 || i < 6) add(trim, x, h * 1.12 + 6, z, 0.21, 12, 0.21);
+    if (i % 3 !== 1 || i < 6) add(trim, x, h * 1.12, z, w * 0.18, 1, d * 0.24);
     add(foam, x, 1.41, z, w + 3, 0.02, d + 3);
     if (Math.hypot(x, z) > 225) return;
     const side = x < 0 ? 1 : -1;
@@ -164,6 +167,37 @@ function populate(ctx, root, night) {
       j,
     );
   }
+  const roofMatrix = new T.Matrix4();
+  for (let i = 0; i < ctx.exterior.roofs.count; i++) {
+    ctx.exterior.roofs.getMatrixAt(i, roofMatrix);
+    const origin = new T.Vector3().setFromMatrixPosition(roofMatrix);
+    const size = new T.Vector3().setFromMatrixScale(roofMatrix);
+    const ry = roofMatrix.elements[0] < 0.1 ? Math.PI / 2 : 0;
+    const { x, y, z } = origin;
+    add(trim, x, y + 0.9, z, size.x * 0.32, 1.45, size.z * 0.55, ry);
+    for (const s of [-1, 1]) {
+      const a = s * size.z * 0.47;
+      add(
+        trim,
+        x + a * Math.sin(ry),
+        y + 0.49,
+        z + a * Math.cos(ry),
+        size.x,
+        0.48,
+        0.2,
+        ry,
+      );
+      add(trim, x + s, y + 1.96, z, 0.71, 1, 0.71);
+    }
+    add(foam, x, 1.41, z, size.x + 2, 0.02, size.z + 2, ry);
+  }
+  blocks.sort(
+    (a, b) =>
+      a.elements[12] ** 2 +
+      a.elements[14] ** 2 -
+      b.elements[12] ** 2 -
+      b.elements[14] ** 2,
+  );
   batch(blocks, mat, 'tenements');
   batch(
     trim,
@@ -221,10 +255,20 @@ function flood(ctx, night) {
   });
   water.material = mat;
   return {
+    invalidate() {
+      last.identity();
+    },
     draw() {
       const { camera, renderer, scene } = ctx;
       camera.updateMatrixWorld();
-      if (last.elements.every((a,i)=>Math.abs(a-camera.matrixWorld.elements[i])<(i>=12?.45:.042)) && mirror.aspect === camera.aspect)
+      if (
+        last.elements.every(
+          (a, i) =>
+            Math.abs(a - camera.matrixWorld.elements[i]) <
+            (i >= 12 ? 0.45 : 0.042),
+        ) &&
+        mirror.aspect === camera.aspect
+      )
         return;
       last.copy(camera.matrixWorld);
       mirror.aspect = camera.aspect;
@@ -294,12 +338,17 @@ registerSystem({
     this.setTime = (slot) => {
       const dark = slot === 'night';
       night.value = Number(dark);
+      mirror.invalidate();
+      ctx.drones.mat.uniforms.sunCol.value.set(
+        ...(dark ? [0.012, 0.028, 0.04] : [1, 0.7, 0.45]),
+      );
       ctx.state.city.slot = dark ? 'night' : 'golden';
       sun.intensity = original[0] * (dark ? 0.009 : 1);
       sun.color.copy(original[1]);
       if (dark) sun.color.setRGB(0.25, 0.5, 1);
       scene.backgroundIntensity = dark ? 0.003 : 1;
       sunInfo.fogCol.copy(original[2]).multiplyScalar(dark ? 0.007 : 0.58);
+      sunInfo.fogCol.multiply(new T.Vector3(1.35, 0.86, 0.57));
       sunInfo.ambCol.copy(original[3]);
       if (dark) {
         sunInfo.ambCol.set(0.002, 0.009, 0.024);
@@ -325,6 +374,7 @@ registerSystem({
       hidden.forEach((m) => (m.visible = true));
       walls.forEach((m) => (m.scale.y = 1));
       roof.roughness = rough;
+      exterior.blocks.material.uniforms.concrete.value.dispose();
       exterior.blocks.material = old;
       mirror.dispose();
       group.removeFromParent();
