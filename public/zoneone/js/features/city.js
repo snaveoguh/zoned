@@ -1,3 +1,4 @@
+import { works } from './city/works.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { estate } from './city/layout.js';
@@ -5,17 +6,17 @@ import { estate } from './city/layout.js';
 // A single facade per block. Each cell is a flat with a virtual room behind the glass.
 const facade = {
   vertexShader: `
-varying vec3 p,n,local; varying float seed;
+varying vec3 p,n; varying float seed;
 void main(){
 vec4 world=instanceMatrix*vec4(position,1.);
-p=world.xyz; local=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+p=world.xyz;
 seed=instanceMatrix[3].x;
 n=normalize(mat3(instanceMatrix)*normal);
 gl_Position=projectionMatrix*viewMatrix*world;}`,
   fragmentShader: `
 uniform sampler2D concrete;
 uniform float night;
-varying vec3 p,n,local; varying float seed;
+varying vec3 p,n; varying float seed;
 float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){
 vec3 eye=normalize(cameraPosition-p);
@@ -25,15 +26,27 @@ vec2 st=vec2(dot(p,u),p.y);
 vec2 grid=st/vec2(2.75+fract(seed*.17),2.94);
 vec2 b=fract(grid),id=floor(grid);
 float k=hash(id+seed), row=hash(vec2(id.x,seed));
+// Above the subpixel limit, shade a single shell with a sparse light field.
+if(dist>570.){
+ vec3 mass=mix(vec3(.063,.065,.061),vec3(.003,.008,.012),night);
+ float light=step(k,.13*night)*step(.13,b.x)*step(b.x,.85)*step(.52,b.y);
+ gl_FragColor=vec4(mass*(.65+.47*row)+light*vec3(.056,.066,.064)*(1.-smoothstep(620.,1460.,dist)),1.);
+ return;
+}
+float bay=hash(vec2(floor(id.x*.5),seed));
+float facadeType=hash(vec2(seed,seed));
 float runoff=texture2D(concrete,st*vec2(.11,.018)).r;
+float streak=texture2D(concrete,st*vec2(.84,.042)).r;
 float stone=texture2D(concrete,st*.29).r;
 float ao=(.45+.55*smoothstep(0.,55.,p.y))*(.6+.4*smoothstep(0.,.35,1.-b.y));
 vec3 c=vec3(.82,.72,.61)*(.035+.27*stone+.16*runoff)*ao*(.62+.55*row);
+c*=mix(vec3(.46,.54,.63),vec3(1.08,.72,.54),bay);
+c*=.22+streak*1.55;
 c*=.65+1.7*max(0.,dot(n,vec3(-.9,.3,.32)));
 c*=mix(vec3(1.),vec3(.032,.065,.13),night);
 if(n.y>.5){
  c=vec3(.22,.21,.2)*(.2+texture2D(concrete,p.xz*.09).r)*mix(1.,.055,night);
-}else if(row>.105 && b.x>.105 && b.x<.9 && b.y>.18 && b.y<.88){
+}else if(row>.205 && b.x>.105 && b.x<.9 && b.y>.18 && b.y<.88){
  vec2 q=(b-vec2(.105,.18))/vec2(.795,.7);
  vec2 ray=-vec2(dot(eye,u),eye.y)/max(.05,dot(n,eye));
  vec2 t=(step(vec2(0.),ray)-q)/(ray+.00001);
@@ -42,13 +55,32 @@ if(n.y>.5){
  float shade=(.28+.6*room.y)*(.5+z)*(.45+.55*step(.16,room.x));
  float slat=step(.94,fract(q.y*9.))*step(k,.35);
  float frame=step(.022,abs(q.x-.5))*step(.022,abs(q.y-.76));
- float lit=step(k,mix(.058,.62,night));
- vec3 lamp=mix(vec3(1.,.4,.105),vec3(.26,.82,1.),step(.42,hash(id+12.)));
+ float lit=step(k,mix(.035,.54,night));
+ vec3 lamp=mix(vec3(1.,.43,.16),vec3(.32,.76,1.),step(.51,hash(id+12.)));
  c=vec3(.021,.031,.038)*(.5+k)*mix(1.,.075,night)+
- lamp*lit*shade*(.4+hash(id+3.))*mix(.65,.18,night);
+ lamp*lit*shade*(.4+hash(id+3.))*mix(.65,.21,night);
  c*=mix(.15,1.,frame)*(1.-.62*slat);
 }
-if(dist>650.) c=mix(c,vec3(.095,.087,.078)*mix(1.,.08,night),smoothstep(650.,1700.,dist)*.82);
+if(n.y<.5 && dist<550.) {
+ // Rain screens, projecting sills, inset lift shafts and vents.
+ float slab=fract(grid.y*.25);
+ c*=mix(.22,1.,smoothstep(.0,.22,1.-b.y));
+ float service=step(.82,bay);
+ vec3 zinc=mix(vec3(.052,.056,.051),vec3(.005,.008,.011),night)*(.55+stone+streak);
+ if(service>.5) {
+   c=zinc*(.24+.38*step(.18,b.x)+.27*step(.69,b.x));
+   if(abs(b.x-.4)<.28&&b.y>.23&&b.y<.75)c*=.22+.46*step(.47,fract(b.y*16.));
+   if(abs(b.x-.8)<.045)c=zinc*(.5+6.*abs(b.x-.81));
+ }
+ if(b.y<.04)c=zinc*1.43;
+ if(slab>.954&&facadeType>.38)c=zinc*(.76+.26*step(.97,slab));
+ if(b.x<.048)c=zinc*(.32+15.*b.x);
+ if(k>.71&&b.x>.56&&b.x<.95&&b.y>.04&&b.y<.33){
+   vec2 ac=(b-vec2(.75,.185))*vec2(1.,1.22);
+   c=zinc*mix(2.1,.26+.3*step(.4,fract(b.x*24.)),step(length(ac),.13));
+ }
+}
+
 gl_FragColor=vec4(c,1.);
 }`,
 };
@@ -62,8 +94,9 @@ function letters(word) {
   g.fillRect(0, 0, 128, 1024);
   g.strokeStyle = '#ef9b5a';
   g.lineWidth = 4;
-  g.strokeRect(6, 6, 116, 1012);
-  g.font = 'bold 102px sans-serif';
+  g.fillStyle = '#7e3a1f';
+  g.fillRect(9, 50, 3, 935);
+  g.font = 'bold 82px monospace';
   g.textAlign = 'center';
   g.fillStyle = '#ff9150';
   for (let i = 0; i < word.length; i++)
@@ -97,7 +130,9 @@ function populate(ctx, root, night) {
     m.name = name;
     root.add(m);
   }
-  estate().forEach(([x, z, w, d, h], i) => {
+  const district = estate();
+  works(root, district, night, clock);
+  district.forEach(([x, z, w, d, h], i) => {
     add(blocks, x, h / 2, z, w, h, d);
     if (i % 3 !== 1 || i < 6)
       add(
@@ -109,14 +144,14 @@ function populate(ctx, root, night) {
         h * 1.12,
         d * 0.61,
       );
-    if (Math.hypot(x, z) > 410) return;
+    if (Math.hypot(x, z) > 325) return;
     add(trim, x, h, z, w + 0.7, 0.55, d + 0.7);
     for (let j = 0; j < 5; j++)
       add(trim, x - w * 0.3, h + 1, z + d * (j - 2) * 0.17, 4, 2, 2.2);
     if (i % 3 !== 1 || i < 6) add(trim, x, h * 1.12 + 6, z, 0.21, 12, 0.21);
     if (i % 3 !== 1 || i < 6) add(trim, x, h * 1.12, z, w * 0.18, 1, d * 0.24);
     add(foam, x, 1.41, z, w + 3, 0.02, d + 3);
-    if (Math.hypot(x, z) > 225) return;
+    if (Math.hypot(x, z) > 165) return;
     const side = x < 0 ? 1 : -1;
     for (let j = -1; j <= 1; j++)
       add(
@@ -140,20 +175,31 @@ function populate(ctx, root, night) {
         d * 0.55,
       );
     }
-    if (i < 6) {
+    if ([0, 1].includes(i)) {
       const sign = new T.Mesh(
-        new T.PlaneGeometry(4, 32),
+        new T.PlaneGeometry(3, 28),
         new T.MeshBasicMaterial({
-          map: letters(['VESPER', 'ORIEL', 'VALE', 'NIVAL', 'SILT', 'AERA'][i]),
-          color: new T.Color(3, 3, 3),
+          map: letters(
+            [
+              'VESPER',
+              'ORIEL',
+              'VALE',
+              'NIVAL',
+              'SILT',
+              'AERA',
+              'RAIL',
+              'CIRRUS',
+            ][i],
+          ),
+          color: new T.Color(1.3, 1.3, 1.3),
         }),
       );
       sign.rotation.y = (side * Math.PI) / 2;
-      sign.position.set(x + side * (w / 2 + 0.62), h * 0.73, z + d * 0.276);
+      sign.position.set(x + side * (w / 2 + 0.62), h * 0.57, z + d * 0.276);
       root.add(sign);
     }
   });
-  for (let j = 0; j < 520; j++) {
+  for (let j = 0; j < 240; j++) {
     const a = j * 2.4,
       r = 12 + 144 * Math.abs(Math.sin(j * 5.33));
     add(
@@ -203,7 +249,7 @@ function populate(ctx, root, night) {
     trim,
     new T.MeshStandardMaterial({
       color: 0x514a44,
-      roughness: 0.31,
+      roughness: 0.49,
       envMap: ctx.env.sky,
     }),
     'service',
@@ -319,6 +365,9 @@ registerSystem({
       clock.value = time;
       mirror.draw();
     };
+    const sky = ctx.sky.background;
+    const grain = post.lens.grain;
+    post.lens.grain = 0.014;
     const original = [
       sun.intensity,
       sun.color.clone(),
@@ -339,40 +388,52 @@ registerSystem({
       parent.traverse(({ material: m }) => {
         if (m?.isMeshStandardMaterial) surfaces.set(m, m.envMapIntensity);
       });
-    roof.roughness = 0.17;
+    roof.roughness = 0.29;
     this.setTime = (slot) => {
-      const dark = slot === 'night';
-      night.value = Number(dark);
+      const dark = slot === 'night',
+        storm = !dark && slot !== 'golden';
+      night.value = storm ? 0.91 : Number(dark);
       for (const [m, intensity] of surfaces)
-        m.envMapIntensity = intensity * (dark ? 0.026 : 1);
+        m.envMapIntensity = intensity * (dark ? 0.026 : storm ? 0.092 : 1);
       mirror.invalidate();
       ctx.drones.mat.uniforms.sunCol.value.set(
-        ...(dark ? [0.012, 0.028, 0.04] : [1, 0.7, 0.45]),
+        ...(dark
+          ? [0.012, 0.028, 0.04]
+          : storm
+            ? [0.04, 0.055, 0.066]
+            : [1, 0.7, 0.45]),
       );
-      ctx.state.city.slot = dark ? 'night' : 'golden';
-      sun.intensity = original[0] * (dark ? 0.009 : 1);
+      ctx.state.city.slot = dark ? 'night' : storm ? 'rain' : 'golden';
+      sun.intensity = original[0] * (dark ? 0.009 : storm ? 0.12 : 1);
       sun.color.copy(original[1]);
       if (dark) sun.color.setRGB(0.25, 0.5, 1);
-      scene.backgroundIntensity = dark ? 0.003 : 1;
+      ctx.sky.background = dark || storm ? ctx.sky.env : sky;
+      scene.background = ctx.sky.background;
+      scene.backgroundIntensity = dark ? 0.003 : storm ? 0.068 : 1;
       sunInfo.fogCol.copy(original[2]).multiplyScalar(dark ? 0.007 : 0.58);
       sunInfo.fogCol.multiply(new T.Vector3(1.35, 0.86, 0.57));
       sunInfo.ambCol.copy(original[3]);
+      if (storm) {
+        sunInfo.ambCol.set(0.023, 0.064, 0.099);
+        sunInfo.fogCol.set(0.38, 0.235, 0.155);
+      }
       if (dark) {
         sunInfo.ambCol.set(0.002, 0.009, 0.024);
         sunInfo.fogCol.set(0.018, 0.044, 0.091);
       }
       GI.giSky.value.forEach((v, i) =>
-        v.copy(ctx.sky.sh[i]).multiplyScalar(dark ? 0.025 : 1),
+        v.copy(ctx.sky.sh[i]).multiplyScalar(dark ? 0.025 : storm ? 0.21 : 1),
       );
-      post.fog.u.haze.value = dark ? 0.00047 : 0.000215;
-      post.ev = dark ? -1.35 : -0.38;
+      post.fog.u.haze.value = dark ? 0.00055 : storm ? 0.00078 : 0.000215;
+      post.ev = dark ? -1.8 : storm ? -1.32 : -0.38;
       ctx.events.emit('city:time', ctx.state.city.slot);
-      if (dark || ctx.state.city.ready) ctx.rebake();
+      if (dark || storm || ctx.state.city.ready) ctx.rebake();
     };
     this.setTime(ctx.params.get('city'));
     ctx.state.city.ready = true;
     this.dispose = () => {
       this.setTime('golden');
+      post.lens.grain = grain;
       post.ev = original[5];
       post.fog.u.haze.value = original[4];
       scene.backgroundIntensity = original[6];
