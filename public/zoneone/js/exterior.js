@@ -88,9 +88,9 @@ export function buildExterior(scene, mats, envTex) {
     }
     g.translate(t.x, t.y0 + t.h / 2, t.z);
     const m = new THREE.Mesh(g, towerMat); m.receiveShadow = true; m.castShadow = false;
-    root.add(m);
+    if (t !== towers[0]) m.name = "estate"; root.add(m);
   }
-  root.add(windowField(towers.slice(1), mats));
+  const estate = windowField(towers.slice(1), mats); estate.name = "estate"; root.add(estate);
   // our tower's windows below us, and the stairwell core rising above the roof
   root.add(windowField([{ ...towers[0], h: FLOOR_Y - 3 }], mats));
 
@@ -166,7 +166,7 @@ export function buildExterior(scene, mats, envTex) {
 
   onLayer(root);
   scene.add(root);
-  return { root, water, nrm };
+  return { root, water, nrm, blocks: bm, roofs, lows };
 }
 
 // ---- drones laying the Haze: slow arcs over the estates, plumes sinking into the sun
@@ -199,7 +199,7 @@ export class Drones {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { sunCol: { value: new THREE.Vector3(1, .7, .45) }, sunDir: { value: new THREE.Vector3() }, scale: { value: 800 } },
       vertexShader: `attribute float age; attribute float seed; varying float vA; varying float vS; uniform float scale; varying vec3 vWp;
-        void main(){ vA = age; vS = seed; vec4 mv = modelViewMatrix * vec4(position,1.); vWp = position;
+        void main(){ if(age>=40.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;} vA = age; vS = seed; vec4 mv = modelViewMatrix * vec4(position,1.); vWp = position;
           gl_PointSize = clamp((3.0 + age * 0.9) * scale / -mv.z, 1.0, 220.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying float vA; varying float vS; uniform vec3 sunCol; uniform vec3 sunDir; varying vec3 vWp;
         void main(){ vec2 q = gl_PointCoord - .5; float r = dot(q,q) * 4.0; if (r > 1.) discard;

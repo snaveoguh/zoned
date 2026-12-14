@@ -71,7 +71,16 @@ void main() {
     float rest = min(dist, 6000.0) - L;
     float yAvg = camPos.y + rd.y * (L + rest * 0.5);
     float k = haze * exp(-max(yAvg, 0.0) / 140.0) + haze * 0.3;
-    float t2 = exp(-k * rest);
+    // Sample a thin drifting inversion and a second, higher layer of spray.
+    // Integrate these separately from the smooth analytic tail.
+    float spray = 0.;
+    float span = min(rest, 750.);
+    for (int i=0; i<5; i++) {
+      vec3 p = camPos + rd * (L + span * (float(i) + .5) * .2);
+      float belt = exp(-abs(p.y-22.)*.07) + .55*exp(-abs(p.y-102.)*.065);
+      spray += belt * n3(p*vec3(.012,.064,.012) + vec3(time*.012,0.,0.));
+    }
+    float t2 = exp(-k * rest - spray * span * haze * .85);
     S += T * (1. - t2) * (sunCol * ph * 0.9 + ambCol / max(k, 1e-5) * k);
     T *= t2;
   }
