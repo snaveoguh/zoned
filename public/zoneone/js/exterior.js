@@ -88,9 +88,9 @@ export function buildExterior(scene, mats, envTex) {
     }
     g.translate(t.x, t.y0 + t.h / 2, t.z);
     const m = new THREE.Mesh(g, towerMat); m.receiveShadow = true; m.castShadow = false;
-    root.add(m);
+    if (t !== towers[0]) m.name = "estate"; root.add(m);
   }
-  root.add(windowField(towers.slice(1), mats));
+  const estate = windowField(towers.slice(1), mats); estate.name = "estate"; root.add(estate);
   // our tower's windows below us, and the stairwell core rising above the roof
   root.add(windowField([{ ...towers[0], h: FLOOR_Y - 3 }], mats));
 
@@ -166,7 +166,7 @@ export function buildExterior(scene, mats, envTex) {
 
   onLayer(root);
   scene.add(root);
-  return { root, water, nrm };
+  return { root, water, nrm, blocks: bm, roofs, lows };
 }
 
 // ---- drones laying the Haze: slow arcs over the estates, plumes sinking into the sun
