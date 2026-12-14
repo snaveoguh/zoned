@@ -7,6 +7,7 @@ function worn(ctx, canvas) {
   const m = ctx.patchMaterial(
     new T.MeshStandardMaterial({
       vertexColors: true,
+      envMapIntensity: canvas ? 0.035 : 0.07,
       roughness: canvas ? 0.83 : 0.58,
     }),
     { boxProj: true },
@@ -72,9 +73,14 @@ registerSystem({
         drink = pet = phase = 0;
       }),
     ];
-    import('three/addons/loaders/GLTFLoader.js')
-      .then(({ GLTFLoader }) =>
-        new GLTFLoader().loadAsync('./assets/player/worker.glb'),
+    Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
+    ])
+      .then(([{ GLTFLoader }, { MeshoptDecoder }]) =>
+        new GLTFLoader()
+          .setMeshoptDecoder(MeshoptDecoder)
+          .loadAsync('./assets/player/worker.glb'),
       )
       .then(({ scene }) => {
         if (disposed) return;
@@ -127,9 +133,10 @@ registerSystem({
       const fp = p.mode === 'fp';
       parts.Face.visible = !fp;
       if (fp) model.translateZ(-0.135 + 0.113 * scoop);
-      const bob = (0.026 + 0.022 * run) * Math.abs(Math.sin(phase)) * move;
+      // At heel strike the pelvis drops so the leading foot can still reach the floor.
+      const bob = -(0.058 + 0.028 * run) * Math.abs(Math.sin(phase)) * move;
       parts.Pelvis.position.y =
-        0.925 - 0.389 * c + bob - 0.028 * move - 0.116 * scoop - 0.16 * pat;
+        0.925 - 0.389 * c + bob - 0.009 * move - 0.116 * scoop - 0.16 * pat;
       parts.Pelvis.rotation.y = Math.cos(phase) * move * 0.082;
       parts.Spine.rotation.set(
         0.016 + 0.009 * breath + bend,
@@ -145,13 +152,20 @@ registerSystem({
         const s = l === 'L' ? -1 : 1;
         const swing = Math.sin(phase) * s * move;
         const lift = Math.max(0, Math.cos(phase) * s) * move;
-        const knee =
-          0.08 +
-          c * 1.78 +
-          lift * (0.54 + 0.64 * run) +
-          0.96 * scoop +
-          1.18 * pat;
-        const hip = -knee * 0.51 - swing * (0.46 + 0.24 * run) * (1 - 0.45 * c);
+        // Solve the 43 cm thigh and 42.1 cm shin from a floor-relative ankle
+        // trajectory. Reverse the leg cycle when backing up.
+        const fwd = -Math.sin(p.yaw) * p.vel.x - Math.cos(p.yaw) * p.vel.z;
+        const sign = fwd < -0.05 ? -1 : 1;
+        const reach = sign * swing * (0.307 + 0.059 * run) * (1 - 0.3 * c);
+        const drop =
+          parts.Pelvis.position.y - 0.074 - lift * (0.076 + 0.154 * run);
+        const d = clamp(Math.hypot(drop, reach), 0.11, 0.8509);
+        const knee = Math.acos(
+          clamp((d * d - 0.43 ** 2 - 0.421 ** 2) / (2 * 0.43 * 0.421), -1, 1),
+        );
+        const hip =
+          -Math.atan2(reach, drop) -
+          Math.atan2(0.421 * Math.sin(knee), 0.43 + 0.421 * Math.cos(knee));
         parts[l + 'Hip'].rotation.x = hip;
         parts[l + 'Knee'].rotation.x = knee;
         parts[l + 'Ankle'].rotation.x = -knee - hip + lift * 0.42;
