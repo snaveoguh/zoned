@@ -334,10 +334,17 @@ registerSystem({
     walls.forEach((m) => (m.scale.y = 1.85));
     const roof = exterior.roofs.material;
     const rough = roof.roughness;
+    const surfaces = new Map();
+    for (const parent of [group, exterior.root])
+      parent.traverse(({ material: m }) => {
+        if (m?.isMeshStandardMaterial) surfaces.set(m, m.envMapIntensity);
+      });
     roof.roughness = 0.17;
     this.setTime = (slot) => {
       const dark = slot === 'night';
       night.value = Number(dark);
+      for (const [m, intensity] of surfaces)
+        m.envMapIntensity = intensity * (dark ? 0.026 : 1);
       mirror.invalidate();
       ctx.drones.mat.uniforms.sunCol.value.set(
         ...(dark ? [0.012, 0.028, 0.04] : [1, 0.7, 0.45]),
