@@ -25,6 +25,7 @@ import './features/city.js';
 // k
 // l
 // m
+import './features/maya.js';
 // n
 // o
 // p
