@@ -111,3 +111,5 @@ Run them with the `bpy` venv above (`env/bin/python <script> -- <file.blend> [ou
 - `inspect_materials.py -- file.blend`: per-material face counts, colours and bounds of the first mesh, vertex group names.
 - `preview.py -- file.blend outprefix`: three Cycles CPU previews (side, three-quarter, front).
 - `glbinfo.py file.glb …` (plain python3): nodes (with `-v` or a single file) and every animation's channels per path.
+
+See the [combined demo review](demo-review.md) for measured frame times and test conditions.

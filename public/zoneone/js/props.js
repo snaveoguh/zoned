@@ -82,46 +82,6 @@ function chair(B, x, z, ry) {
 }
 
 // ------------------------------------------------------------ graffiti decals
-function sprayCanvas(lines, { w = 1024, h = 512, color = '#f2efe8', font = 'Impact, "Arial Black", sans-serif', drips = true, marker = false } = {}) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const g = cv.getContext('2d');
-  g.clearRect(0, 0, w, h);
-  let y = h * 0.18;
-  for (const L of lines) {
-    const size = L.size * h;
-    g.font = `${marker ? 600 : 900} ${size}px ${L.font || font}`;
-    g.textBaseline = 'top';
-    const tw = g.measureText(L.t).width;
-    const x0 = (w - tw) / 2 + (L.dx || 0) * w;
-    g.save();
-    g.translate(x0, y); g.rotate(L.rot || 0);
-    if (!marker) { // overspray halo, then the line itself, wobbling
-      g.shadowColor = L.c || color; g.shadowBlur = size * 0.18; g.globalAlpha = 0.5;
-      g.fillStyle = L.c || color; g.fillText(L.t, 0, 0);
-      g.shadowBlur = size * 0.04; g.globalAlpha = 0.95;
-    }
-    g.fillStyle = L.c || color; g.fillText(L.t, 0, 0);
-    if (L.outline) { g.lineWidth = size * 0.05; g.strokeStyle = L.outline; g.shadowBlur = 0; g.strokeText(L.t, 0, 0); }
-    g.restore();
-    if (drips && !marker) {
-      g.strokeStyle = L.c || color; g.globalAlpha = 0.8;
-      for (let i = 0; i < Math.round(tw / 40); i++) {
-        const dx = x0 + rnd() * tw, len = size * (0.2 + rnd() * rnd() * 1.6);
-        g.lineWidth = 2 + rnd() * 4;
-        g.beginPath(); g.moveTo(dx, y + size * 0.85); g.lineTo(dx + (rnd() - 0.5) * 3, y + size * 0.85 + len); g.stroke();
-        g.beginPath(); g.arc(dx, y + size * 0.85 + len, g.lineWidth * 0.8, 0, 6.28); g.fill();
-      }
-      g.globalAlpha = 1;
-    }
-    y += size * (L.gap ?? 1.15);
-  }
-  // spray grain
-  const id = g.getImageData(0, 0, w, h);
-  for (let i = 3; i < id.data.length; i += 4) if (id.data[i] > 0) id.data[i] = Math.max(0, id.data[i] - rnd() * 70);
-  g.putImageData(id, 0, 0);
-  return cv;
-}
-
 function ringsMap() {
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1024;
   const g = cv.getContext('2d');
@@ -165,7 +125,10 @@ function photoCanvas() {
 }
 
 function decal(scene, cv, { pos, normal, w, h, rough = 0.6, rot = 0, layer = 0 }) {
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const t = typeof cv === 'string'
+    ? new THREE.TextureLoader().load('./assets/graffiti/' + cv + '.webp')
+    : new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   const mat = patchMaterial(new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: rough, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { boxProj: true });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   m.position.copy(pos); m.lookAt(pos.clone().add(normal)); m.rotateZ(rot);
@@ -178,16 +141,15 @@ export function buildDecals(scene, O) {
   const V = (x, y, z) => new THREE.Vector3(O.x + x, O.y + y, O.z + z);
   const out = [];
   // living room east wall, in the low sun
-  out.push(decal(scene, sprayCanvas([{ t: 'WHERE IS', size: 0.27, c: '#f1ece2' }, { t: 'NORA', size: 0.5, c: '#c41f17', outline: '#111' }]),
+  out.push(decal(scene, 'nora',
     { pos: V(5.94, 1.38, 7.1), normal: new THREE.Vector3(-1, 0, 0), w: 2.9, h: 1.45 }));
   // kitchen north wall: tally marks + the warning
-  out.push(decal(scene, sprayCanvas([{ t: 'THE HAZE IS IN THE RAIN', size: 0.16, c: '#121212' }, { t: 'BOIL IT. FILTER IT. DONT TRUST IT', size: 0.09, c: '#121212', gap: 1.6 },
-    { t: '||||  ||||  ||||  ||||  |||', size: 0.16, c: '#121212', font: 'Arial, sans-serif' }], { drips: false, marker: true }),
+  out.push(decal(scene, 'rain',
     { pos: V(2.1, 1.55, 0.06), normal: new THREE.Vector3(0, 0, 1), w: 2.2, h: 1.1 }));
   // hall: the propaganda, defaced
-  out.push(decal(scene, sprayCanvas([{ t: 'AGENDA 33', size: 0.3, c: '#e7e3d9' }, { t: 'LIES', size: 0.42, c: '#e2b81f', outline: '#151515' }]),
+  out.push(decal(scene, 'lies',
     { pos: V(10.4, 1.35, 4.74), normal: new THREE.Vector3(0, 0, -1), w: 2.4, h: 1.2 }));
-  out.push(decal(scene, sprayCanvas([{ t: 'THEY ARE NOT', size: 0.2, c: '#1b1b1b' }, { t: 'SAVING US', size: 0.3, c: '#1b1b1b' }], { drips: true }),
+  out.push(decal(scene, 'warning',
     { pos: V(7.4, 1.4, 3.46), normal: new THREE.Vector3(0, 0, 1), w: 1.4, h: 0.7, rot: 0.03 }));
   // bedroom 2 (north light only): the plan, drawn in marker on the wall
   out.push(decal(scene, ringsMap(), { pos: V(12.94, 1.35, 1.9), normal: new THREE.Vector3(-1, 0, 0), w: 1.25, h: 1.25, rough: 0.8 }));
