@@ -1,3 +1,4 @@
+import { weather } from './city/weather.js';
 import { works } from './city/works.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
@@ -23,7 +24,7 @@ vec3 eye=normalize(cameraPosition-p);
 float dist=distance(cameraPosition,p);
 vec3 u=normalize(vec3(n.z+.0001,0.,-n.x));
 vec2 st=vec2(dot(p,u),p.y);
-vec2 grid=st/vec2(2.75+fract(seed*.17),2.94);
+vec2 grid=st/vec2(2.12+2.31*fract(seed*.17),2.94);
 vec2 b=fract(grid),id=floor(grid);
 float k=hash(id+seed), row=hash(vec2(id.x,seed));
 // Above the subpixel limit, shade a single shell with a sparse light field.
@@ -44,10 +45,14 @@ c*=mix(vec3(.46,.54,.63),vec3(1.08,.72,.54),bay);
 c*=.22+streak*1.55;
 c*=.65+1.7*max(0.,dot(n,vec3(-.9,.3,.32)));
 c*=mix(vec3(1.),vec3(.032,.065,.13),night);
+float bank=hash(vec2(seed,floor(id.y*.25)));
+float ribbon=step(.66,facadeType);
+vec2 margin=mix(vec2(.105,.2),vec2(.025,.11),ribbon);
+margin.y+=step(.67,bank)*.085;
 if(n.y>.5){
  c=vec3(.22,.21,.2)*(.2+texture2D(concrete,p.xz*.09).r)*mix(1.,.055,night);
-}else if(row>.205 && b.x>.105 && b.x<.9 && b.y>.18 && b.y<.88){
- vec2 q=(b-vec2(.105,.18))/vec2(.795,.7);
+}else if(row>.17 && all(lessThan(abs(b-.5),.5-margin))){
+ vec2 q=(b-margin)/(1.-2.*margin);
  vec2 ray=-vec2(dot(eye,u),eye.y)/max(.05,dot(n,eye));
  vec2 t=(step(vec2(0.),ray)-q)/(ray+.00001);
  float z=min(.85,min(t.x,t.y));
@@ -55,10 +60,21 @@ if(n.y>.5){
  float shade=(.28+.6*room.y)*(.5+z)*(.45+.55*step(.16,room.x));
  float slat=step(.94,fract(q.y*9.))*step(k,.35);
  float frame=step(.022,abs(q.x-.5))*step(.022,abs(q.y-.76));
- float lit=step(k,mix(.035,.54,night));
- vec3 lamp=mix(vec3(1.,.43,.16),vec3(.32,.76,1.),step(.51,hash(id+12.)));
+ float lit=step(k,mix(.035,.22+.42*bank,night));
+ vec3 lamp=mix(vec3(1.,.345,.089),vec3(.21,.81,1.),step(.36+.36*bank,hash(id+12.+seed)));
  c=vec3(.021,.031,.038)*(.5+k)*mix(1.,.075,night)+
  lamp*lit*shade*(.4+hash(id+3.))*mix(.65,.21,night);
+ // Furniture sits in the projected room, curtains hang just behind the pane.
+ float furnishing=hash(id+seed+19.);
+ float cabinet=step(room.x,.21+.39*furnishing)*step(room.y,.19+.45*furnishing);
+ float curtain=step(q.x,.42*hash(id+51.))*step(.36,furnishing);
+ c*=1.-cabinet*.84;
+ c*=1.-curtain*(.58+.26*cos(q.x*63.));
+ float tube=step(.87,room.y)*step(abs(room.x-.52),.26);
+ c+=lamp*tube*lit*step(.64,bank)*.83;
+ // Vertical sky reflections divided by tower shadows on the opposite bank.
+ float horizon=smoothstep(-.1,.22,-eye.y+.08*row);
+ c+=vec3(.014,.036,.042)*horizon*(.19+row)*(.26+streak*2.)*(1.-smoothstep(.94,1.,night));
  c*=mix(.15,1.,frame)*(1.-.62*slat);
 }
 if(n.y<.5 && dist<550.) {
@@ -73,6 +89,12 @@ if(n.y<.5 && dist<550.) {
    if(abs(b.x-.8)<.045)c=zinc*(.5+6.*abs(b.x-.81));
  }
  if(b.y<.04)c=zinc*1.43;
+ if(bank<.14 && ribbon>.5){
+   c=zinc*(.25+.72*step(.46,fract(grid.y*11.)));
+   if(b.y>.84 && b.y<.91 && b.x<.89)c=vec3(.48,.125,.025);
+ }
+ float spill=exp(-abs(p.y-32.)*.32)*exp(-abs(p.x+74.)*.08);
+ c+=vec3(.076,.022,.004)*spill;
  if(slab>.954&&facadeType>.38)c=zinc*(.76+.26*step(.97,slab));
  if(b.x<.048)c=zinc*(.32+15.*b.x);
  if(k>.71&&b.x>.56&&b.x<.95&&b.y>.04&&b.y<.33){
@@ -358,6 +380,7 @@ registerSystem({
     hidden.forEach((m) => (m.visible = false));
     const old = exterior.blocks.material;
     exterior.blocks.material = populate(ctx, group, night);
+    const disposeWeather = weather(group, night, clock);
     group.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
     scene.add(group);
     const mirror = flood(ctx, night);
@@ -367,7 +390,7 @@ registerSystem({
     };
     const sky = ctx.sky.background;
     const grain = post.lens.grain;
-    post.lens.grain = 0.014;
+    post.lens.grain = 0.003;
     const original = [
       sun.intensity,
       sun.color.clone(),
@@ -394,7 +417,7 @@ registerSystem({
         storm = !dark && slot !== 'golden';
       night.value = storm ? 0.91 : Number(dark);
       for (const [m, intensity] of surfaces)
-        m.envMapIntensity = intensity * (dark ? 0.026 : storm ? 0.092 : 1);
+        m.envMapIntensity = intensity * (dark ? 0.026 : storm ? 0.054 : 1);
       mirror.invalidate();
       ctx.drones.mat.uniforms.sunCol.value.set(
         ...(dark
@@ -414,8 +437,8 @@ registerSystem({
       sunInfo.fogCol.multiply(new T.Vector3(1.35, 0.86, 0.57));
       sunInfo.ambCol.copy(original[3]);
       if (storm) {
-        sunInfo.ambCol.set(0.023, 0.064, 0.099);
-        sunInfo.fogCol.set(0.38, 0.235, 0.155);
+        sunInfo.ambCol.set(0.012, 0.048, 0.069);
+        sunInfo.fogCol.set(0.29, 0.141, 0.054);
       }
       if (dark) {
         sunInfo.ambCol.set(0.002, 0.009, 0.024);
@@ -424,7 +447,7 @@ registerSystem({
       GI.giSky.value.forEach((v, i) =>
         v.copy(ctx.sky.sh[i]).multiplyScalar(dark ? 0.025 : storm ? 0.21 : 1),
       );
-      post.fog.u.haze.value = dark ? 0.00055 : storm ? 0.00078 : 0.000215;
+      post.fog.u.haze.value = dark ? 0.00055 : storm ? 0.00072 : 0.000215;
       post.ev = dark ? -1.8 : storm ? -1.32 : -0.38;
       ctx.events.emit('city:time', ctx.state.city.slot);
       if (dark || storm || ctx.state.city.ready) ctx.rebake();
@@ -445,6 +468,7 @@ registerSystem({
       exterior.blocks.material.uniforms.concrete.value.dispose();
       exterior.blocks.material = old;
       mirror.dispose();
+      disposeWeather();
       group.removeFromParent();
       group.traverse((m) => {
         m.geometry?.dispose();
