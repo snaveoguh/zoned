@@ -99,6 +99,7 @@ export class Player {
 
   update(dt, gp) {
     const k = this.keys;
+    if (this.traverse?.(dt, gp)) { this.animate(dt); this.placeCamera(dt); return; }
     let fx = 0, fz = 0;
     if (this.enabled) {
       fz = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
@@ -119,7 +120,7 @@ export class Player {
     this.vel.x += (wx - this.vel.x) * Math.min(1, dt * acc);
     this.vel.z += (wz - this.vel.z) * Math.min(1, dt * acc);
     this.vel.y -= 9.81 * dt;
-    if (this.enabled && this.grounded && (k.Space || gp?.jump)) { this.vel.y = 3.4; this.grounded = false; }
+    if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
     // integrate in substeps
     const n = Math.ceil(Math.max(0.0001, this.vel.length() * dt) / 0.08);
     for (let i = 0; i < n; i++) {
