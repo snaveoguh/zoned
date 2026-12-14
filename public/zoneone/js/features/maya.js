@@ -1,3 +1,4 @@
+import {groom} from './maya/fur.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { navigation } from './maya/path.js';
@@ -7,8 +8,8 @@ function coat(ctx) {
   const mat = ctx.patchMaterial(
     new T.MeshPhysicalMaterial({
       roughness: 0.89,
-      sheen: 0.72,
-      sheenColor: 0xb58d65,
+      sheen: 0.23,
+      sheenColor: 0x827765,
       sheenRoughness: 0.85,
     }),
     { boxProj: true },
@@ -31,10 +32,10 @@ function coat(ctx) {
  vec3 p=fur;
  float strand=fract(sin(dot(floor(p*vec3(380.,95.,190.)),vec3(13.13,39.31,44.19)))*4732.41);
  float back=smoothstep(.76,1.12,p.y+.16*cos(5.*p.z)+strand*.05)*(1.-smoothstep(.52,.98,p.z));
- float mask=smoothstep(1.02,1.27,p.z)+smoothstep(1.38,1.57,p.y);
+ float mask=smoothstep(.99,1.23,p.z)+smoothstep(1.38,1.57,p.y);
  float brow=1.-smoothstep(.02,.078,length(vec3(abs(p.x)-.1,p.y-1.38,p.z-1.16)));
  float bib=smoothstep(.66,.96,p.z)*(1.-smoothstep(.7,1.12,p.y));
- vec3 tan=mix(vec3(.35,.138,.042),vec3(.72,.45,.233),bib);
+ vec3 tan=mix(vec3(.28,.109,.031),vec3(.72,.45,.233),bib);
  diffuseColor.rgb=mix(tan,vec3(.014,.011,.01),clamp(max(back,mask)-brow,0.,1.))*(.65+.66*strand);
  `,
       );
@@ -109,8 +110,8 @@ registerSystem({
       pet = 0,
       awake = 0;
     const reset = () => {
-      dog.position.copy(ctx.O).add(new T.Vector3(3.65, 0, 6.19));
-      dog.rotation.y = 1.36;
+      dog.position.copy(ctx.O).add(new T.Vector3(4.28, 0.008, 5.42));
+      dog.rotation.y = 0.45;
       state.sit = false;
       state.pose = 'sleep';
       route = [];
@@ -144,13 +145,13 @@ registerSystem({
             ? fur
             : ctx.patchMaterial(
                 new T.MeshStandardMaterial({
-                  color: o.name.startsWith('Iris') ? 0x935024 : 0x100904,
-                  roughness: 0.09,
+                  color: o.name.startsWith('Iris') ? 0x502914 : 0x100904,
+                  roughness: 0.19,
                 }),
                 { boxProj: true },
               );
         });
-        plant = legs(model);
+        groom(model.getObjectByName('Sable'));plant = legs(model);
         mixer = new T.AnimationMixer(model);
         clips = Object.fromEntries(
           g.animations.map((c) => [c.name, mixer.clipAction(c)]),
