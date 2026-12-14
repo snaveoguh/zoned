@@ -18,3 +18,5 @@ The moving assembly uses 14 shadowed meshes sharing one GI material, plus three 
 - All geometry and its vertex paint are original, generated in `scripts/zoneone/build-robodog.mjs` with three 0.183.1, RoundedBoxGeometry, BufferGeometryUtils and GLTFExporter. Run with Node 22 and that three revision in a scratch directory to regenerate sentinel.glb. Copy the result to public/zoneone/assets/robodog.
 - The scuffed metal shader reuses the game's Poly Haven concrete_panels albedo (CC0). The scanner, beam and pool are generated in code.
 - The shipped GLTFLoader and Zone One's existing threat model, GI and post chain are reused.
+
+The roof shots were captured against the original feature/maya stack and show the earlier skyline. The hero camera shows a sliver of the player at frame left. Some geometry such as the decorative parapet lacks a level collider, so the scan effect can extend past its silhouette. The rigid panels and clean mechanical edges could use more localized weathering.
