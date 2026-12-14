@@ -10,3 +10,5 @@ DONE MEANS: `node scripts/zoneone/smoke.cjs` passes (add your own check in scrip
 
 YOUR WORKSTREAM:
 key `street` — LEAVING THE FLAT. Make the flat's front door open onto a walkable corridor and stairwell (21 floors: build a believable stair core with a few floors detailed and a lift shaft; reference 2's hollow tower core is a great fit for the block's atrium), down to a Zone 5 street at ground level: rain-wet tarmac with real reflections, our own fictional neon shop signs, stalls, pipes, rubbish, steam, puddles (references 5, 6, 7). Stream areas in/out as the player moves (flat <-> stair core <-> street) with no hitch and re-bake/extend GI probes per area (see gi.js, ctx.rebake). At least ~150 m of street with side alleys. Add ambient citizens only if time allows (plain grey utility clothing, reference 10).
+
+OWNER DECISION (2026-12-14): the street is a raised deck on piles at about world y 3 over the flood (water stays at y 1.4, visible under the deck).

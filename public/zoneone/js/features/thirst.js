@@ -62,7 +62,7 @@ registerSystem({
     drank = true; drinking = DRINK_S;
     ctx.sound.gulp();
     ctx.hud.toast('IT TASTES OF PIPES AND PENNIES', 4000);
-    objTimer = setTimeout(() => objective(ctx, 'Look around. Find out who else has been sleeping here.'), 3200);
+    objTimer = setTimeout(() => objective(ctx, 'Look around. Find a way out of the flat.'), 3200);
     ctx.events.emit('thirst:drank');
     return true;
   },

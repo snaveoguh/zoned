@@ -35,9 +35,10 @@ Not started: everything below.
   z -0.3..9.3, y 0..59.7, so a core built north of the flat sticks out of it: build the core's own shell.
 - **The world is flooded:** `exterior.js` lays a 40 km water plane at world y 1.4 (`WATER_Y`). Floor 0 of the
   tower is under it. So "the street at ground level" can't be at y 0 without fighting the city session's
-  water. Recommended: the Zone 5 street is a raised deck on piles at about world y 3 (the tower's first floor,
-  ~2.86), with the flood visible in canals and gaps under the deck (real reflections for free). This matches the
-  seeded `state.npc.alert` keys `market` / `causeway`. **Owner/merger to confirm.**
+  water. **Decided by the owner (2026-12-14): the Zone 5 street is a raised deck** on piles at about world y 3
+  (the tower's first floor, ~2.86), with the flood visible in canals and gaps under the deck (real reflections
+  for free). The stair core ends at that floor; the floors below it are flooded. This matches the seeded
+  `state.npc.alert` keys `market` / `causeway`.
 - **GI is one global probe grid** (`GI.giMin/giStep/giDims/giTex`, active only inside `GI.giBoxMin/Max`;
   outside it materials get sky SH, i.e. far too bright indoors). One box-projected reflection probe
   (`GI.envBoxMin/Max`, `envPos`) captured after each bake. `ctx.gi` may be replaced: `new ProbeGI(...)` writes

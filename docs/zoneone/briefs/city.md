@@ -10,3 +10,5 @@ DONE MEANS: `node scripts/zoneone/smoke.cjs` passes (add your own check in scrip
 
 YOUR WORKSTREAM:
 key `city` — THE VIEW AND THE SKYLINE. Replace the current blocky, washed-out exterior seen from the flat's windows and roof hole (js/exterior.js) with a photoreal megacity vista matching references 1, 3 and 4: near towers with real facade detail (instanced windows with interior-mapped rooms, balconies, stains, pipes, vertical lit signage in our own fictional words), mid towers, far silhouettes in layered haze, the zone walls as huge rings receding to the Lens at the centre, drones as moving specks, The Haze as volumetric layers, wet rooftops. Time-of-day presets (17:42 golden haze default; night with thousands of lit windows) switchable by URL and ctx. Must stay cheap from inside the flat (impostors/instancing/LOD). Deliver the hero shots: flat window at golden hour, same at night, a rooftop wide.
+
+OWNER DECISION (2026-12-14): the Zone 5 street is a raised deck on piles at about world y 3 over the flood; the flood water at y 1.4 stays and must be visible under the deck. See docs/zoneone/street.md.

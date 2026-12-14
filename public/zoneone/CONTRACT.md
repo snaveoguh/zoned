@@ -4,7 +4,7 @@ How several teams add to this game at once without editing the same files. Read 
 
 **ADDITIVE ONLY.** Everything named here (a `ctx` field, a hook, an event, a `state` key, a HUD slot, a URL switch, a layer number) may gain siblings. It is never renamed, removed or given a new meaning: other people's features depend on it.
 
-The game is an original work of fiction: a parent crossing five guarded rings of a drowning city to reach their daughter in Zone 1; the regime is "Agenda 33" / "the Programme"; drones spray "the Haze". **Every regime, company, brand and person in it is made up. Keep it that way.**
+The game is an original work of fiction, set in 2140: a man and his German Shepherd, Maya, crossing five guarded rings of a drowning city to reach his wife Nora, taken to Zone 1 by The Voice, the AI that runs the city from the Lens; its propaganda is "Agenda 33"; drones spray "the Haze". There are no saves: see `docs/zoneone/briefs/ONE-SHOT.md`. **Every regime, company, brand and person in it is made up. Keep it that way.**
 
 ## The short version
 
