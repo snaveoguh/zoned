@@ -107,7 +107,7 @@ function legs(model, procedural) {
 }
 registerSystem({
   id: 'maya',
-  keys: ['KeyM'],
+  keys: ['KeyK'],
   init(ctx) {
     const dog = new T.Group();
     dog.name = 'Maya';
@@ -164,7 +164,7 @@ registerSystem({
     reset();
     ctx.scene.add(dog);
     const off = ctx.events.on('run:started', reset);
-    ctx.hud.addKeyHint('M Maya sit / follow');
+    ctx.hud.addKeyHint('K Maya sit / follow');
     Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/libs/meshopt_decoder.module.js'),
@@ -214,7 +214,7 @@ registerSystem({
       return true;
     };
     this.onKey = (_, e) => {
-      if (e.code !== 'KeyM' || e.repeat || !ctx.player.enabled) return false;
+      if (e.code !== 'KeyK' || e.repeat || !ctx.player.enabled) return false;
       state.sit = !state.sit;
       ctx.hud.toast(state.sit ? 'MAYA · STAY' : 'MAYA · WITH ME');
       return true;

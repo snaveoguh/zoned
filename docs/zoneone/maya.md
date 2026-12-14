@@ -8,7 +8,7 @@ and the CC0 [Mesh2Motion fox skeleton and 21 clips](https://github.com/Mesh2Moti
 Three r183.1 GLTFLoader, SkeletonUtils and meshopt decoder are the stock engine addons.
 The rig fits the reshaped and subdivided model by automatic weights. To rebuild in a scratch directory, put husky.blend, skeleton.glb and the 21 animation GLBs there. Run build.py with bpy 5.3.1, then pack.mjs with @gltf-transform/core, @gltf-transform/extensions and meshoptimizer available. Move maya.glb to assets/maya. The packer expands normalized quaternion data before recompression and keeps only rotations and hip translation.
 
-M toggles sit and follow. Look down at Maya and press E to pet. Try &maya=sleep or &maya=howl to inspect a clip. The player wakes before follow starts. Paw correction uses short CCD chains near the flat floor. The navigation grid is for the flat only. No stairs, dynamic navmesh or obstacle avoidance for loose rubble. Coat colour and sheen, eye surfaces and guard hairs are procedural. Pose comparisons include close camera views. This remains a stylized canine, especially around the eyes and muzzle.
+K toggles sit and follow. Look down at Maya and press E to pet. Try &maya=sleep or &maya=howl to inspect a clip. The player wakes before follow starts. Paw correction uses short CCD chains near the flat floor. The navigation grid is for the flat only. No stairs, dynamic navmesh or obstacle avoidance for loose rubble. Coat colour and sheen, eye surfaces and guard hairs are procedural. Pose comparisons include close camera views. This remains a stylized canine, especially around the eyes and muzzle.
 
 
 ### Rendering and interaction

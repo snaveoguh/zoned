@@ -3,7 +3,7 @@ module.exports = async ({ page, frames, expect, setView }) => {
     timeout: 90000,
   });
   await setView(4.8, 0, 6.65, 0.35, -0.78);
-  await page.keyboard.press('KeyM');
+  await page.keyboard.press('KeyK');
   await frames(11);
   expect(
     await page.evaluate(() => __z1.ctx.state.maya.pose === 'sit'),
@@ -22,7 +22,7 @@ module.exports = async ({ page, frames, expect, setView }) => {
     ),
     'E pets Maya without cancelling stay',
   );
-  await page.keyboard.press('KeyM');
+  await page.keyboard.press('KeyK');
   expect(
     await page.evaluate(() => !__z1.ctx.state.maya.sit),
     'Maya follows again',
