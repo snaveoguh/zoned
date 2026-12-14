@@ -17,6 +17,22 @@ module.exports = async ({ page, frames, expect, setView }) => {
     }),
     'A skinned body replaces the mannequin in third person',
   );
+  expect(
+    await page.evaluate(() => {
+      const { geometry, skeleton } = __z1.scene.getObjectByName('Canvas');
+      const { position, skinIndex } = geometry.attributes;
+      const hem = [1, 1];
+      for (let i = 0; i < position.count; i++) {
+        if (position.getZ(i) > -0.18) continue;
+        const name = skeleton.bones[skinIndex.getX(i)].name;
+        if (name !== 'LHip' && name !== 'RHip') continue;
+        const side = name === 'LHip' ? 0 : 1;
+        hem[side] = Math.min(hem[side], position.getY(i));
+      }
+      return Math.max(...hem) < 0.49 && Math.abs(hem[0] - hem[1]) > 0.03;
+    }),
+    'The unequal coat tails follow separate hips below the knee',
+  );
   await page.keyboard.press('KeyV');
   await setView(1.05, 0, 1.65, 1.57, -0.5);
   await frames(4);
