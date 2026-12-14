@@ -1,6 +1,6 @@
 import { registerSystem } from '../systems.js';
 import { CEIL, FLAT, ROOF_HOLES } from '../build.js';
-import { ease, lowVault, vaultPoint } from './parkour/path.js';
+import { crosses, ease, lowVault, vaultPoint } from './parkour/path.js';
 
 registerSystem({
   id: 'parkour',
@@ -14,6 +14,10 @@ registerSystem({
       Z = FLAT.z1;
     // Match the existing visual parapet, lift housing and water tank.
     const bounds = [
+      // The west living-room sills are only 35 cm high. Without a backstop
+      // a rejected vault becomes a regular jump out into the unloaded city.
+      [-0.3, 0.35, 3.9, -0.3, 2.2, 6.15],
+      [-0.3, 0.35, 6.55, -0.3, 2.2, 8.7],
       [-0.3, roof, -0.3, X + 0.3, roof + 0.95, 0],
       [-0.3, roof, Z, X + 0.3, roof + 0.95, Z + 0.3],
       [-0.3, roof, 0, 0, roof + 0.95, Z],
@@ -57,6 +61,7 @@ registerSystem({
       active = {
         start: p.pos.clone(),
         duration,
+        elapsed: 0,
         dx: -Math.sin(p.yaw),
         dz: -Math.cos(p.yaw),
         v,
@@ -66,8 +71,7 @@ registerSystem({
       state.phase = 0;
     }
     this.prompt = () =>
-      ({ climb: 'PULL UP TO ROOF', descend: 'DROP INTO FLAT' })[opening()] ||
-      null;
+      ({ climb: 'PULL UP TO ROOF', descend: 'DROP INTO FLAT' })[opening()] || null;
     this.onInteract = () => {
       if (active) return true;
       const action = opening();
@@ -100,29 +104,42 @@ registerSystem({
       }
       if (!active) return false;
       const { start, duration, dx, dz, v, yaw } = active;
-      const t = (state.phase = Math.min(1, state.phase + dt / duration));
+      const elapsed = Math.min(duration, active.elapsed + dt);
+      const t = (state.phase = elapsed / duration);
       const move = state.move;
       p.vel.set(0, 0, 0);
       p.speed = 0;
       p.grounded = move === 'slide';
-      if (move === 'slide') {
-        const dist = dt * (4.9 - 3.8 * t);
+      if (move === 'slide' || move === 'vault') {
+        // Even a long frame must follow the arc over the lip, not its chord.
         const q = p.pos.clone();
-        q.x += dx * dist;
-        q.z += dz * dist;
-        const hit = {};
-        p._blocked(q, q.y + 0.32, q.y + 1.23, hit);
-        if (hit.hit || Math.abs(p._ground(q, q.y) - q.y) > 0.1) {
-          reset();
-          return false;
+        const slide = move === 'slide';
+        while (active.elapsed < elapsed) {
+          active.elapsed = Math.min(elapsed, active.elapsed + 1 / 60);
+          const f = active.elapsed / duration;
+          // Exact integral of the slide's linearly falling speed.
+          const [d, h] = slide
+            ? [active.elapsed * (4.9 - 1.9 * f), 0]
+            : vaultPoint(v, f);
+          q.set(start.x + dx * d, start.y + h, start.z + dz * d);
+          const crouch = slide
+            ? ease(f * 5) * (down ? 1 : 1 - ease((f - 0.74) / 0.26))
+            : ease(f / 0.25) * (1 - ease((f - 0.67) / 0.33));
+          const height = 1.75 - 0.6 * Math.min(p.crouch, crouch);
+          if (
+            crosses(p.col, p.pos, q, height) ||
+            ((slide || f === 1) && Math.abs(p._ground(q, start.y) - start.y) > 0.1)
+          ) {
+            // Consume this tick. Falling through to ordinary input would
+            // reapply the same long frame and potentially trigger a jump.
+            reset();
+            return true;
+          }
+          p.pos.copy(q);
+          p.crouch = crouch;
         }
-        p.pos.copy(q);
-        p.crouch = ease(t * 5) * (down ? 1 : 1 - ease((t - 0.74) / 0.26));
-      } else if (move === 'vault') {
-        const [d, h] = vaultPoint(v, t);
-        p.pos.set(start.x + dx * d, start.y + h, start.z + dz * d);
-        p.crouch = ease(t / 0.25) * (1 - ease((t - 0.67) / 0.33));
       } else {
+        active.elapsed = elapsed;
         const up = move === 'climb';
         const f = up ? t : 1 - t;
         // Feet stay under the opening until they clear the lip.
@@ -131,8 +148,7 @@ registerSystem({
         const lip = O.x + west - 0.43;
         const reach = O.x + west + 0.32;
         const angle = Math.PI / 2 - yaw;
-        p.yaw =
-          yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * ease(t / 0.23);
+        p.yaw = yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * ease(t / 0.23);
         p.pos.x =
           reach +
           (up ? start.x - reach : O.x + cx - reach) * near +

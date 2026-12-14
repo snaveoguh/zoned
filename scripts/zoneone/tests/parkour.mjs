@@ -29,3 +29,8 @@ test('no auto vault through a ceiling, into a wall or off a sill', () => {
     assert.equal(lowVault([crate, ...blockers], p, 1, 0), null);
   }
 });
+
+test('a sliver of floor past an obstacle cannot support the landing stride', () => {
+  const ledge = box(-2, -0.3, -1, 1.64, 0, 1);
+  assert.equal(lowVault([ledge, crate], p, 1, 0), null);
+});
