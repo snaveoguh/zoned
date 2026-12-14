@@ -1,4 +1,5 @@
 // A skinned maintenance worker, driven by the existing motor and camera.
+import { runnerLight } from './player/skylight.js';
 import { gait, cycle } from './player/gait.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
@@ -14,7 +15,7 @@ function worn(ctx, canvas, hideChest) {
     { boxProj: true },
   );
   const patch = m.onBeforeCompile;
-  m.customProgramCacheKey = () => (canvas ? 'worker-cloth' : 'worker-skin');
+  m.customProgramCacheKey = () => (canvas ? 'worker-cloth-sky1' : 'worker-skin-sky1');
   m.onBeforeCompile = (sh) => {
     patch(sh);
     sh.vertexShader =
@@ -49,6 +50,7 @@ function worn(ctx, canvas, hideChest) {
           : `#include <color_fragment>
 diffuseColor.rgb*=.92+.16*vnoise(restP.xy*330.+restP.z*99.);`,
       );
+    sh.fragmentShader = runnerLight(sh.fragmentShader, canvas);
   };
   return m;
 }
