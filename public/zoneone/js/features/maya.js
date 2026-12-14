@@ -1,4 +1,5 @@
-import {groom} from './maya/fur.js';
+import { face } from './maya/face.js';
+import { groom } from './maya/fur.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { navigation } from './maya/path.js';
@@ -29,20 +30,34 @@ function coat(ctx) {
       sh.fragmentShader.replace(
         '#include <color_fragment>',
         `
- vec3 p=fur;
- float strand=fract(sin(dot(floor(p*vec3(380.,95.,190.)),vec3(13.13,39.31,44.19)))*4732.41);
- float back=smoothstep(.76,1.12,p.y+.16*cos(5.*p.z)+strand*.05)*(1.-smoothstep(.52,.98,p.z));
- float mask=smoothstep(.99,1.23,p.z)+smoothstep(1.38,1.57,p.y);
- float brow=1.-smoothstep(.02,.078,length(vec3(abs(p.x)-.1,p.y-1.38,p.z-1.16)));
- float bib=smoothstep(.66,.96,p.z)*(1.-smoothstep(.7,1.12,p.y));
- vec3 tan=mix(vec3(.28,.109,.031),vec3(.72,.45,.233),bib);
- diffuseColor.rgb=mix(tan,vec3(.014,.011,.01),clamp(max(back,mask)-brow,0.,1.))*(.65+.66*strand);
- `,
+
+ vec3 p=vec3(abs(fur.x),fur.yz);
+ vec3 cell=floor(vec3(p.x*485.,(p.y-.53*p.z)*308.,p.z*51.));
+ float strand=fract(sin(dot(cell,vec3(13.13,39.31,44.19)))*4732.41);
+ float ripple=.015*sin(p.z*32.+p.y*44.)+.009*cos(p.y*95.-p.x*31.);
+ float edge=(strand-.5)*.067+ripple;
+ float saddle=smoothstep(.70,.98,p.y+.09*cos(5.*p.z)+edge)*(1.-smoothstep(.32,.89,p.z));
+ float mask=smoothstep(1.12,1.38,p.z+edge*.55);
+ float ear=smoothstep(1.395,1.52,p.y+edge*.45)*smoothstep(.035,.12,p.x);
+ float socket=1.-smoothstep(.13,.95,length((p-vec3(.114,1.32,1.175))*vec3(11.,15.,9.)));
+ float brow=1.-smoothstep(.2,1.25,length((p-vec3(.095,1.383,1.17))*vec3(21.,31.,14.)));
+ float cream=smoothstep(.77,.9,p.z+edge)*(1.-smoothstep(.95,1.21,p.y+edge));
+ cream+=smoothstep(.84,.99,p.z)*(1.-smoothstep(1.15,1.28,p.y+edge))*(1.-smoothstep(1.13,1.25,p.z));
+ cream+=1.-smoothstep(.14,.32,p.y+edge);
+ cream+=1.-smoothstep(-1.98,-1.78,p.z+edge);
+ float lip=(1.-smoothstep(.001,.01,abs(p.y-1.19-.16*(p.z-1.28))))*smoothstep(1.17,1.27,p.z);
+ vec3 russet=mix(vec3(.33,.109,.035),vec3(.52,.24,.081),smoothstep(.71,1.26,p.y));
+ vec3 base=mix(russet,vec3(.84,.67,.43),clamp(cream+brow,0.,1.));
+ float marking=clamp(max(max(saddle,ear),max(socket,mask))-.91*brow,0.,1.);
+ vec3 coat=mix(base,vec3(.019,.013,.011),marking);
+ coat=mix(coat,vec3(.008,.004,.003),lip);
+ diffuseColor.rgb=coat*(.54+.88*strand+3.*ripple);
+  `,
       );
   };
   return mat;
 }
-function legs(model) {
+function legs(model, procedural) {
   const legs = [];
   for (const end of [
     'front_leg_foot_l',
@@ -51,27 +66,30 @@ function legs(model) {
     'back_leg_toe_r',
   ]) {
     const paw = model.getObjectByName(end);
-    legs.push({ paw, lock: null });
+    procedural.push(paw.parent, paw.parent.parent, paw.parent.parent.parent);
+    legs.push({ paw, lock: new T.Vector3(), planted: false });
   }
   const p = new T.Vector3(),
     goal = p.clone(),
     pivot = p.clone(),
     a = p.clone(),
     b = p.clone(),
-    q = new T.Quaternion();
+    q = new T.Quaternion(),
+    identity = new T.Quaternion();
   return (ground, walking) => {
     model.updateMatrixWorld(true);
     for (const leg of legs) {
       const { paw } = leg;
       paw.getWorldPosition(p);
       if (p.y > ground + 0.055) {
-        leg.lock = null;
+        leg.planted = false;
         continue;
       }
       goal.copy(p);
       goal.y = ground + 0.021;
-      if (!leg.lock || !walking || leg.lock.distanceTo(goal) > 0.095)
-        leg.lock = goal.clone();
+      if (!leg.planted || !walking || leg.lock.distanceTo(goal) > 0.095)
+        leg.lock.copy(goal);
+      leg.planted = true;
       for (let joint = paw.parent, i = 0; i < 3; i++, joint = joint.parent) {
         joint.getWorldPosition(pivot);
         joint.parent.getWorldQuaternion(q).invert();
@@ -81,7 +99,7 @@ function legs(model) {
           .applyQuaternion(q);
         b.copy(leg.lock).sub(pivot).normalize().applyQuaternion(q);
         q.setFromUnitVectors(a, b);
-        joint.quaternion.premultiply(q.slerp(new T.Quaternion(), 0.63));
+        joint.quaternion.premultiply(q.slerp(identity, 0.63));
         joint.updateMatrixWorld(true);
       }
     }
@@ -98,6 +116,7 @@ registerSystem({
       sit: false,
       pose: 'sleep',
     });
+    const procedural = [];
     const path = navigation(ctx.builder.colliders, ctx.O);
     let gone = false,
       mixer,
@@ -105,6 +124,11 @@ registerSystem({
       current,
       model,
       plant,
+      eyes,
+      tufts,
+      tail,
+      ear,
+      head,
       route = [],
       next = 0,
       pet = 0,
@@ -112,6 +136,8 @@ registerSystem({
     const reset = () => {
       dog.position.copy(ctx.O).add(new T.Vector3(4.28, 0.008, 5.42));
       dog.rotation.y = 0.45;
+      mixer?.stopAllAction();
+      current = null;
       state.sit = false;
       state.pose = 'sleep';
       route = [];
@@ -136,26 +162,24 @@ registerSystem({
         model.scale.setScalar(0.52);
         dog.add(model);
         const fur = coat(ctx);
-        model.traverse((o) => {
-          if (!o.isMesh) return;
-          o.layers.set(ctx.layers.DYNAMIC);
-          o.castShadow = o.receiveShadow = true;
-          o.frustumCulled = false;
-          o.material = o.name.startsWith('Sable')
-            ? fur
-            : ctx.patchMaterial(
-                new T.MeshStandardMaterial({
-                  color: o.name.startsWith('Iris') ? 0x502914 : 0x100904,
-                  roughness: 0.19,
-                }),
-                { boxProj: true },
-              );
-        });
-        groom(model.getObjectByName('Sable'));plant = legs(model);
+        const body = model.getObjectByName('Sable');
+        body.layers.set(ctx.layers.DYNAMIC);
+        body.castShadow = body.receiveShadow = true;
+        // A single conservative bound covers the fox rig in all flat poses.
+        body.boundingSphere = new T.Sphere(new T.Vector3(0, 0.82, 0), 2.7);
+        body.material = fur;
+        eyes = face(ctx, body);
+        tufts = groom(body);
+        tail = model.getObjectByName('tail_2');
+        ear = model.getObjectByName('ear_1_l');
+        head = model.getObjectByName('head');
+        procedural.push(head, tail, ear);
+        plant = legs(model, procedural);
         mixer = new T.AnimationMixer(model);
         clips = Object.fromEntries(
           g.animations.map((c) => [c.name, mixer.clipAction(c)]),
         );
+        clips.sit.setLoop(T.LoopOnce, 1).clampWhenFinished = true;
         state.ready = true;
       })
       .catch((err) => console.error('Maya load', err));
@@ -185,9 +209,13 @@ registerSystem({
         p = ctx.player.pos,
         d = Math.hypot(pos.x - p.x, pos.z - p.z);
       let pose =
-        awake < 0.3 ? 'sleep' : pet ? 'idle-alert' : state.sit ? 'sit' : 'idle';
+        awake < 0.3 ? 'sleep' : state.sit ? 'sit' : pet ? 'idle-alert' : 'idle';
       let target = p;
-      if (pose === 'idle' && d > 1.46 && Math.abs(p.y - ctx.O.y) < 0.5) {
+      if (
+        pose === 'idle' &&
+        d > (route.length ? 1.16 : 1.46) &&
+        Math.abs(p.y - ctx.O.y) < 0.5
+      ) {
         if ((next -= dt) <= 0) {
           route = path(pos, p);
           next = 0.4;
@@ -208,26 +236,37 @@ registerSystem({
           pos.z += (target.z - pos.z) * step;
           pose = d > 3 ? 'trot' : 'walk';
         }
-      } else next = 0;
+      } else {
+        next = 0;
+        route.length = 0;
+      }
       if (!state.sit && awake > 0.3) {
         const delta =
           Math.atan2(target.x - pos.x, target.z - pos.z) - dog.rotation.y;
         dog.rotation.y +=
           Math.atan2(Math.sin(delta), Math.cos(delta)) * Math.min(1, dt * 9);
       }
-      if (ctx.params.has('maya') && clips[ctx.params.get('maya')])
+      if (Object.hasOwn(clips, ctx.params.get('maya')))
         pose = ctx.params.get('maya');
       state.pose = pose;
       if (current !== clips[pose]) {
         current?.fadeOut(0.35);
         current = clips[pose];
         current.reset().fadeIn(0.35).play();
-        if (!mixer.time) current.stopFading().setEffectiveWeight(1);
+        if (!mixer.time || !awake) current.stopFading().setEffectiveWeight(1);
       }
+      // Restore procedural offsets before the next mixer evaluation. A held
+      // track may skip updating its property when the sample is unchanged.
+      for (const b of procedural)
+        if (b.userData.base) b.quaternion.copy(b.userData.base);
       mixer.update(dt);
-      model.getObjectByName('tail_2').rotation.z +=
-        Math.sin(time * (pet ? 13 : 4)) * (pet ? 0.32 : 0.07);
-      model.getObjectByName('ear_1_l').rotation.x += Math.sin(time * 6) * 0.07;
+      for (const b of procedural)
+        (b.userData.base ??= new T.Quaternion()).copy(b.quaternion);
+      eyes.visible = pose !== 'sleep' && time % 5.26 > 0.095;
+      tufts.visible = ctx.camera.position.distanceToSquared(pos) < 22;
+      tail.rotation.z += Math.sin(time * (pet ? 13 : 4)) * (pet ? 0.32 : 0.07);
+      ear.rotation.x += Math.sin(time * 6) * 0.067;
+      if (pet) head.rotation.z += 0.33 * Math.sin(pet * Math.PI * 0.5);
       if (pose === 'walk' || pose === 'trot' || pose === 'idle')
         plant(ctx.O.y, pose !== 'idle');
     };

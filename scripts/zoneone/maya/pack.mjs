@@ -16,7 +16,7 @@ const d = await io.read('body.glb'),
   r = d.getRoot(),
   buffer = r.listBuffers()[0];
 for (let file of readdirSync('.').filter(
-  (s) => s.endsWith('.glb') && !['body.glb', 'skeleton.glb'].includes(s),
+  (s) => s.endsWith('.glb') && !['body.glb', 'skeleton.glb', 'maya.glb'].includes(s),
 )) {
   const src = await io.read(file);
   const a = d.createAnimation(file.slice(0, -4));
