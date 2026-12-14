@@ -31,6 +31,7 @@ import './features/maya.js';
 // p
 // q
 // r
+import './features/robodog.js';
 import './features/run.js';
 // s
 // t
