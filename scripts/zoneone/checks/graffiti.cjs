@@ -25,23 +25,19 @@ module.exports = async ({ page, expect }) => {
     const ctx = canvas.getContext('2d');
     ctx.drawImage(__z1.ctx.level.decals[0].material.map.image, 0, 0, 192, 96);
     const pixels = ctx.getImageData(0, 0, 192, 96).data;
-    let halo = 0,
-      letters = 0;
+    let chalk = 0,
+      ink = 0,
+      clear = 0;
     for (let i = 0; i < pixels.length; i += 4) {
-      const x = (i / 4) % 192;
-      if (pixels[i + 3] < 110) continue;
-      if (x < 53 && pixels[i] > pixels[i + 1] + 85) halo++;
-      if (
-        x > 64 &&
-        pixels[i + 1] > pixels[i] + 30 &&
-        pixels[i + 2] > pixels[i] + 15
-      )
-        letters++;
+      if (pixels[i + 3] < 20) clear++;
+      if (pixels[i + 3] < 95) continue;
+      if (pixels[i] > 180 && pixels[i + 1] > 180) chalk++;
+      if (pixels[i] < 70 && pixels[i + 1] < 70) ink++;
     }
-    return { halo, letters };
+    return { ink, chalk, clear };
   });
   expect(
-    palette.halo > 90 && palette.letters > 450,
-    'the red stencil halo and turquoise NORA layer are visible',
+    palette.clear > 12000 && palette.chalk > 25 && palette.ink > 150,
+    'the scanned chalk and dark tags leave bare plaster visible',
   );
 };
