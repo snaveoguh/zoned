@@ -1,14 +1,28 @@
-# ZONE ONE · `maya` (the dog): hand-over notes
+# Maya · Zone One
 
-**Status: PAUSED on 2026-12-14 (owner's decision, relayed by the coordinating session) after the research phase.
-No game code exists yet.** There is no `js/features/maya.js`, no line in `js/features.js`, no assets in
-`public/zoneone/assets/maya/`, no check and no test. `smoke.cjs` is unchanged by this branch (no game file touched).
-What's committed is these notes plus four small asset-inspection scripts in `scripts/zoneone/maya/`.
+## Playable implementation
+
+Maya combines a Shepherd’s sable saddle with a fox profile and Shiba-inspired cream cheeks. She uses CC0 geometry from
+[Quaternius via Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-assets/blob/main/3d-models/model-husky.blend)
+and the CC0 [Mesh2Motion fox skeleton and 21 clips](https://github.com/Mesh2Motion/mesh2motion-app/tree/main/static/assets/fox).
+Three r183.1 GLTFLoader, SkeletonUtils and meshopt decoder are the stock engine addons.
+The rig fits the reshaped and subdivided model by automatic weights. To rebuild in a scratch directory, put husky.blend, skeleton.glb and the 21 animation GLBs there. Run build.py with bpy 5.3.1, then pack.mjs with @gltf-transform/core, @gltf-transform/extensions and meshoptimizer available. Move maya.glb to assets/maya. The packer expands normalized quaternion data before recompression and keeps only rotations and hip translation.
+
+K toggles sit and follow. Look down at Maya and press E to pet. Try &maya=sleep or &maya=howl to inspect a clip. The player wakes before follow starts. Paw correction uses short CCD chains near the flat floor. The navigation grid is for the flat only. No stairs, dynamic navmesh or obstacle avoidance for loose rubble. Coat colour and sheen, eye surfaces and guard hairs are procedural. Pose comparisons include close camera views. This remains a stylized canine, especially around the eyes and muzzle.
+
+
+### Rendering and interaction
+
+The 922,236-byte GLB loads asynchronously after the first bake. A single skinned body and one attached layer of tapered hair tufts use the same rest-space coat shader. Head details are two merged meshes. The skinned body and tufts use conservative bounds so shadow and camera passes can cull them. The tuft draw drops out beyond about 4.7 m. The coat and face use the engine’s probe lighting and box-projected reflection. Motion, skinning, groom and shaders are all in the browser at runtime.
+
+Maya tilts her head and wags when petted. Petting a seated dog preserves stay. The gesture animates the dog only. The sit animation holds its last pose. Foot locks release on paw lift or when the hip moves past the reach tolerance. Pathfinding smooths out grid corners but she can still brush furniture while turning, and a sustained walk may show some paw sliding. The GLB contains the other clips for inspection by URL.
+
+The shots directory includes an empty-floor baseline, an awake portrait, a seated pose, sleep and howl. The portraits use a close camera, hidden player mesh and the regular post chain at 1920×1080 with fast GI and low quality. The light from the window washes out some flank markings. The seated pose reads as a high crouch from some angles. The face is stylized, the coat still has some visible triangles at the silhouette, and the sleeping dog can clip the floor slightly. The integrated branch benchmark is reported separately.
 
 Brief: `docs/zoneone/briefs/maya.md` + `docs/zoneone/briefs/ONE-SHOT.md` (no saves; reset on `run:started`;
 `ctx.run.persist` only if the core session's `run.js` exists).
 
-## 1. Sources found (all CC0, all public GitHub; nothing downloaded into the repo yet)
+## Original research and design notes
 
 ### No CC0 German Shepherd mesh exists that I could find
 - "Mint's CC0 German Shepherd" (named in the brief) was **not found**: web searches over Sketchfab, OpenGameArt,
@@ -97,16 +111,3 @@ Run them with the `bpy` venv above (`env/bin/python <script> -- <file.blend> [ou
 - `inspect_materials.py -- file.blend`: per-material face counts, colours and bounds of the first mesh, vertex group names.
 - `preview.py -- file.blend outprefix`: three Cycles CPU previews (side, three-quarter, front).
 - `glbinfo.py file.glb …` (plain python3): nodes (with `-v` or a single file) and every animation's channels per path.
-
-## Controls / switches
-None yet (nothing is wired into the game).
-
-## Playable implementation
-
-The new implementation supersedes the initial plan. CC0 geometry from
-[Quaternius via Mesh2Motion](https://github.com/Mesh2Motion/mesh2motion-assets/blob/main/3d-models/model-husky.blend)
-and the CC0 [Mesh2Motion fox skeleton and 21 clips](https://github.com/Mesh2Motion/mesh2motion-app/tree/main/static/assets/fox).
-Three r183.1 GLTFLoader, SkeletonUtils and meshopt decoder are the stock engine addons.
-The rig fits the reshaped and subdivided model by automatic weights. To rebuild in a scratch directory, put husky.blend, skeleton.glb and the 21 animation GLBs there. Run build.py with bpy 5.3.1, then pack.mjs with @gltf-transform/core, @gltf-transform/extensions and meshoptimizer available. Move maya.glb to assets/maya. The packer expands normalized quaternion data before recompression and keeps only rotations and hip translation.
-
-M toggles sit and follow. Look down at Maya and press E to pet. Try &maya=sleep or &maya=howl to inspect a clip. The player wakes before follow starts. Paw correction uses short CCD chains near the flat floor. The navigation grid is for the flat only. No stairs, dynamic navmesh or obstacle avoidance for loose rubble. Coat colour and sheen, eye surfaces and guard hairs are procedural. Pose comparisons include close camera views. This remains a stylized canine, especially around the eyes and muzzle.

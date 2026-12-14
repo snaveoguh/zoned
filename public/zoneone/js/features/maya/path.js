@@ -54,9 +54,33 @@ export function navigation(boxes, O) {
         }
     }
     if (parent[end] < 0) return [];
+    // Remove the grid stair-step along clear diagonals. Test the two
+    // neighbouring cells at corners to avoid cutting through chair legs.
+    function clear(from, to) {
+      const a = from % W,
+        b = Math.floor(from / W),
+        dx = (to % W) - a,
+        dy = Math.floor(to / W) - b;
+      const n = 2 * Math.max(Math.abs(dx), Math.abs(dy));
+      let lastX = a,
+        lastY = b;
+      for (let i = 1; i <= n; i++) {
+        const X = Math.round(a + (dx * i) / n),
+          Y = Math.round(b + (dy * i) / n);
+        if (!free[X + Y * W] || !free[lastX + Y * W] || !free[X + lastY * W])
+          return false;
+        lastX = X;
+        lastY = Y;
+      }
+      return true;
+    }
     const result = [];
-    for (let j = end; j !== start; j = parent[j])
+    for (let j = end; j !== start;) {
       result.push({ x: x(j), z: z(j) });
+      let k = parent[j];
+      while (k !== start && clear(j, parent[k])) k = parent[k];
+      j = k;
+    }
     return result.reverse();
   };
 }
