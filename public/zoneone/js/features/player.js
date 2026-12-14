@@ -3,7 +3,7 @@ import * as T from 'three';
 import { registerSystem } from '../systems.js';
 const { smoothstep, lerp, clamp } = T.MathUtils;
 
-function worn(ctx, canvas) {
+function worn(ctx, canvas, hideChest) {
   const m = ctx.patchMaterial(
     new T.MeshStandardMaterial({
       vertexColors: true,
@@ -22,6 +22,17 @@ function worn(ctx, canvas) {
         '#include <begin_vertex>',
         '#include <begin_vertex>\nrestP=position;',
       );
+    if (canvas) {
+      // All triangles on the vest and sling are rigidly bound to Spine.
+      // Keep the full shadow caster, even when the bodycam leans through it.
+      sh.uniforms.workerChest = hideChest;
+      sh.vertexShader =
+        'uniform float workerChest;\n' +
+        sh.vertexShader.replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nif(workerChest > .5 && skinIndex.x == 1.)gl_Position=vec4(2.,2.,2.,1.);',
+        );
+    }
     sh.fragmentShader =
       'varying vec3 restP;\n' +
       sh.fragmentShader.replace(
@@ -59,6 +70,7 @@ registerSystem({
   id: 'player',
   init(ctx) {
     const p = ctx.player;
+    const hideChest = { value: 0 };
     const state = (ctx.state.worker = { ready: false, action: 'idle' });
     let disposed = false,
       drink = 0,
@@ -85,7 +97,7 @@ registerSystem({
       .then(({ scene }) => {
         if (disposed) return;
         parts = {};
-        const cloth = worn(ctx, true),
+        const cloth = worn(ctx, true, hideChest),
           skin = worn(ctx, false);
         scene.traverse((o) => {
           parts[o.name] = o;
@@ -132,6 +144,7 @@ registerSystem({
       model.rotation.y = p.yaw + Math.PI;
       const fp = p.mode === 'fp';
       parts.Face.visible = !fp;
+      hideChest.value = Number(fp && (scoop > 0 || pat > 0));
       if (fp) model.translateZ(-0.135 + 0.113 * scoop);
       // At heel strike the pelvis drops so the leading foot can still reach the floor.
       const bob = -(0.058 + 0.028 * run) * Math.abs(Math.sin(phase)) * move;
