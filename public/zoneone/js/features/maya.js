@@ -111,6 +111,24 @@ registerSystem({
   init(ctx) {
     const dog = new T.Group();
     dog.name = 'Maya';
+    // Baked probes cannot include dynamic occlusion. Add a soft floor term
+    // below the rib cage in addition to the engine's directional shadow.
+    const contact = new T.Mesh(
+      new T.PlaneGeometry(1, 1),
+      new T.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        vertexShader: `varying vec2 v;void main(){
+        v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+        fragmentShader: `varying vec2 v;void main(){
+        float a=max(0.,1.-4.*dot(v,v));
+        gl_FragColor=vec4(0.,0.,0.,.46*a*a);}`,
+      }),
+    );
+    contact.rotation.x = -Math.PI / 2;
+    contact.position.y = -0.004;
+    contact.layers.set(ctx.layers.DYNAMIC);
+    dog.add(contact);
     const state = (ctx.state.maya = {
       ready: false,
       sit: false,
@@ -260,6 +278,13 @@ registerSystem({
       for (const b of procedural)
         if (b.userData.base) b.quaternion.copy(b.userData.base);
       mixer.update(dt);
+      // Offsets measured from the lowest skinned vertices over each rest clip.
+      const curl =
+        clips.sleep.getEffectiveWeight() *
+        Number(clips.sleep.enabled && clips.sleep.isRunning());
+      model.position.y = 0.014 * curl + (pose === 'sit' ? 0.003 : 0);
+      contact.scale.set(0.81 + 0.26 * curl, 1.52 - 0.41 * curl, 1);
+      contact.position.x = 0.15 * curl;
       for (const b of procedural)
         (b.userData.base ??= new T.Quaternion()).copy(b.quaternion);
       eyes.visible = pose !== 'sleep' && time % 5.26 > 0.095;
