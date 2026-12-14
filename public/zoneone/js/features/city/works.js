@@ -1,8 +1,10 @@
+import { transit } from './transit.js';
 import * as T from 'three';
 
 // Service viaducts, cable bundles, condensers and machinery share one draw.
 // A second batch carries lamps, so the light stays readable down to a pixel.
 export function works(root, estate, night, clock) {
+  transit(root, clock);
   const metal = [],
     lights = [];
   const pose = new T.Object3D(),
@@ -98,6 +100,67 @@ export function works(root, estate, night, clock) {
       );
   }
   crossing([-72, 32, -35], [-79, 32, 94], 4.2, true);
+  // Maintenance gantry over the pump house. Braced mast, stays and service cages.
+  const A = (y, z, x = -130) => new T.Vector3(x, y, z);
+  for (const x of [-131, -129]) {
+    for (const z of [-11, -9]) beam(A(47, z, x), A(86, z, x), 0.32, rust);
+    for (let j = 0; j < 13; j++) {
+      const y = 47 + j * 3;
+      beam(A(y, -11, x), A(y + 3, -9, x), 0.18, black);
+      beam(A(y, -9, x), A(y + 3, -11, x), 0.18, grey);
+    }
+    for (const y of [74, 76]) beam(A(y, -20, x), A(y, 22, x), 0.26, rust);
+    for (let j = 0; j < 21; j++)
+      beam(A(74, -20 + j * 2, x), A(76, -18 + j * 2, x), 0.2, grey);
+    for (const z of [-20, 5, 20]) beam(A(86, -10, x), A(76, z, x), 0.13, black);
+    for (const z of [15, 16]) beam(A(74, z, x), A(61, z, x), 0.095, black);
+  }
+  piece([-130, 75, -18], [3.5, 4, 5], black);
+  piece([-130, 73, -7], [3, 2.8, 3.5], grey);
+  piece([-128.45, 73, -7], [0.18, 1, 3], amber);
+  piece([-130, 61, 15.5], [2.5, 1, 1.8], rust);
+  for (const [y, z] of [
+    [86, -10],
+    [76, 22],
+    [76, -20],
+  ])
+    piece([-130, y, z], [0.56, 0.51, 0.51], red);
+  // Projecting steel utility racks wrap the visible return walls.
+  for (const [x, z, w, d, h] of estate.slice(0, 12)) {
+    const sign = z > 5 ? -1 : 1;
+    const edge = z + sign * d * 0.5;
+    for (let j = 0; j < 5; j++) {
+      const px = x - w * 0.4 + j * w * 0.19;
+      const ht = h * (0.6 + rand() * 0.4);
+      const width = j % 2 ? 0.54 : 1.2;
+      piece(
+        [px, ht * 0.5, edge + sign * 0.27],
+        [width, ht, 0.88],
+        j === 2 ? rust : black,
+      );
+      for (let y = 5; y < ht; y += 8.82) {
+        piece([px, y, edge + sign * 0.51], [width + 0.31, 0.32, 1], grey);
+        if (rand() > 0.46) {
+          const len = 2 + rand() * 3;
+          piece(
+            [px + 1, y + 1.56, edge + sign * 0.7],
+            [len, 2.67, 2.13],
+            rand() > 0.65 ? rust : grey,
+          );
+          piece(
+            [px + 1, y + 2, edge + sign * 1.79],
+            [len * 0.8, 0.62, 0.06],
+            rand() > 0.7 ? ice : black,
+          );
+          piece(
+            [px + 1, y + 2.94, edge + sign * 0.8],
+            [len + 0.4, 0.12, 2.65],
+            black,
+          );
+        }
+      }
+    }
+  }
   crossing([-127, 20, -6], [-116, 20, 142], 6, true);
   crossing([-224, 71, 163], [-184, 71, 17], 5, false);
   crossing([-331, 115, 236], [-476, 115, 54], 6, false);

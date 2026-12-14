@@ -1,3 +1,4 @@
+import { weather } from './city/weather.js';
 import { works } from './city/works.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
@@ -358,6 +359,7 @@ registerSystem({
     hidden.forEach((m) => (m.visible = false));
     const old = exterior.blocks.material;
     exterior.blocks.material = populate(ctx, group, night);
+    const disposeWeather = weather(group, night, clock);
     group.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
     scene.add(group);
     const mirror = flood(ctx, night);
@@ -367,7 +369,7 @@ registerSystem({
     };
     const sky = ctx.sky.background;
     const grain = post.lens.grain;
-    post.lens.grain = 0.014;
+    post.lens.grain = 0.003;
     const original = [
       sun.intensity,
       sun.color.clone(),
@@ -394,7 +396,7 @@ registerSystem({
         storm = !dark && slot !== 'golden';
       night.value = storm ? 0.91 : Number(dark);
       for (const [m, intensity] of surfaces)
-        m.envMapIntensity = intensity * (dark ? 0.026 : storm ? 0.092 : 1);
+        m.envMapIntensity = intensity * (dark ? 0.026 : storm ? 0.054 : 1);
       mirror.invalidate();
       ctx.drones.mat.uniforms.sunCol.value.set(
         ...(dark
@@ -414,8 +416,8 @@ registerSystem({
       sunInfo.fogCol.multiply(new T.Vector3(1.35, 0.86, 0.57));
       sunInfo.ambCol.copy(original[3]);
       if (storm) {
-        sunInfo.ambCol.set(0.023, 0.064, 0.099);
-        sunInfo.fogCol.set(0.38, 0.235, 0.155);
+        sunInfo.ambCol.set(0.012, 0.048, 0.069);
+        sunInfo.fogCol.set(0.29, 0.141, 0.054);
       }
       if (dark) {
         sunInfo.ambCol.set(0.002, 0.009, 0.024);
@@ -424,7 +426,7 @@ registerSystem({
       GI.giSky.value.forEach((v, i) =>
         v.copy(ctx.sky.sh[i]).multiplyScalar(dark ? 0.025 : storm ? 0.21 : 1),
       );
-      post.fog.u.haze.value = dark ? 0.00055 : storm ? 0.00078 : 0.000215;
+      post.fog.u.haze.value = dark ? 0.00055 : storm ? 0.00072 : 0.000215;
       post.ev = dark ? -1.8 : storm ? -1.32 : -0.38;
       ctx.events.emit('city:time', ctx.state.city.slot);
       if (dark || storm || ctx.state.city.ready) ctx.rebake();
@@ -445,6 +447,7 @@ registerSystem({
       exterior.blocks.material.uniforms.concrete.value.dispose();
       exterior.blocks.material = old;
       mirror.dispose();
+      disposeWeather();
       group.removeFromParent();
       group.traverse((m) => {
         m.geometry?.dispose();
