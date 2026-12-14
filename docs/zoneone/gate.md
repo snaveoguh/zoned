@@ -15,6 +15,19 @@ straight away on Friday. Branch: `claude/z1-gate` (base `claude/nice-heisenberg-
 - **Not started:** every file below. No `claude/z1-core` branch (so no `run.js`) existed on the remote yet;
   no other `claude/z1-*` branch either.
 
+- **Also on the branch** (from the first gate session, which kept running after the pause and was told to
+  continue by the owner at 20:08; it stopped again to ask): `js/features/gate/prims.js`, a pure geometry kit
+  (no three, no DOM): oriented boxes, cylinders and flat cards; buried-face culling; every lit face gets a
+  lightmap chart, packed deterministically into one 1024-wide atlas (`kit.hash` to spot a stale bake); meshes
+  as typed arrays per (group, material); colliders; a roof map for rain shelter. Nothing imports it yet, so it
+  changes nothing in the game. It was written for a different lighting plan from the one below: a baked
+  lightmap for the area (a node baker in `scripts/zoneone/` reading the same kit, run once, the result shipped
+  as a small image) instead of a probe grid, with the area's floodlights as the sun's stand-in for shadows and
+  the fog shafts. Either plan works; pick one on Friday.
+- First look at the far east of the ring-5 wall (world (-400, 4, 1150), headless): with the default haze the
+  wall and the blocks behind it read as flat grey cards; at `haze` 0.004 the scene gets depth, but anything
+  outside main's +-12 m sun frustum gets no sun shadow at all, so an area must bring its own key light.
+
 ## Facts about the engine that shape this feature
 
 - `main.js` already seeds state for this feature: `state.gate = { status: 'open', toll: 0, bribe: 0, crossed:

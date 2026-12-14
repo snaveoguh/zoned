@@ -5,9 +5,10 @@ Branch `claude/z1-combat` (from `claude/nice-heisenberg-kfzsju`). Brief: `docs/z
 
 ## Where it stands
 
-**No feature code has been written yet.** The session was stopped (owner's pause until Friday) right after reading the
-engine and the contract. Nothing in `public/zoneone/` was changed. What exists is this design, which is the next
-session's starting point.
+**Nothing is wired into the game yet.** The session was stopped (owner's pause until Friday) right after reading the
+engine and the contract. What exists is this design, which is the next session's starting point, plus one pure module
+from a second session on the same brief (`js/features/combat/rules.js`, see "Also on this branch" at the end). Nothing
+imports it, so the game is unchanged.
 
 - Read: `CONTRACT.md`, `docs/engine.md`, every brief, `main.js`, `player.js`, `ctx.js`, `systems.js`, `build.js`,
   `props.js`, `materials.js`, `post.js` (structure), `audio.js`, `index.html`, `smoke.cjs`, `checks/*`, `tests/core.mjs`.
@@ -104,3 +105,37 @@ wardrobe in bedroom 1 with the grey utility uniform and a steel locker in bedroo
    `?perf=1` numbers. Finish this file.
 
 URL switches planned: `?combat=kit` (start with everything), `?combat=god` (no damage); `?off=combat` turns it off.
+
+## Also on this branch: `rules.js` (second combat session, stopped 2026-12-14 ~20:10 UTC)
+
+A second session on this brief was down while the pause went out, came back after it, and stopped as soon as it saw
+the pause. Before that it got one module written: `public/zoneone/js/features/combat/rules.js`.
+No three.js, no DOM, so node can test all of it. It passes the ZONE ONE lint. It has only had a quick check in node,
+with no test file yet (next step: `scripts/zoneone/tests/combat.mjs`). It's one file where the plan above has three
+(`inventory.js`, `ballistics.js`, `stealth.js`): split it or keep it, whichever is easier on Friday.
+
+- **Surfaces:** per-material resistance per metre, plus what flies off, the decal cell and the sound class.
+  `surfaceOf(meshName, hint, metalness)` maps the flat's material keys (`steel`, `rust`, `can`, `floorWood`,
+  `mattress`...) and guesses the rest from a name.
+- **`walkShot(hits, n, power, out)`:** penetration. It takes the faces a ray crosses (near to far, each with its solid's
+  id and entry / exit side), pairs each entry with its exit and treats two boxes of one wall as one solid. It also
+  handles sheets (glass), targets a bullet carries on through (bottles) and a shot that starts inside something.
+  It spends the weapon's power by resistance × thickness. Checked in node: the pistol (power 0.55) stops in a 0.11 m
+  plaster wall, and the rifle (2.4) goes through it and stops in the concrete wall behind.
+- **Guns:** `WEAPONS` has the pistol and rifle numbers (damage, magazine, interval, spread hip / aimed, bloom, kick,
+  reload, draw, zoom, noise). The `Gun` state machine runs away → draw → idle → fire / dry → reload → holster.
+  `spreadOf` (aim, speed, crouch, airborne) and `damageAt` (distance falloff × power left) go with it.
+- **Inventory:** `ITEMS`, `HOTBAR` (pistol, rifle, bottle, EMP, dressing), and `Inventory` with stack limits,
+  `define()` for other features' items, `toJSON` / `load` (for `ctx.run.persist`). `nextHeld` cycles the hotbar.
+- **Outfits:** `OUTFITS` and `suspicionOf(outfit, zone, { armed, sprint, crouch, blown })`. Its table has the same
+  shape as the one under "State, events, API" but different numbers (rags in Zone 5 is 0.85 there, 0.7 here). Tune
+  one table and delete the other.
+- **Noise, health, the rest:** `NOISE` radii, `moveNoise`, `decayNoise`; `Health` (a bad wound closes back to a third
+  if left alone; no respawn, per ONE-SHOT); `Damageables` (register / find a hit mesh's registered ancestor /
+  damage with a per-kind scale, `onHit` / `onDeath`); `isBehind` (the takedown cone); throw and EMP constants.
+
+CC0 textures it looked at for the weapons, gloves and uniforms (Poly Haven, 1k, nothing downloaded into the repo):
+`blue_metal_plate`, `green_metal_rust`, `metal_plate` (gun metal, the robot husk), `poly_wool_herringbone`,
+`denim_fabric_05` (uniforms), `brown_leather`, `fabric_leather_02` (gloves, warden coat), `walnut_veneer`,
+`wood_table_worn` (rifle stock), `hessian_230` (rags). Record whichever get used in this file, with their Poly Haven
+pages.
