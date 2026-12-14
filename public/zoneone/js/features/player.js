@@ -1,4 +1,5 @@
 // A skinned maintenance worker, driven by the existing motor and camera.
+import { gait, cycle } from './player/gait.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 const { smoothstep, lerp, clamp } = T.MathUtils;
@@ -72,19 +73,20 @@ registerSystem({
   id: 'player',
   init(ctx) {
     const p = ctx.player;
+    const travel = gait();
     const hideChest = { value: 0 };
     const state = (ctx.state.worker = { ready: false, action: 'idle' });
     let disposed = false,
       drink = 0,
       pet = 0,
       model,
-      parts,
-      phase = 0;
+      parts;
     const off = [
       ctx.events.on('thirst:drank', () => (drink = 2.6)),
       ctx.events.on('maya:pet', () => (pet = 1.65)),
       ctx.events.on('run:started', () => {
-        drink = pet = phase = 0;
+        drink = pet = 0;
+        travel.reset();
       }),
     ];
     Promise.all([
@@ -125,74 +127,137 @@ registerSystem({
         scoop = smoothstep(t, 0, 0.53) * smoothstep(drink, 0, 0.56),
         sip = smoothstep(t, 0.64, 1.52) * smoothstep(drink, 0.2, 0.84);
       const pat = smoothstep(pet, 0, 0.35) * smoothstep(1.65 - pet, 0, 0.45);
-      const c = p.crouch,
-        move = clamp(p.speed / 1.55, 0, 1),
-        run = smoothstep(p.speed, 1.8, 4);
-      phase += dt * p.speed * lerp(4.5, 2.84, run);
-      const breath = Math.sin(time * 1.83),
-        bend = 0.32 * c + 0.15 * run + 0.47 * scoop + 0.67 * pat;
-      state.action = drink
-        ? 'drink'
-        : pet
-          ? 'pet'
-          : c > 0.45
-            ? 'crouch'
-            : run > 0.5
-              ? 'run'
-              : move > 0.1
-                ? 'walk'
-                : 'idle';
+      const c = p.crouch;
+      const {
+        move,
+        run,
+        phase,
+        air,
+        turn,
+        pivot,
+        compression,
+        forward,
+        lateral,
+        lean,
+      } = travel.advance(p, dt);
+      const stride =
+        (0.34 + 0.195 * run - 0.075 * c - 0.065 * Math.abs(lateral)) *
+        (1 - 0.36 * run);
+      const locomotion = move * (1 - 0.8 * air);
+      const breath = Math.sin(time * 1.83);
+      const bend =
+        0.32 * c +
+        0.2 * run +
+        0.47 * scoop +
+        0.67 * pat +
+        0.105 * lean +
+        0.11 * air +
+        compression;
+      state.action = !p.grounded
+        ? 'jump'
+        : drink
+          ? 'drink'
+          : pet
+            ? 'pet'
+            : c > 0.45
+              ? 'crouch'
+              : run > 0.5
+                ? 'run'
+                : move > 0.1
+                  ? 'walk'
+                  : 'idle';
       model.position.copy(p.pos);
       model.rotation.y = p.yaw + Math.PI;
       const fp = p.mode === 'fp';
       parts.Face.visible = !fp;
       hideChest.value = Number(fp && (scoop > 0 || pat > 0));
       if (fp) model.translateZ(-0.135 + 0.113 * scoop);
-      // At heel strike the pelvis drops so the leading foot can still reach the floor.
-      const bob = -(0.058 + 0.028 * run) * Math.abs(Math.sin(phase)) * move;
-      parts.Pelvis.position.y =
-        0.925 - 0.389 * c + bob - 0.009 * move - 0.116 * scoop - 0.16 * pat;
-      parts.Pelvis.rotation.y = Math.cos(phase) * move * 0.082;
+      const swivel = turn * (1 - scoop) * (1 - pat);
+      const sin = Math.sin(swivel),
+        cos = Math.cos(swivel);
+      const side = lateral * cos - forward * sin;
+      const ahead = forward * cos + lateral * sin;
+      const bob =
+        -0.007 * move -
+        0.069 * Math.sin(phase) ** 2 * locomotion +
+        0.018 * run * Math.cos(phase * 2);
+      const yaw = swivel + 0.089 * Math.sin(phase) * locomotion * ahead;
+      const sway = 0.028 * Math.cos(phase) * locomotion;
+      parts.Pelvis.position.set(
+        sway,
+        0.925 - 0.389 * c + bob - 0.116 * scoop - 0.16 * pat - compression,
+        -0.071 * c,
+      );
+      parts.Pelvis.rotation.y = yaw;
       parts.Spine.rotation.set(
         0.016 + 0.009 * breath + bend,
-        -parts.Pelvis.rotation.y * 1.8,
-        0.032 * Math.sin(phase) * move,
+        -yaw * 0.81 - 0.084 * Math.sin(phase) * locomotion,
+        -0.047 * Math.cos(phase) * move - 0.069 * lateral * move - 0.042 * turn,
       );
       parts.Skull.rotation.set(
-        -0.33 * p.pitch - 0.44 * bend,
-        0.043 * Math.sin(time * 0.7),
-        0,
+        -0.33 * p.pitch - 0.53 * bend,
+        -0.32 * yaw + 0.032 * Math.sin(time * 0.7),
+        0.02 * turn,
       );
       for (const l of ['L', 'R']) {
         const s = l === 'L' ? -1 : 1;
-        const swing = Math.sin(phase) * s * move;
-        const lift = Math.max(0, Math.cos(phase) * s) * move;
-        // Solve the 43 cm thigh and 42.1 cm shin from a floor-relative ankle
-        // trajectory. Reverse the leg cycle when backing up.
-        const fwd = -Math.sin(p.yaw) * p.vel.x - Math.cos(p.yaw) * p.vel.z;
-        const sign = fwd < -0.05 ? -1 : 1;
-        const reach = sign * swing * (0.307 + 0.059 * run) * (1 - 0.3 * c);
-        const drop =
-          parts.Pelvis.position.y - 0.074 - lift * (0.076 + 0.154 * run);
-        const d = clamp(Math.hypot(drop, reach), 0.11, 0.8509);
+        const [sweep, lift] = cycle(phase + (s < 0 ? Math.PI : 0), run);
+        const swing = sweep * move * (0.3 + 0.7 * ahead);
+        const reach =
+          stride * sweep * ahead * locomotion + 0.06 * c + s * air * 0.125;
+        // Lateral reach is limited on the inner leg to keep the boots apart.
+        const lateralStep = stride * sweep * side * locomotion;
+        const width =
+          s *
+            Math.max(-0.062, s * lateralStep + 0.046 * Math.abs(side) * move) +
+          0.029 * c * s -
+          sway;
+        const rise =
+          lift * ((0.092 + 0.115 * run) * locomotion + 0.045 * pivot) +
+          air * (s < 0 ? 0.195 : 0.105);
+        const drop = parts.Pelvis.position.y - 0.074 - rise;
+        const vertical = Math.hypot(drop, width);
+        const d = clamp(Math.hypot(vertical, reach), 0.11, 0.8509);
         const knee = Math.acos(
           clamp((d * d - 0.43 ** 2 - 0.421 ** 2) / (2 * 0.43 * 0.421), -1, 1),
         );
         const hip =
-          -Math.atan2(reach, drop) -
+          -Math.atan2(reach, vertical) -
           Math.atan2(0.421 * Math.sin(knee), 0.43 + 0.421 * Math.cos(knee));
-        parts[l + 'Hip'].rotation.x = hip;
+        const roll = Math.atan2(width, drop);
+        parts[l + 'Hip'].rotation.set(hip, 0, roll, 'ZXY');
         parts[l + 'Knee'].rotation.x = knee;
-        parts[l + 'Ankle'].rotation.x = -knee - hip + lift * 0.42;
+        parts[l + 'Ankle'].rotation.set(
+          -knee - hip + lift * locomotion * (0.23 + 0.31 * run) + air * 0.24,
+          s * 0.07,
+          -roll,
+          'XZY',
+        );
         const hand = parts[l + 'Wrist'],
           arm = parts[l + 'Shoulder'],
           el = parts[l + 'Elbow'];
         const stroke = l === 'L' ? pat : 0;
         arm.rotation.set(
-          lerp(0.06 + swing * 0.65 - 0.2 * c - 0.16 * run, key(0, sip), scoop) -
+          lerp(
+            0.06 +
+              swing * (0.44 + 0.23 * run) -
+              0.2 * c -
+              0.16 * run -
+              0.29 * air,
+            key(0, sip),
+            scoop,
+          ) -
             stroke * 1.39,
           s * key(1, sip) * scoop,
-          s * lerp(0.15 + 0.024 * breath, key(2, sip), scoop),
+          s *
+            lerp(
+              0.15 +
+                0.024 * breath +
+                0.19 * air +
+                0.085 * Math.abs(side) * move,
+              key(2, sip),
+              scoop,
+            ),
         );
         el.rotation.set(
           lerp(-0.19 - 0.27 * move - 0.78 * run, key(3, sip), scoop) -
