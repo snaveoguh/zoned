@@ -1,3 +1,5 @@
+import { CEIL, FLAT, ROOF_HOLES } from '../build.js';
+import { aperture, portalVisible } from './city/portals.js';
 import { weather } from './city/weather.js';
 import { works } from './city/works.js';
 import * as T from 'three';
@@ -370,6 +372,85 @@ function flood(ctx, night) {
   };
 }
 
+// Window reveals match build.js. Pad their extent so a clipped jamb or a
+// wide third-person frustum never loses the background at the silhouette.
+function outlook(ctx) {
+  const { O, camera, builder } = ctx;
+  const windows = [],
+    skylights = [];
+  const frustum = new T.Frustum(),
+    vp = new T.Matrix4();
+  for (const [axis, c, start, end, sill] of [
+    ['x', 0, 0.8, 2.6, 1],
+    ['x', 0, 3.9, 8.7, 0.35],
+    ['x', FLAT.x1, 1, 2.5, 0.9],
+    ['x', FLAT.x1, 6, 7.8, 0.9],
+    ['z', 0, 7.6, 8.4, 1.6],
+    ['z', 0, 10, 12, 0.9],
+    ['z', FLAT.z1, 0.8, 5.2, 0.9],
+    ['z', FLAT.z1, 7.5, 12, 0.9],
+  ]) {
+    const x = axis === 'x' ? c : start,
+      z = axis === 'z' ? c : start;
+    windows.push(
+      aperture(
+        x - 0.08,
+        O.y + sill - 0.08,
+        z - 0.08,
+        (axis === 'x' ? c : end) + 0.08,
+        O.y + 2.29,
+        (axis === 'z' ? c : end) + 0.08,
+      ),
+    );
+  }
+  for (const [a, b, c, d] of ROOF_HOLES)
+    skylights.push(
+      aperture(
+        a - 0.1,
+        O.y + CEIL - 0.08,
+        c - 0.1,
+        b + 0.1,
+        O.y + CEIL + 0.38,
+        d + 0.1,
+      ),
+    );
+  const walls = [];
+  for (const { min, max } of builder.colliders) {
+    if (min.y > O.y + 0.02 || max.y < O.y + CEIL - 0.02) continue;
+    const axis = max.x - min.x < max.z - min.z ? 'x' : 'z',
+      across = axis === 'x' ? 'z' : 'x';
+    if (max[axis] - min[axis] > 0.21) continue;
+    walls.push({
+      axis,
+      across,
+      c: (min[axis] + max[axis]) * 0.5,
+      lo: min[across] + 0.02,
+      hi: max[across] - 0.02,
+      bottom: min.y + 0.02,
+      top: max.y - 0.02,
+    });
+  }
+  const sees = (portal) =>
+    portalVisible(camera.position, portal, frustum.planes, walls);
+  return () => {
+    const { x, y, z } = camera.position;
+    if (
+      x < 0.12 ||
+      x > FLAT.x1 - 0.12 ||
+      z < 0.12 ||
+      z > FLAT.z1 - 0.12 ||
+      y < O.y ||
+      y > O.y + CEIL - 0.1
+    )
+      return 2;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(
+      vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    return windows.some(sees) ? 2 : skylights.some(sees) ? 1 : 0;
+  };
+}
+
 registerSystem({
   id: 'city',
   init(ctx) {
@@ -384,9 +465,16 @@ registerSystem({
     group.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
     scene.add(group);
     const mirror = flood(ctx, night);
+    const visibility = outlook(ctx);
+    const layer = ctx.layers.EXTERIOR;
+    this.cull = ctx.params.get('portals') !== '0';
     this.update = (_, dt, time) => {
       clock.value = time;
-      mirror.draw();
+      const view = this.cull ? visibility() : 2;
+      ctx.state.city.outlook = view;
+      if (view) ctx.camera.layers.enable(layer);
+      else ctx.camera.layers.disable(layer);
+      if (view === 2) mirror.draw();
     };
     const sky = ctx.sky.background;
     const grain = post.lens.grain;
@@ -467,6 +555,7 @@ registerSystem({
       roof.roughness = rough;
       exterior.blocks.material.uniforms.concrete.value.dispose();
       exterior.blocks.material = old;
+      ctx.camera.layers.enable(layer);
       mirror.dispose();
       disposeWeather();
       group.removeFromParent();
