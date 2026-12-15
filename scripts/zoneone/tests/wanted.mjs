@@ -116,10 +116,10 @@ test('conversation publishes a stable speaker ID and optional transcript', () =>
   const { player, state, messages, events, group } = build();
   state.voices = { 0: 'I’ll save your place.' };
   group.interact();
-  assert.deepEqual(events[0], ['route:talk', { id: 0, guard: false }]);
+  assert.deepEqual(events[0], ['route:talk', { id: 0, guard: false, position: point(9, 0.61) }]);
   assert.equal(messages[0], state.voices[0]);
   player.pos.copy(point(gates[0] - 8, -1.6));
   group.interact();
-  assert.deepEqual(events[1], ['route:talk', { id: 87, guard: true }]);
+  assert.deepEqual(events[1], ['route:talk', { id: 87, guard: true, position: point(gates[0] - 6, -1.6) }]);
   assert.match(messages[1], /Toll/);
 });

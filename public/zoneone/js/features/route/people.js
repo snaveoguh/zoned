@@ -343,7 +343,7 @@ export function people(ctx, root) {
       guard: a.guard,
       position: point(a.s, a.lane),
     });
-    const spoken = ctx.state.voices?.subtitle(id);
+    const spoken = ctx.state.voices?.subtitle?.(id) ?? ctx.state.voices?.[id];
     ctx.hud.toast(typeof spoken === 'string' ? spoken : line, 3700);
     return true;
   }
@@ -369,7 +369,7 @@ export function people(ctx, root) {
     });
     ctx.sound.burst(154, 1, 0.137, 0.42);
     const report = target.guard ? 'SENTRY ALERT' : 'ASSAULT REPORTED';
-    const reaction = state.voices?.subtitle(id);
+    const reaction = state.voices?.subtitle?.(id);
     ctx.hud.toast(reaction ? report + ' · ' + reaction : report, 2600);
     if (state.wanted === 5) {
       deadline = 2;
