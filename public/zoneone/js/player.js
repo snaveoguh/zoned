@@ -101,6 +101,12 @@ export class Player {
 
   update(dt, gp) {
     const k = this.keys;
+    if (this.bicycle) {
+      this.bicycle.tick(dt, gp);
+      this.animate(dt);
+      this.placeCamera(dt);
+      return;
+    }
     if (this.traverse?.(dt, gp)) { this.animate(dt); this.placeCamera(dt); return; }
     let fx = 0, fz = 0;
     if (this.enabled) {
@@ -113,7 +119,7 @@ export class Player {
     const wantCrouch = crouching || ceil - this.pos.y < 1.8;
     this.crouch += ((wantCrouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 8);
     const run = (k.ShiftLeft || gp?.run) && !wantCrouch;
-    const maxV = wantCrouch ? 1.2 : run ? (this.routeSprint || 4.4) : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
+    const maxV = wantCrouch ? 1.2 : run ? 4.4 : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
     const len = Math.hypot(fx, fz) || 1;
     const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
     const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
@@ -149,7 +155,9 @@ export class Player {
       this.vel.set(0, 0, 0);
     }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
-    this.stride += this.speed * dt * (run ? 1.35 : 1.6);
+    // One heel strike per step. Share the distance scale with the visible gait.
+    const stepLength = .68 + .68 * THREE.MathUtils.clamp((this.speed - 1.8) / 2.6, 0, 1) - .15 * this.crouch;
+    this.stride += this.speed * dt * Math.PI / (1.2 * stepLength);
     this.animate(dt);
     this.placeCamera(dt);
   }
@@ -177,16 +185,20 @@ export class Player {
     this.compression *= Math.exp(-dt * 10);
     const sideSpeed = this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw);
     this.bank += (THREE.MathUtils.clamp(-.009 * sideSpeed, -.035, .035) - this.bank) * -Math.expm1(-8 * dt);
-    const eye = this.swimming ? 1.30 : EYE - (EYE - CROUCH_EYE) * this.crouch - this.compression;
+    const eye = this.bicycle ? 1.584 : this.swimming ? 1.30 : EYE - (EYE - CROUCH_EYE) * this.crouch - this.compression;
     // bodycam: bob with the gait, lag a touch behind the head, roll into turns
-    const s = this.grounded && !this.swimming ? Math.min(1, this.speed / 1.6) : 0;
+    const s = this.grounded && !this.swimming && !this.bicycle ? Math.min(1, this.speed / 1.6) : 0;
     this.bob += dt * 6;
-    const by = Math.abs(Math.sin(this.stride * 1.2)) * 0.035 * s + Math.sin(this.bob * 0.21) * 0.004;
-    const bx = Math.sin(this.stride * 0.6) * 0.022 * s;
+    const by = Math.abs(Math.sin(this.stride * 1.2)) * 0.021 * s + Math.sin(this.bob * 0.21) * 0.004;
+    const bx = Math.sin(this.stride * 0.6) * 0.012 * s;
     this.lookLag.multiplyScalar(Math.exp(-dt * 7));
     const head = new THREE.Vector3(this.pos.x, this.pos.y + eye + by, this.pos.z);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3 + this.bank, 'YXZ'));
     if (this.mode === 'fp') {
+      if (this.bicycle) {
+        head.x -= Math.sin(this.bicycle.heading)*.22;
+        head.z -= Math.cos(this.bicycle.heading)*.22;
+      }
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
       head.addScaledVector(fwd, 0.08);
       head.x += Math.cos(this.yaw) * bx; head.z -= Math.sin(this.yaw) * bx;

@@ -15,7 +15,13 @@ export function runnerLight(fragment, fabric) {
     ${response}
     // Retain the probe's local bounce and use skylight only in deep shade.
     irradiance = max(irradiance, runnerSky * (.065 + .32 * runnerUp));
+    // Clouds and wet pavement return broad, soft light along the high crossing.
+    float openDeck = smoothstep(14.,34.,length(vGIPos.xz));
+    float glow = .48 + .52 * max(0.,dot(runnerNormal,normalize(vec3(.74,.5,-.48))));
+    irradiance += openDeck * glow * (runnerSky * 1.42 + vec3(.63,.75,.83));
     ${end}
+    reflectedLight.indirectSpecular += openDeck * runnerReflectance *
+      vec3(.087,.126,.15) * glow * (.036 + runnerEdge * runnerEdge * .62);
     reflectedLight.indirectSpecular += runnerSky * runnerReflectance
       * (.18 + .82 * runnerUp) * (.0015 + .023 * runnerEdge * runnerEdge);
   `);

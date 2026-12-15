@@ -11,9 +11,13 @@ const side = new T.Vector3(axis.z, 0, -axis.x);
 export const gates = [2580, 2060, 1540, 1020].map((r) => distance - r);
 export const shopCentres = [94, ...gates].map((s) => s + 21);
 export const depots = shopCentres.map((s) => s + 13);
-const joints = [...shopCentres, ...depots]
-  .flatMap((s) => [s - 1.5, s + 1.5])
-  .sort((a, b) => a - b);
+export const parkStart = 1360,
+  parkEnd = 1640;
+const joints = [
+  ...[...shopCentres, ...depots].flatMap((s) => [s - 1.5, s + 1.5]),
+  ...Array.from({ length: 21 }, (_, i) => parkStart + i),
+  ...Array.from({ length: 21 }, (_, i) => parkEnd - i),
+].sort((a, b) => a - b);
 export const length = distance - 160;
 export function point(s, lateral = 0) {
   return start.clone().addScaledVector(axis, s).addScaledVector(side, lateral);
@@ -23,7 +27,9 @@ export function coords(pos) {
     z = pos.z - start.z;
   return { s: x * axis.x + z * axis.z, lateral: x * side.x + z * side.z };
 }
-function width(s) {
+export function width(s) {
+  if (s >= parkStart && s <= parkEnd)
+    return 4 + 0.4 * Math.min(20, s - parkStart, parkEnd - s);
   return 1.19 + 2.81 * T.MathUtils.clamp((s - 15) / 8, 0, 1);
 }
 
@@ -33,7 +39,7 @@ function floor(builder) {
   const boxes = [];
   for (let s = -0.46; s < length;) {
     const e = Math.min(length, s + (s < 24 ? 0.5 : 9));
-    const w = width(e);
+    const w = Math.max(width(s), width(e));
     const box = new T.Box3().setFromPoints([
       point(s, -w),
       point(s, w),
@@ -186,7 +192,16 @@ export function buildPath(ctx, root) {
       w = width(mid),
       n = gates.filter((g) => g < mid).length;
     const flare = (width(end) - width(s)) / d;
-    box(plates, 0, -0.21, mid, width(end) * 2, 0.42, d, districts[n]);
+    box(
+      plates,
+      0,
+      -0.21,
+      mid,
+      Math.max(width(s), width(end)) * 2,
+      0.42,
+      d,
+      districts[n],
+    );
     for (const k of [-1, 1]) {
       if ((k < 0 ? shopCentres : depots).some((c) => Math.abs(c - mid) < 1.5)) {
         box(iron, k * 4.02, -0.1, mid, 0.042, 0.2, d, zinc);
@@ -230,6 +245,7 @@ export function buildPath(ctx, root) {
     // Load-bearing piers, crossheads and staggered maintenance lamps.
     box(iron, 0, -32, s, 2.8, 61.8, 2.45, districts[n]);
     box(iron, 0, -0.93, s, 7.85, 1.14, 2.9, dark);
+    if (s > parkStart && s < parkEnd) continue;
     const k = s % 96 < 48 ? 1 : -1;
     if ((k < 0 ? shopCentres : depots).some((c) => Math.abs(c - s) < 2))
       continue;

@@ -13,6 +13,7 @@
 
 // a
 // b
+import './features/bicycle.js';
 // c
 import './features/city.js';
 // d
@@ -20,6 +21,7 @@ import './features/city.js';
 // f
 import './features/flood.js';
 // g
+import './features/greenway.js';
 // h
 // i
 // j

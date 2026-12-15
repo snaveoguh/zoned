@@ -84,6 +84,9 @@ registerSystem({
       crowd.reset();
       gates.forEach((_, i) => road.setGate(i, false));
     }
+    // Isolated link for art review. Normal runs always start at the flat.
+    let preview =
+      ctx.params?.get('tour') === 'park' && ctx.params?.get('save') === '0';
     const off = events.on('run:started', reset);
     const unpersist = ctx.run.persist('route', {
       get: () => ({
@@ -188,11 +191,28 @@ registerSystem({
     this.onKey = (_, e) =>
       e.code === 'KeyQ' && !e.repeat && here() && crowd.attack();
     this.update = (_, dt, time) => {
+      if (preview && ctx.run.active && p.enabled && state.awake) {
+        preview = false;
+        for (let i = 0; i < 2; i++) {
+          for (const c of money.caches)
+            if (c.s < gates[i] && c.s >= gates[i] - 19) money.take(c, state);
+          if (money.pay(i, state)) road.setGate(i, true);
+        }
+        info.paid = money.paid;
+        refresh();
+        seen = true;
+        p.pos.copy(point(1490));
+        p.vel.set(0, 0, 0);
+        p.yaw = 1.925;
+        p.pitch = -0.04;
+        p.grounded = true;
+        hud.toast('RAIN GARDENS · B to ride · V to change view', 4500);
+      }
       road.update();
       const { s, lateral } = coords(p.pos);
       const active =
         p.pos.y >= 62.5 && p.pos.y < 66 && s > -0.25 && Math.abs(lateral) < 13;
-      p.routeSprint = active && s > 15 && Math.abs(lateral) < 4 ? 9 : 0;
+
       speech.update();
       info.s = s;
       district(s, money.jobs);
@@ -259,13 +279,14 @@ registerSystem({
       const label =
         'ZONE ' +
         state.zone +
+        (s >= 5 ? '   B · BIKE' : '') +
         '   ' +
         state.money +
         ' CR   ' +
         '★'.repeat(state.wanted) +
         '☆'.repeat(5 - state.wanted) +
         '\n' +
-        (work || guidance);
+        (s >= 1360 && s <= 1640 ? 'ZONE 3  ·  RAIN GARDENS' : work || guidance);
       if (last !== label) {
         panel.textContent = last = label;
       }
@@ -279,7 +300,7 @@ registerSystem({
       road.dispose();
       crowd.dispose();
       root.removeFromParent();
-      p.routeSprint = 0;
+
       const resources = new Set();
       root.traverse((m) => {
         if (m.geometry) resources.add(m.geometry);
