@@ -25,3 +25,18 @@ test('each toll is affordable from the last two crates alone, no double collecti
   assert.equal(e.paid, 0);
   assert.ok(e.caches.every((c) => !c.taken));
 });
+test('one resume restores fares, change and empty crates together', () => {
+  const route = economy([720, 1240, 1760, 2280]),
+    state = { money: 0 };
+  route.caches.slice(0, 3).forEach((c) => route.take(c, state));
+  route.pay(0, state);
+  const snap = route.snapshot();
+  route.reset();
+  state.money = 0;
+  assert.ok(route.restore(snap, state));
+  assert.equal(state.money, 4);
+  assert.equal(route.paid, 1);
+  assert.equal(route.take(route.caches[2], state), false);
+  assert.equal(route.restore({ ...snap, paid: 4 }, state), false);
+  assert.equal(route.paid, 1);
+});

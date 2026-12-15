@@ -220,11 +220,19 @@ export function buildPath(ctx, root) {
     return mesh;
   }
   const deck = ctx.patchMaterial(
-    new T.MeshStandardMaterial({ roughness: 0.53, metalness: 0.16 }),
+    new T.MeshStandardMaterial({
+      roughness: 0.98,
+      metalness: 0.07,
+      map: ctx.mats?.floorConc?.map ?? null,
+      normalMap: ctx.mats?.floorConc?.normalMap ?? null,
+      normalScale: new T.Vector2(1.05, 1.05),
+      roughnessMap: ctx.mats?.floorConc?.roughnessMap ?? null,
+      envMapIntensity: 0.42,
+    }),
     { boxProj: false },
   );
   const patch = deck.onBeforeCompile;
-  deck.customProgramCacheKey = () => 'causeway-1';
+  deck.customProgramCacheKey = () => 'causeway-2';
   deck.onBeforeCompile = function (sh, renderer) {
     patch.call(this, sh, renderer);
     sh.vertexShader =
@@ -233,12 +241,31 @@ export function buildPath(ctx, root) {
         '#include <begin_vertex>',
         '#include <begin_vertex>\n road=(instanceMatrix*vec4(position,1.)).xz;',
       );
+    sh.vertexShader = sh.vertexShader.replace(
+      '#include <uv_vertex>',
+      `
+      #include <uv_vertex>
+      vec2 slabUV = (instanceMatrix*vec4(position,1.)).xz*.33;
+      #ifdef USE_MAP
+        vMapUv = slabUV;
+      #endif
+      #ifdef USE_NORMALMAP
+        vNormalMapUv = slabUV;
+      #endif
+      #ifdef USE_ROUGHNESSMAP
+        vRoughnessMapUv = slabUV;
+      #endif
+    `,
+    );
     sh.fragmentShader =
       'varying vec2 road;\n' +
       sh.fragmentShader.replace(
         '#include <color_fragment>',
         `
     #include <color_fragment>
+    #ifdef USE_MAP
+      diffuseColor.rgb *= 2.4;
+    #endif
     float lateral=abs(road.x);
     float edge=1.19+2.81*clamp((road.y-15.)/8.,0.,1.)-lateral;
     float detail=1.-smoothstep(35.,130.,length(vViewPosition));
@@ -248,7 +275,9 @@ export function buildPath(ctx, root) {
     float drain=step(.22,edge)*step(edge,.34)*step(.2,fract(road.y*6.));
     float paint=step(.425,edge)*step(edge,.515)+step(lateral,.043)*step(.56,fract(road.y/5.))*step(20.,road.y);
     diffuseColor.rgb*=mix(1.,(.59+light*.43)*(.68+wear*.31+patchiness*.23)*(1.-drain*.78),detail);
-    diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.62,.45,.16), detail*paint*step(.22,wear));
+    float rust=(1.-smoothstep(.2,1.1,edge+patchiness*.36))*(1.-smoothstep(350.,2140.,road.y));
+    diffuseColor.rgb*=mix(vec3(1.), vec3(1.4,.53,.22),rust);
+    diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.48,.31,.09), detail*paint*step(.22,wear)*(.38+.52*patchiness));
     `,
       );
   };
@@ -256,7 +285,11 @@ export function buildPath(ctx, root) {
   batch(
     iron,
     ctx.patchMaterial(
-      new T.MeshStandardMaterial({ roughness: 0.59, metalness: 0.37 }),
+      new T.MeshStandardMaterial({
+        roughness: 0.79,
+        metalness: 0.32,
+        map: ctx.mats?.rust?.map ?? null,
+      }),
       { boxProj: false },
     ),
     'Rail and service piers',

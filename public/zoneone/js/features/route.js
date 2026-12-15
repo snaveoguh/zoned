@@ -94,6 +94,17 @@ registerSystem({
       gates.forEach((_, i) => road.setGate(i, false));
     }
     const off = events.on('run:started', reset);
+    const unpersist = ctx.run.persist('route', {
+      get: () => ({ ...money.snapshot(), stars: state.wanted, arrived: info.arrived }),
+      set(data) {
+        if (!money.restore(data, state)) return;
+        info.paid = money.paid;
+        info.arrived = data.arrived === true;
+        crowd.resume(data.stars);
+        gates.forEach((_, i) => road.setGate(i, i < money.paid));
+        refresh();
+      },
+    });
     const here = () => p.enabled && Math.abs(p.pos.y - 62.75) < 1.75;
     function nearby() {
       if (!here()) return null;
@@ -204,6 +215,7 @@ registerSystem({
     this.dispose = () => {
       audio?.pause();
       unTalk();
+      unpersist();
       off();
       panel.remove();
       road.dispose();

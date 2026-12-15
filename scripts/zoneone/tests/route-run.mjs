@@ -64,36 +64,55 @@ function fixture(exterior) {
     },
   };
 }
-const {point,coords,gates,length,buildPath}=await import('../../../public/zoneone/js/features/route/path.js');
-const {economy}=await import('../../../public/zoneone/js/features/route/economy.js');
-test('continuous rooftop sprint to Lens and back, no position jumps or missing support',()=>{
- const {p,state,step,builder}=fixture(), root=new T.Group();
- const road=buildPath({builder,player:p,patchMaterial:m=>m,layers:{EXTERIOR:2}},root);
- const money=economy(gates);
- state.money=0;
- p.pos.copy(point(-1.1));
- const axis=point(1).sub(point(0));
- p.yaw=Math.atan2(-axis.x,-axis.z);p.keys.KeyW=p.keys.ShiftLeft=true;
- try {
-  for(const back of [false,true]){
-   let reached=false;
-   for(let i=0;i<8500;i++){
-    const prev=p.pos.clone();
-    p.routeSprint=coords(p.pos).s>15?9:0;
-    step(.05);road.update();
-    assert.ok(p.pos.distanceTo(prev)<.46);
-    assert.ok(Math.abs(p.pos.y-62.75)<.01,JSON.stringify(p.pos));
-    const {s,lateral}=coords(p.pos);
-    if(!back){
-     for(const c of money.caches)if(Math.hypot(c.s-s,c.lane-lateral)<2.35)money.take(c,state);
-     const i=money.paid;
-     if(s>gates[i]-1 && money.pay(i,state))road.setGate(i,true);
+const { point, coords, gates, length, buildPath } =
+  await import('../../../public/zoneone/js/features/route/path.js');
+const { economy } =
+  await import('../../../public/zoneone/js/features/route/economy.js');
+test('continuous rooftop sprint to Lens and back, no position jumps or missing support', () => {
+  const { p, state, step, builder } = fixture(),
+    root = new T.Group();
+  const road = buildPath(
+    { builder, player: p, patchMaterial: (m) => m, layers: { EXTERIOR: 2 } },
+    root,
+  );
+  const money = economy(gates);
+  state.money = 0;
+  p.pos.copy(point(-1.1));
+  const axis = point(1).sub(point(0));
+  p.yaw = Math.atan2(-axis.x, -axis.z);
+  p.keys.KeyW = p.keys.ShiftLeft = true;
+  try {
+    for (const back of [false, true]) {
+      let reached = false;
+      for (let i = 0; i < 8500; i++) {
+        const prev = p.pos.clone();
+        p.routeSprint = coords(p.pos).s > 15 ? 9 : 0;
+        step(0.05);
+        road.update();
+        assert.ok(p.pos.distanceTo(prev) < 0.46);
+        assert.ok(Math.abs(p.pos.y - 62.75) < 0.01, JSON.stringify(p.pos));
+        const { s, lateral } = coords(p.pos);
+        if (!back) {
+          for (const c of money.caches)
+            if (Math.hypot(c.s - s, c.lane - lateral) < 2.35)
+              money.take(c, state);
+          const i = money.paid;
+          if (s > gates[i] - 1 && money.pay(i, state)) road.setGate(i, true);
+        }
+        if (back ? s < -0.9 : s >= length - 0.5) {
+          reached = true;
+          break;
+        }
+      }
+      assert.ok(
+        reached,
+        JSON.stringify({ back, pos: p.pos, paid: money.paid }),
+      );
+      p.yaw += Math.PI;
     }
-    if(back?s<-.9:s>=length-.5){reached=true;break;}
-   }
-   assert.ok(reached,JSON.stringify({back,pos:p.pos,paid:money.paid}));
-   p.yaw+=Math.PI;
+    assert.equal(money.paid, 4);
+  } finally {
+    road.dispose();
+    movement.dispose();
   }
-  assert.equal(money.paid,4);
- }finally{road.dispose();movement.dispose();}
 });

@@ -439,5 +439,9 @@ export function people(ctx, root) {
     }
     mats.forEach((m) => m.dispose());
   }
-  return { attack, prompt, interact, reset, update, dispose };
+  function resume(stars) {
+    wanted(Number.isInteger(stars) ? clamp(stars, 0, 4) : 0);
+    quiet = 14;
+  }
+  return { attack, prompt, interact, reset, resume, update, dispose };
 }

@@ -27,6 +27,32 @@ export function economy(gates) {
       for (const c of caches) c.taken = false;
       this.paid = 0;
     },
+    snapshot() {
+      return { paid: this.paid, taken: caches.map((c) => c.taken) };
+    },
+    restore(data, state) {
+      if (
+        !Array.isArray(data?.taken) ||
+        data.taken.length !== caches.length ||
+        !Number.isInteger(data.paid) ||
+        data.paid < 0 ||
+        data.paid > gates.length
+      )
+        return false;
+      // Rebuild the balance from collected salvage less fares, never a second payout.
+      const balance =
+        caches.reduce(
+          (n, c, i) => n + (data.taken[i] === true ? c.value : 0),
+          0,
+        ) - tolls.slice(0, data.paid).reduce((n, fare) => n + fare, 0);
+      if (balance < 0) return false;
+      caches.forEach((c, i) => {
+        c.taken = data.taken[i] === true;
+      });
+      this.paid = data.paid;
+      state.money = balance;
+      return true;
+    },
     take(c, state) {
       if (!c || c.taken || !caches.includes(c)) return false;
       c.taken = true;
