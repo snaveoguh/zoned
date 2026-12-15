@@ -37,6 +37,7 @@ import './features/robodog.js';
 import './features/run.js';
 // s
 // t
+import './features/transit.js';
 import './features/thirst.js';
 // u
 // v
