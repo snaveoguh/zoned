@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {stockroom} from './halls.js';
+import {signboard,stockroom} from './halls.js';
 import { depots, point, gates, length, shopCentres } from './path.js';
 
 const steel = 0x465255,
@@ -37,9 +37,9 @@ export const shops = shopCentres.map((s, i) => ({
 
 // One shader for masonry, metalwork, cloth and glowing tubes. Motion codes live in
 // the instance matrix padding (affine w is reconstructed after transformation).
-function finish() {
+function finish(ctx) {
   return new T.ShaderMaterial({
-    uniforms: { time: { value: 0 }, light: { value: 0.4 } },
+    uniforms: { concrete:{value:ctx.mats?.floorConc?.map??null}, time: { value: 0 }, light: { value: 0.4 } },
     vertexShader: `
       varying vec3 paint, n, world, local;
       varying float decay;
@@ -57,7 +57,7 @@ function finish() {
           else p.z+=.085*wave*(.5-position.y);
         }
         roomPos=p;
-        n=normalize(mat3(instanceMatrix)*normal);
+        n=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
         world=(modelMatrix*vec4(p,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }`,
@@ -65,6 +65,7 @@ function finish() {
       varying vec3 paint, n, world, local;
       varying float decay;
       varying vec3 roomPos;
+      uniform sampler2D concrete;
       uniform float light;
       float hash(vec2 p) {
         vec3 q=fract(p.xyx*vec3(.1031,.1137,.1379));
@@ -74,7 +75,7 @@ function finish() {
         vec3 col=paint;
         if(col.r<0.) col.r=-col.r;
         else {
-          vec2 v=vec2(world.x+world.z*.73,world.y);
+          vec2 v=abs(n.y)>.6?world.xz:vec2(world.x+world.z*.73,world.y);
           float streak=hash(floor(v*vec2(9.,.68)));
           float grain=hash(floor(v*32.));
           float dirt=.69*streak+.31*grain;
@@ -85,10 +86,19 @@ function finish() {
           col=light*(col*sky*(1.-decay*dirt*.93)+rim*vec3(.13,.18,.23)*(1.-decay*.62));
           vec3 q=roomPos;
           float influence=max(0.,1.-abs(q.x)*.23)*smoothstep(.2,2.,q.z)*(1.-smoothstep(3.6,4.3,q.y));
-          vec3 lamp=vec3(.28,.86,1.1);
+          vec3 lamp=decay>.9?vec3(.22,.78,1.1):decay>.6?vec3(1.,.42,.12):
+                    decay>.3?vec3(.94,.31,.61):decay>.1?vec3(.33,.89,.47):vec3(1.15,.83,.46);
           float stripe=exp(-8.*pow(abs(abs(q.x)-1.78),2.));
           float pool=.24+.6*pow(abs(cos((q.z-2.48)*1.146)),4.);
           col+=influence*lamp*(paint*(.43+pool)+.096*stripe*pool*max(0.,n.y));
+          if(abs(q.y)<.01 && n.y>.9) {
+            vec3 slab=texture2D(concrete,q.xz*.29).rgb;
+            vec2 tile=abs(fract(q.xz*vec2(.67,.49))-.5);
+            float seam=smoothstep(.484,.498,max(tile.x,tile.y));
+            float occlusion=(1.-smoothstep(2.12,3.1,abs(q.x))*.82)*(1.-.75*smoothstep(6.9,8.3,q.z));
+            float wet=smoothstep(.13,.48,slab.r);
+            col=(col*(.13+slab*1.75)+lamp*stripe*(.018+wet*.15)*pool)*occlusion*(1.-.74*seam);
+          }
           col*=.85+.15*local.y+.17*grain;
         }
         gl_FragColor=vec4(col,1.);
@@ -98,7 +108,7 @@ function finish() {
 
 export function districts(ctx, root) {
   const blocks = [],
-    material = finish(),
+    material = finish(ctx),
     pose = new T.Object3D(),
     color = new T.Color();
   const box = new T.BoxGeometry();
@@ -115,7 +125,7 @@ export function districts(ctx, root) {
   let seed = 7717;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pick = (a) => a[Math.floor(rand() * a.length)];
-  const rooms=[];
+  const rooms=[], shopSigns=[];
   const limits = [94, ...gates, length];
 
   function frontage(s, side, count, index) {
@@ -127,6 +137,7 @@ export function districts(ctx, root) {
     const group = new T.Group();
     group.name = walkIn ? shops[index].name : title;
     root.add(group);
+    if (walkIn) shopSigns.push(signboard(ctx,group,index,shops[index].name,true));
     blocks.push({ group, s });
     // Local +Z points into the shop. Align independently on each bank.
     group.position.copy(point(s, side * 4.04));
@@ -348,7 +359,7 @@ export function districts(ctx, root) {
     material.uniforms.light.value = slot === 'golden' ? 1.28 : slot === 'night' ? 0.22 : 0.69;
     for (const { group, s } of blocks) group.visible = Math.abs(playerS - s) < 134;
   };
-  update.dispose=()=>rooms.forEach(({map})=>map.dispose());
+  update.dispose=()=>{rooms.forEach(({map})=>map.dispose());shopSigns.forEach(map=>map.dispose());};
   update(0);
   return update;
 }

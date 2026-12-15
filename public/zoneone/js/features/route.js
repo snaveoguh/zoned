@@ -226,7 +226,9 @@ registerSystem({
           : i < 4
             ? 'TOLL ' + fare + ' CR  ·  ' + dist + ' M'
             : 'LENS  ·  ' + Math.max(0, dist) + ' M';
-      const j = depots.findIndex((c) => Math.abs(s - c) < 48);
+      const j = depots.findIndex(
+        (c, n) => n <= money.paid && Math.abs(s - c) < 48,
+      );
       const work =
         j < 0
           ? ''
@@ -247,7 +249,12 @@ registerSystem({
                 Math.ceil(Math.hypot(s - depots[j], lateral - 11)) +
                 ' M'
               : money.jobs[j] === 0
-                ? shops[j].name.toUpperCase() + ' · JOB ' + fees[j] + ' CR'
+                ? shops[j].name.toUpperCase() +
+                  ' · JOB ' +
+                  fees[j] +
+                  ' CR · ' +
+                  Math.ceil(Math.hypot(s - shops[j].s, lateral + 5)) +
+                  ' M'
                 : '';
       const label =
         'ZONE ' +
