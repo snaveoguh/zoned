@@ -46,6 +46,23 @@ module.exports = async ({ page, frames, expect, setView }) => {
     'A loose petrol overshirt covers both hips and light undersleeves follow both elbows',
   );
   await page.keyboard.press('KeyV');
+  // A barrel crop used to paint the centre of each wide edge solid black.
+  expect(
+    await page.evaluate(() => {
+      const { renderer, scene, camera, sunInfo, ctx, post } = __z1;
+      post.render(scene, camera, sunInfo, 1 / 60, ctx.time);
+      const gl = renderer.getContext();
+      const row = new Uint8Array(16 * 4);
+      return [0, gl.drawingBufferHeight - 1].every((y) => {
+        gl.readPixels(
+          Math.floor(gl.drawingBufferWidth / 2) - 8, y, 16, 1,
+          gl.RGBA, gl.UNSIGNED_BYTE, row,
+        );
+        return row.some((v, i) => i % 4 !== 3 && v > 0);
+      });
+    }),
+    'The bodycam keeps scene colour at both wide edges',
+  );
   await setView(1.05, 0, 1.65, 1.57, -0.5);
   await frames(4);
   await page.keyboard.press('KeyE');
