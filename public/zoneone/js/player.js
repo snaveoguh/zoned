@@ -101,6 +101,12 @@ export class Player {
 
   update(dt, gp) {
     const k = this.keys;
+    if (this.bicycle) {
+      this.bicycle.tick(dt, gp);
+      this.animate(dt);
+      this.placeCamera(dt);
+      return;
+    }
     if (this.traverse?.(dt, gp)) { this.animate(dt); this.placeCamera(dt); return; }
     let fx = 0, fz = 0;
     if (this.enabled) {
@@ -177,9 +183,9 @@ export class Player {
     this.compression *= Math.exp(-dt * 10);
     const sideSpeed = this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw);
     this.bank += (THREE.MathUtils.clamp(-.009 * sideSpeed, -.035, .035) - this.bank) * -Math.expm1(-8 * dt);
-    const eye = this.swimming ? 1.30 : EYE - (EYE - CROUCH_EYE) * this.crouch - this.compression;
+    const eye = this.bicycle ? 1.584 : this.swimming ? 1.30 : EYE - (EYE - CROUCH_EYE) * this.crouch - this.compression;
     // bodycam: bob with the gait, lag a touch behind the head, roll into turns
-    const s = this.grounded && !this.swimming ? Math.min(1, this.speed / 1.6) : 0;
+    const s = this.grounded && !this.swimming && !this.bicycle ? Math.min(1, this.speed / 1.6) : 0;
     this.bob += dt * 6;
     const by = Math.abs(Math.sin(this.stride * 1.2)) * 0.035 * s + Math.sin(this.bob * 0.21) * 0.004;
     const bx = Math.sin(this.stride * 0.6) * 0.022 * s;
@@ -187,6 +193,10 @@ export class Player {
     const head = new THREE.Vector3(this.pos.x, this.pos.y + eye + by, this.pos.z);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3 + this.bank, 'YXZ'));
     if (this.mode === 'fp') {
+      if (this.bicycle) {
+        head.x -= Math.sin(this.bicycle.heading)*.22;
+        head.z -= Math.cos(this.bicycle.heading)*.22;
+      }
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
       head.addScaledVector(fwd, 0.08);
       head.x += Math.cos(this.yaw) * bx; head.z -= Math.sin(this.yaw) * bx;

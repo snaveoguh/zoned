@@ -1,4 +1,5 @@
 // A skinned maintenance worker, driven by the existing motor and camera.
+import { rider } from './bicycle/pose.js';
 import { swimRig } from './player/swim.js';
 import { runnerLight } from './player/skylight.js';
 import { gait, cycle } from './player/gait.js';
@@ -192,6 +193,12 @@ registerSystem({
       const fp = p.mode === 'fp';
       parts.Face.visible = !fp;
       hideChest.value = Number(fp);
+      if (p.bicycle) {
+        state.action = 'ride';
+        rider(parts, model, p.bicycle, p);
+        return;
+      }
+      model.rotation.z = 0;
       if (fp) model.translateZ((-0.135 + 0.113 * scoop) * (1 - water));
       const swivel = turn * (1 - scoop) * (1 - pat);
       const sin = Math.sin(swivel),
@@ -277,6 +284,7 @@ registerSystem({
           arm = parts[l + 'Shoulder'],
           el = parts[l + 'Elbow'];
         const stroke = l === 'L' ? pat : 0;
+        arm.rotation.order = 'XYZ';
         arm.rotation.set(
           lerp(
             0.06 +

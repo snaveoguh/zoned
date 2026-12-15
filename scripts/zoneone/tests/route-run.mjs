@@ -84,9 +84,8 @@ test('continuous rooftop sprint to Lens and back, no position jumps or missing s
   try {
     for (const back of [false, true]) {
       let reached = false;
-      for (let i = 0; i < 8500; i++) {
+      for (let i = 0; i < 16000; i++) {
         const prev = p.pos.clone();
-        p.routeSprint = coords(p.pos).s > 15 ? 9 : 0;
         step(0.05);
         road.update();
         assert.ok(p.pos.distanceTo(prev) < 0.46);
@@ -157,15 +156,13 @@ test('player motor can deliver all five parcels from the roof to the Lens withou
   p.pos.copy(point(-1.1));
   const walk = (s, x = 0) => {
     const dest = point(s, x);
-    for (let tick = 0; tick < 2600; tick++) {
+    for (let tick = 0; tick < 5000; tick++) {
       const delta = dest.clone().sub(p.pos);
       const d = delta.length();
       if (d < 0.23) return;
       p.yaw = Math.atan2(-delta.x, -delta.z);
       p.keys.KeyW = true;
       p.keys.ShiftLeft = d > 2;
-      const at = coords(p.pos);
-      p.routeSprint = at.s > 15 && Math.abs(at.lateral) < 4 ? 9 : 0;
       const prev = p.pos.clone();
       step(0.05);
       road.update();
@@ -200,6 +197,49 @@ test('player motor can deliver all five parcels from the roof to the Lens withou
     assert.equal(state.money, 30);
     assert.ok(money.caches.every((c) => !c.taken));
   } finally {
+    road.dispose();
+    movement.dispose();
+  }
+});
+
+test('rain gardens have a clear path, grounded verges and a vaultable seat at normal sprint speed', async () => {
+  const { planting, furniture } =
+    await import('../../../public/zoneone/js/features/greenway.js');
+  const { p, step, builder, state } = fixture();
+  const road = buildPath(
+    { builder, player: p, patchMaterial: (m) => m, layers: { EXTERIOR: 2 } },
+    new T.Group(),
+  );
+  const layout = planting(),
+    remove = furniture(builder, layout);
+  try {
+    road.setGate(0, true);
+    road.setGate(1, true);
+    const axis = point(1).sub(point(0));
+    p.yaw = Math.atan2(-axis.x, -axis.z);
+    p.pos.copy(point(1361));
+    p.keys.KeyW = p.keys.ShiftLeft = true;
+    for (let k = 0; k < 3900; k++) {
+      step(1 / 60);
+      road.update();
+      assert.ok(p.speed <= 4.401);
+      assert.ok(p.grounded);
+    }
+    assert.ok(coords(p.pos).s > 1638);
+    p.pos.copy(point(1498.99, 7.48));
+    p.vel.set(0, 0, 0);
+    p.keys.Space = true;
+    step(1 / 60);
+    road.update();
+    assert.equal(state.parkour.move, 'vault');
+    p.keys.KeyW = p.keys.ShiftLeft = p.keys.Space = false;
+    for (let i = 0; i < 65; i++) {
+      step(1 / 60);
+      road.update();
+    }
+    assert.ok(p.grounded && coords(p.pos).s > 1500.6);
+  } finally {
+    remove();
     road.dispose();
     movement.dispose();
   }

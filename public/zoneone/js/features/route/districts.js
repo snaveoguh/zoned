@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {signboard,stockroom} from './halls.js';
-import { depots, point, gates, length, shopCentres } from './path.js';
+import { parkStart,parkEnd,depots, point, gates, length, shopCentres } from './path.js';
 
 const steel = 0x465255,
   tar = 0x1d2225,
@@ -349,7 +349,7 @@ export function districts(ctx, root) {
       b = limits[i + 1] - 25;
     for (const side of [-1, 1]) {
       for (let s = a + (side > 0 ? 13 : 0); s < b; s += 34 + rand() * 27)
-        frontage(s, side, 2 + Math.floor(rand() * 2), i);
+        if(s<parkStart-14 || s>parkEnd+14) frontage(s, side, 2 + Math.floor(rand() * 2), i);
     }
   }
   const update = (playerS,jobs=[]) => {
