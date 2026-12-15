@@ -1,5 +1,7 @@
 # Split-tail storm coat
 
+This page records an earlier model. See the [current runner](runner2.md) for the updated appearance, asset sources and rebuild instructions.
+
 Press V to see the new outfit. The existing worker now wears a calf-length black rain coat cut higher on one side, a high storm collar, dark wraparound lenses, riveted shoulder caps, strapped high boots and a diagonal bag. Three broken silver slashes on the collar and a muted oxblood arm stripe pick out the silhouette. The numeral on the bag is built from geometry.
 
 The original procedural generator in scripts/zoneone/build-player.py creates all new shapes and colours. No new third-party art or textures. Rebuild with the same NumPy and glTF Transform process described in player.md. The meshopt GLB is 471 KiB, 39,364 triangles on the original 15-joint rig with the same three skinned surfaces. The head and glasses disappear in bodycam. No runtime animation or controller changes.

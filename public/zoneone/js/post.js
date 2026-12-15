@@ -158,8 +158,12 @@ vec3 scene(vec2 uv) {
 }
 void main() {
   vec2 p = vUv * 2. - 1.; float asp = res.x / res.y;
-  vec2 q = vec2(p.x * asp, p.y); float r2 = dot(q, q) / (asp * asp);
-  vec2 uv = (p * (1.0 - distort * r2) * (1.0 + distort * 0.6)) * 0.5 + 0.5;   // barrel
+  // Normalize to the longer edge. Limit zoom to the distortion at the
+  // shorter edge so the full frame stays in bounds on wide screens.
+  vec2 axes = vec2(asp, 1.) / max(asp, 1.);
+  vec2 q = p * axes; float r2 = dot(q, q);
+  float zoom = min(.6, min(axes.x, axes.y) * min(axes.x, axes.y));
+  vec2 uv = (p * (1.0 - distort * r2) * (1.0 + distort * zoom)) * 0.5 + 0.5;   // barrel
   vec2 dir = (uv - .5) * ca * r2;
 #if CA == 2
   vec3 c = vec3(scene(uv + dir).r, scene(uv).g, scene(uv - dir).b);
@@ -175,16 +179,18 @@ void main() {
   // sensor: slight lift in shadows, cooler blacks (cheap CMOS)
   c = agx(c);
   c = mix(c, c * vec3(0.96, 1.0, 1.04), 0.4);
-  float vg = smoothstep(1.25, 0.25, length(p * vec2(1., 1.15)));
+  float vg = 1. - smoothstep(0.25, 1.25, length(p * vec2(1., 1.15)));
   c *= mix(1.0, vg, vig);
   // thirst: the edges of your vision going grey and soft
   c = mix(c, vec3(dot(c, vec3(.3, .59, .11))), thirst * (1.0 - vg) * 0.8);
   c *= 1.0 - hit;
   vec3 g = vec3(hash(vUv * res + time * 61.0), hash(vUv * res + time * 47.0 + 3.1), hash(vUv * res - time * 53.0)) - 0.5;
   float lumg = dot(c, vec3(.3, .6, .1));
-  c += g * grain * (0.35 + 0.65 * (1.0 - lumg));
-  c = srgb(clamp(c, 0., 1.)) * (1.0 - fade);
-  if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) c = vec3(0.);
+  // Bound grain in display space. Linear noise used to clip individual
+  // shadow channels to black before the sRGB transfer amplified the rest.
+  c = srgb(clamp(c, 0., 1.));
+  c += mix(vec3(g.x), g, .22) * grain * (0.35 + 0.65 * (1.0 - lumg));
+  c = clamp(c, 0., 1.) * (1.0 - fade);
   o = vec4(c, 1.);
 }`;
 

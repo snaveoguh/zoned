@@ -1,6 +1,10 @@
 # ZONE ONE · floor 21C
 
-Use the tip of the stacked drafts, feature/errands. Main is separate. Serve with `python3 -m http.server 8080 --directory public` and open [/zoneone/?gi=fast&wake=0](http://localhost:8080/zoneone/?gi=fast&wake=0). Rain is the current default. Try &city=golden or &city=night. V changes perspective, K cues Maya, E interacts. Run with Shift, slide with C, vault with W + Space. Use E below the ceiling opening by the mattress and at its window-side lip to return. The roof bridge now reaches Zone 1. Use E for amber salvage, conversations, tolls and the winch below the west wall. Q shoves. A street at water level is still pending.
+Use the tip of the stacked drafts, feature/runner2. Main is separate. Serve with `python3 -m http.server 8080 --directory public` and open [/zoneone/?gi=fast&wake=0](http://localhost:8080/zoneone/?gi=fast&wake=0). Rain is the current default. Try &city=golden or &city=night. V changes perspective, K cues Maya, E interacts. Run with Shift, slide with C, vault with W + Space. Use E below the ceiling opening by the mattress and at its window-side lip to return. The roof bridge now reaches Zone 1. Use E for amber salvage, conversations, tolls and the winch below the west wall. Q shoves. A street at water level is still pending.
+
+## The runner and Rain Gardens
+
+[Start the unsaved Zone 3 tour](http://localhost:8080/zoneone/?gi=fast&wake=0&save=0&tour=park). Press V to see the [new runner](docs/zoneone/runner2.md). Use B on the central path to mount or dismount the [courier bike](docs/zoneone/bicycle.md). W pedals, Shift accelerates, A and D steer and S or Space brakes. On foot the crossing now respects the normal sprint speed. Try vaulting a seat in the [park](docs/zoneone/greenway.md).
 
 ## The route to Zone 1
 

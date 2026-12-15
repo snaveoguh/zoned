@@ -20,20 +20,49 @@ module.exports = async ({ page, frames, expect, setView }) => {
   expect(
     await page.evaluate(() => {
       const { geometry, skeleton } = __z1.scene.getObjectByName('Canvas');
-      const { position, skinIndex } = geometry.attributes;
-      const hem = [1, 1];
+      const { position, skinIndex, color } = geometry.attributes;
+      const sleeves = new Set();
+      const hem = new Set();
       for (let i = 0; i < position.count; i++) {
-        if (position.getZ(i) > -0.18) continue;
         const name = skeleton.bones[skinIndex.getX(i)].name;
-        if (name !== 'LHip' && name !== 'RHip') continue;
-        const side = name === 'LHip' ? 0 : 1;
-        hem[side] = Math.min(hem[side], position.getY(i));
+        const x = position.getX(i);
+        const y = position.getY(i);
+        if (
+          name === 'Spine' &&
+          y < 0.895 &&
+          Math.abs(x) > 0.16 &&
+          color.getY(i) > color.getX(i) * 1.3
+        )
+          hem.add(Math.sign(x));
+        if (
+          (name === 'LElbow' || name === 'RElbow') &&
+          y < 1.1 &&
+          color.getY(i) > 0.16
+        )
+          sleeves.add(name);
       }
-      return Math.max(...hem) < 0.49 && Math.abs(hem[0] - hem[1]) > 0.03;
+      return hem.size === 2 && sleeves.size === 2;
     }),
-    'The unequal coat tails follow separate hips below the knee',
+    'A loose petrol overshirt covers both hips and light undersleeves follow both elbows',
   );
   await page.keyboard.press('KeyV');
+  // A barrel crop used to paint the centre of each wide edge solid black.
+  expect(
+    await page.evaluate(() => {
+      const { renderer, scene, camera, sunInfo, ctx, post } = __z1;
+      post.render(scene, camera, sunInfo, 1 / 60, ctx.time);
+      const gl = renderer.getContext();
+      const row = new Uint8Array(16 * 4);
+      return [0, gl.drawingBufferHeight - 1].every((y) => {
+        gl.readPixels(
+          Math.floor(gl.drawingBufferWidth / 2) - 8, y, 16, 1,
+          gl.RGBA, gl.UNSIGNED_BYTE, row,
+        );
+        return row.some((v, i) => i % 4 !== 3 && v > 0);
+      });
+    }),
+    'The bodycam keeps scene colour at both wide edges',
+  );
   await setView(1.05, 0, 1.65, 1.57, -0.5);
   await frames(4);
   await page.keyboard.press('KeyE');
