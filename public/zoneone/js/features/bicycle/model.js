@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: CC0-1.0
+// Original Salt courier bicycle geometry and folding assembly.
 import * as T from 'three';
 
 // Bake each rigid assembly into one coloured buffer. All dimensions in metres.
@@ -82,126 +84,156 @@ export function bicycleModel(ctx) {
     }),
     { boxProj: false },
   );
-  const body = assembly(root, material);
-  const rear = [0, 0.349, -0.48],
-    hub = [0, 0.307, 0.018],
-    post = [0, 0.783, -0.105],
-    head = [0, 0.78, 0.495];
-  body.bar(hub, head, 0.047, paint, 0.036);
-  body.bar(post, head, 0.029, paint, 0.024);
-  body.bar(hub, post, 0.031, paint, 0.023);
-  body.bar(post, [0, 0.91, -0.132], 0.017, chrome);
-  body.bar([-0.175, 0.307, 0.018], [0.175, 0.307, 0.018], 0.032, graphite);
-  body.box([0, 0.908, -0.134], [0.17, 0.044, 0.166], leather);
-  body.box([0, 0.905, -0.018], [0.072, 0.038, 0.104], leather);
-  body.bar(head, [0, 0.53, 0.532], 0.041, graphite);
-  body.bar([0, 0.55, 0.528], [0, 0.59, 0.521], 0.042, ochre);
-  for (const d of [-1, 1]) {
-    const axle = [d * 0.068, rear[1], rear[2]];
-    body.bar(axle, [d * 0.018, 0.748, -0.108], 0.014, paint);
-    body.bar(axle, [d * 0.046, 0.307, 0.018], 0.018, paint);
-    body.bar(axle, [d * 0.07, 0.755, -0.625], 0.008, graphite);
-    body.bar(
-      [d * 0.07, 0.755, -0.625],
-      [d * 0.07, 0.755, -0.115],
-      0.01,
-      graphite,
-    );
-    body.bar([d * 0.026, 0.752, -0.1], [d * 0.03, 0.751, 0.434], 0.005, chrome);
-    body.bar([d * 0.03, 0.751, 0.434], [d * 0.168, 0.96, 0.465], 0.004, tire);
+  // A pair of offset pivots stack the two wheels to either side of the rack.
+  function pivot(parent, name, x, y, z) {
+    const g = new T.Group();
+    g.name = name;
+    parent.add(g);
+    g.position.set(x, y, z);
+    return g;
   }
-  body.box([0, 0.764, -0.491], [0.192, 0.016, 0.31], graphite);
-  body.box([0, 0.854, -0.497], [0.206, 0.161, 0.236], paint);
-  for (const z of [-0.561, -0.429])
-    body.box([0, 0.857, z], [0.217, 0.171, 0.025], tire);
-  body.box([0, 0.837, -0.619], [0.142, 0.02, 0.008], ochre);
-  body.box([0, 0.758, -0.659], [0.115, 0.036, 0.027], 0xce1708);
-  body.bar([0, 0.386, 0.118], [0, 0.616, 0.338], 0.043, leather);
-  body.bar([0, 0.58, 0.306], [0, 0.626, 0.351], 0.045, chrome);
-  body.hoop([0.081, 0.307, 0.018], 0.091, 0.012, graphite);
-  body.hoop([0.081, 0.349, -0.48], 0.043, 0.008, chrome);
-  for (const d of [-1, 1])
+  const rear = pivot(root, 'Rear swing arm', 0, 0.24, -0.185);
+  const hinge = pivot(root, 'Frame hinge', 0.077, 0.48, 0.286);
+  const fork = pivot(hinge, 'Fork', -0.077, -0.48, 0.289);
+  const column = pivot(fork, 'Sliding stem', 0, 0.56, -0.072);
+  const bar = pivot(column, 'Folding grips', 0, 0.46, 0.009);
+  const saddle = pivot(root, 'Seat clamp', 0, 0, 0);
+  const hub = [0, 0.307, 0.018];
+  const body = assembly(root, material);
+  const orange = 0xef6326;
+  body.bar(hub, [0, 0.563, -0.045], 0.03, paint);
+  body.bar([0, 0.37, 0.004], [0, 0.48, 0.286], 0.038, orange, 0.032);
+  body.bar([0, 0.36, -0.006], [0, 0.24, -0.185], 0.022, paint);
+  body.bar([0, 0.521, -0.038], [0, 0.403, 0.081], 0.012, chrome);
+  body.bar([0, 0.527, -0.038], [0, 0.563, -0.046], 0.033, graphite);
+  body.bar([0, 0.56, -0.043], [0.06, 0.571, -0.036], 0.008, chrome);
+  body.bar([-0.056, 0.24, -0.185], [0.056, 0.24, -0.185], 0.036, graphite);
+  body.bar([-0.107, 0.307, 0.018], [0.107, 0.307, 0.018], 0.029, graphite);
+  body.box([0.03, 0.48, 0.286], [0.105, 0.085, 0.055], graphite);
+  body.bar([0.077, 0.424, 0.286], [0.077, 0.536, 0.286], 0.014, chrome);
+  body.box([-0.032, 0.48, 0.248], [0.013, 0.026, 0.086], chrome);
+  for (let j = 0; j < 3; j++)
     body.bar(
-      [0.081, 0.307 + d * 0.091, 0.018],
-      [0.081, 0.349 + d * 0.043, -0.48],
-      0.005,
-      tire,
+      [0, 0.404 + j * 0.008, 0.091 + j * 0.02],
+      [0, 0.408 + j * 0.008, 0.101 + j * 0.02],
+      0.038,
+      0xe6d6aa,
     );
+  body.hoop([0.081, 0.307, 0.018], 0.089, 0.011, graphite);
+  body.hoop([0.081, 0.307, 0.018], 0.096, 0.004, chrome);
   body.finish();
-  const fork = new T.Group();
-  fork.position.set(0, 0, 0.575);
-  root.add(fork);
+  const seat = assembly(saddle, material);
+  seat.bar([0, 0.524, -0.034], [0, 0.91, -0.132], 0.018, chrome);
+  seat.box([0, 0.905, -0.138], [0.168, 0.045, 0.174], leather);
+  seat.box([0, 0.906, -0.028], [0.075, 0.037, 0.093], leather);
+  seat.box([0, 0.874, -0.196], [0.081, 0.027, 0.021], 0xd92514);
+  for (const d of [-1, 1])
+    seat.bar([0, 0.865, -0.117], [d * 0.058, 0.884, -0.176], 0.006, chrome);
+  seat.finish();
+  const frame = assembly(hinge, material);
+  frame.bar([-0.077, 0, 0], [-0.077, 0.034, 0.217], 0.032, orange, 0.026);
+  frame.bar([-0.077, -0.04, 0.232], [-0.077, 0.112, 0.21], 0.032, paint);
+  frame.bar([-0.077, 0.04, 0.221], [-0.077, 0.059, 0.218], 0.034, chrome);
+  frame.finish();
+  const stays = assembly(rear, material);
   const front = assembly(fork, material);
+  const grips = assembly(bar, material);
   for (const d of [-1, 1]) {
-    front.bar(
-      [d * 0.062, 0.349, 0],
-      [d * 0.052, 0.64, -0.061],
-      0.021,
-      graphite,
-    );
-    front.bar(
-      [d * 0.052, 0.64, -0.061],
-      [d * 0.042, 0.72, -0.071],
-      0.015,
+    const axle = [d * 0.057, -0.027, -0.252];
+    stays.bar([d * 0.027, 0, 0], axle, 0.013, paint);
+    stays.bar(axle, [d * 0.057, 0.22, -0.176], 0.009, graphite);
+    stays.bar([d * 0.057, 0.22, -0.176], [d * 0.025, 0, 0], 0.012, orange);
+    stays.bar(
+      [d * 0.057, 0.22, -0.176],
+      [d * 0.065, 0.22, -0.371],
+      0.009,
       chrome,
     );
-    front.bar([0, 1.02, -0.063], [d * 0.285, 1.054, -0.114], 0.014, chrome);
-    front.bar(
-      [d * 0.203, 1.043, -0.1],
-      [d * 0.334, 1.058, -0.126],
-      0.023,
+    stays.bar([d * 0.065, 0.22, -0.371], axle, 0.007, chrome);
+    stays.bar(
+      [0.081, -0.027 + d * 0.039, -0.252],
+      [0.081, 0.067 + d * 0.087, 0.203],
+      0.004,
       tire,
     );
-    front.bar(
-      [d * 0.193, 1.045, -0.088],
-      [d * 0.28, 1.023, -0.061],
+    front.bar([d * 0.055, 0.213, 0], [d * 0.041, 0.467, -0.058], 0.017, paint);
+    grips.bar([0, 0, 0], [d * 0.285, 0.034, -0.051], 0.013, chrome);
+    grips.bar(
+      [d * 0.203, 0.023, -0.037],
+      [d * 0.334, 0.038, -0.063],
+      0.022,
+      tire,
+    );
+    grips.bar(
+      [d * 0.189, 0.025, -0.025],
+      [d * 0.28, 0.003, 0.002],
       0.007,
       chrome,
     );
+    grips.bar(
+      [d * 0.187, 0.02, -0.034],
+      [d * 0.2, 0.023, -0.036],
+      0.018,
+      orange,
+    );
   }
-  front.bar([-0.062, 0.71, -0.07], [0.062, 0.71, -0.07], 0.025, graphite);
-  front.bar([0, 0.706, -0.07], [0, 0.968, -0.112], 0.025, paint);
-  front.bar([0, 0.968, -0.112], [0, 1.02, -0.063], 0.022, tire);
-  front.bar([0, 0.9, -0.102], [0, 0.9, 0.02], 0.054, graphite);
-  front.bar([0, 0.9, 0.02], [0, 0.9, 0.03], 0.049, 0xffdfa2);
+  stays.box([0, 0.221, -0.266], [0.135, 0.021, 0.216], graphite);
+  stays.hoop([0.081, -0.027, -0.252], 0.039, 0.007, chrome);
+  stays.finish();
+  front.bar([-0.052, 0.467, -0.058], [0.052, 0.467, -0.058], 0.022, graphite);
+  front.bar([0, 0.454, -0.056], [0, 0.613, -0.073], 0.024, graphite);
+  front.bar([0, 0.589, -0.073], [0, 0.616, -0.073], 0.026, orange);
+  front.bar([0, 0.539, -0.058], [0, 0.539, 0.037], 0.043, graphite);
+  front.bar([0, 0.539, 0.037], [0, 0.539, 0.045], 0.038, 0xffedbd);
   front.finish();
+  grips.finish();
+  const stem = assembly(column, material);
+  stem.bar([0, 0.036, 0], [0, 0.46, 0.009], 0.016, chrome);
+  stem.bar([0, 0.428, 0.008], [0, 0.451, 0.009], 0.023, graphite);
+  stem.finish();
   const wheels = [];
   for (const d of [-1, 1]) {
-    const wheel = assembly(d > 0 ? fork : root, material);
-    wheel.hoop([0, 0, 0], 0.317, 0.032, tire);
-    wheel.hoop([0, 0, 0], 0.286, 0.012, chrome);
-    wheel.hoop([-0.058, 0, 0], 0.084, 0.008, chrome);
-    wheel.bar([-0.076, 0, 0], [0.076, 0, 0], 0.026, graphite);
-    for (let i = 0; i < 28; i++) {
-      const t = (Math.PI * i) / 14;
+    const wheel = assembly(d > 0 ? fork : rear, material);
+    wheel.hoop([0, 0, 0], 0.189, 0.024, tire);
+    wheel.hoop([0, 0, 0], 0.164, 0.009, chrome);
+    for (const side of [-1, 1])
+      wheel.hoop([side * 0.021, 0, 0], 0.184, 0.004, 0xbca579);
+    wheel.hoop([-0.036, 0, 0], 0.067, 0.006, chrome);
+    wheel.bar([-0.065, 0, 0], [0.065, 0, 0], 0.018, graphite);
+    for (let i = 0; i < 24; i++) {
+      const a = (Math.PI * i) / 12;
       wheel.bar(
-        [i % 2 ? 0.043 : -0.043, 0, 0],
-        [0, 0.283 * Math.cos(t), 0.283 * Math.sin(t)],
+        [i % 2 ? 0.033 : -0.033, 0, 0],
+        [0, 0.164 * Math.cos(a), 0.164 * Math.sin(a)],
         0.0017,
         chrome,
       );
-      if (i % 7 === 0)
+      if (i % 12 === 0)
         wheel.box(
-          [0, 0.24 * Math.cos(t), 0.24 * Math.sin(t)],
-          [0.017, 0.036, 0.025],
+          [0, 0.143 * Math.cos(a), 0.143 * Math.sin(a)],
+          [0.013, 0.029, 0.019],
           ochre,
         );
     }
     const mesh = wheel.finish();
-    mesh.position.set(0, 0.349, d > 0 ? 0 : -0.48);
+    mesh.name = d > 0 ? 'Front wheel' : 'Rear wheel';
+    mesh.position.set(0, d > 0 ? 0.213 : -0.027, d > 0 ? 0 : -0.252);
     wheels.push(mesh);
   }
-  const crank = assembly(root, material);
-  const pedals = [];
+  const crank = assembly(root, material),
+    pedals = [];
   for (const d of [-1, 1]) {
     crank.bar([d * 0.093, 0, 0], [d * 0.093, 0.164 * d, 0], 0.013, chrome);
     const pedal = assembly(root, material);
     pedal.box([0, 0, 0], [0.105, 0.017, 0.083], graphite);
-    pedal.box([0, 0, -0.041], [0.09, 0.012, 0.004], ochre);
-    pedals.push(pedal.finish());
+    pedal.box([0, 0, -0.041], [0.09, 0.012, 0.004], orange);
+    const shoe = pedal.finish();
+    shoe.name = d < 0 ? 'Left pedal' : 'Right pedal';
+    pedals.push(shoe);
   }
   const chain = crank.finish();
   chain.position.set(...hub);
+  chain.name = 'Crank';
   const shadow = new T.Mesh(
     new T.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({
@@ -212,17 +244,64 @@ export function bicycleModel(ctx) {
     }),
   );
   shadow.position.y = 0.025;
-  shadow.scale.set(0.33, 1, 1.05);
+  shadow.scale.set(0.33, 1, 0.867);
   root.add(shadow);
   root.traverse((o) => o.layers.set(ctx.layers.DYNAMIC));
   ctx.scene.add(root);
+  const smooth = T.MathUtils.smoothstep,
+    carry = new T.Quaternion().setFromAxisAngle(
+      new T.Vector3(0, 1, 0),
+      Math.PI / 2,
+    );
+  const local = new T.Vector3(),
+    heading = new T.Quaternion(),
+    tmp = new T.Quaternion();
   return {
     root,
-    draw(b, p) {
-      root.position.copy(p.pos);
-      root.rotation.set(0, b.heading + Math.PI, b.roll, 'YXZ');
+    draw(b, p, spine) {
+      const t = b.progress ?? 1;
+      const unpack = smooth(t, 0, 0.33),
+        rearOpen = smooth(t, 0.29, 0.58),
+        mainOpen = smooth(t, 0.38, 0.64),
+        rise = smooth(t, 0.53, 0.73),
+        sit = smooth(t, 0.72, 1);
+      const onBack = t <= 0;
+      const close = ctx.camera && ctx.camera.position.distanceTo(p.pos) < 1.72;
+      root.visible = (!onBack || p.mode === 'tp') && !(onBack && close);
+      if (onBack && spine) {
+        if (root.parent !== spine) spine.add(root);
+        root.position.set(0, -0.092, -0.279);
+        root.quaternion.copy(carry);
+      } else {
+        if (root.parent !== ctx.scene) ctx.scene.add(root);
+        root.rotation.set(0, b.heading + Math.PI, b.roll, 'YXZ');
+        heading.copy(root.quaternion);
+        const arc = Math.sin(Math.PI * unpack);
+        local.set(
+          0.43 * (1 - sit) + 0.26 * arc,
+          0.15 * Math.sin(Math.PI * mainOpen) + 0.21 * arc,
+          0,
+        );
+        root.position.copy(p.pos).add(local.applyQuaternion(heading));
+        if (unpack < 1 && spine) {
+          local.set(0, -0.092, -0.279);
+          spine.localToWorld(local);
+          root.position.lerp(local, 1 - unpack);
+          root.quaternion.slerp(
+            spine.getWorldQuaternion(tmp).multiply(carry),
+            1 - unpack,
+          );
+        }
+      }
+      shadow.visible = t > 0.63;
+      shadow.scale.set(t > 0.63 ? 0.33 : 0, 1, t > 0.63 ? 0.867 : 0);
       shadow.rotation.z = -b.roll;
-      fork.rotation.y = b.steer;
+      fork.rotation.y = b.steer * sit;
+      rear.rotation.x = Math.PI * (1 - rearOpen);
+      hinge.rotation.y = Math.PI * (1 - mainOpen);
+      column.position.y = 0.56 - 0.411 * (1 - rise);
+      bar.rotation.y = ((1 - rise) * Math.PI) / 2;
+      saddle.position.set(0, -0.343 * (1 - rise), 0.089 * (1 - rise));
       for (const wheel of wheels) wheel.rotation.x = b.spin;
       chain.rotation.x = b.phase;
       for (let i = 0; i < 2; i++) {
@@ -232,6 +311,7 @@ export function bicycleModel(ctx) {
           0.307 + 0.164 * d * Math.cos(b.phase),
           0.018 + 0.164 * d * Math.sin(b.phase),
         );
+        pedals[i].rotation.z = ((1 - rise) * d * Math.PI) / 2;
       }
     },
     dispose() {

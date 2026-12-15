@@ -6,11 +6,14 @@ module.exports = async ({ page, frames, expect, setView }) => {
       const { scene, systems } = __z1.ctx,
         p = systems.get('robodog').threat.perceivers[0];
       const body = scene.getObjectByName('Keel');
+      const scanner = body.getObjectByName('Scanner');
       return {
         x: p.pos.x,
         y: p.pos.y,
         z: p.pos.z,
         dir: p.dir.x,
+        height: scanner.matrixWorld.elements[13] - body.parent.position.y,
+        lit: scanner.children.some((o) => o.isInstancedMesh && o.material.color.r > 1),
         shadow: body.castShadow && body.receiveShadow,
         active: p.on,
       };
@@ -18,6 +21,7 @@ module.exports = async ({ page, frames, expect, setView }) => {
   const a = await read();
   await frames(5);
   const b = await read();
+  expect(a.height > 1.35 && a.lit, 'the enlarged shoulder mount carries an illuminated visor');
   expect(a.shadow && a.active && a.y > 62.75, 'the sentry is on the roof with shadows and an active perceiver');
   expect(Math.hypot(a.x - b.x, a.z - b.z) > 0.001 && a.dir !== b.dir, 'the patrol and scanner move with the rig');
 };

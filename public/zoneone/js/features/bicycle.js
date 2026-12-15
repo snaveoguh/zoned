@@ -7,13 +7,21 @@ registerSystem({
   init(ctx) {
     const p = ctx.player,
       b = drive(ctx);
-    const state = (ctx.state.bicycle = { riding: false, speed: 0 });
+    const state = (ctx.state.bicycle = {
+      riding: false,
+      speed: 0,
+      progress: 0,
+      stage: 'carried',
+    });
     let model,
+      spine,
       hinted = false;
     function stop() {
       b.dismount();
       state.riding = false;
       state.speed = 0;
+      state.progress = 0;
+      state.stage = 'carried';
       if (model) model.root.visible = false;
     }
     const reset = ctx.events.on('run:started', () => {
@@ -25,13 +33,16 @@ registerSystem({
       if (e.code !== 'KeyB' || e.repeat || !ctx.run.active || !p.enabled)
         return false;
       if (p.bicycle) {
-        stop();
-        ctx.hud.toast('On foot · B to ride', 1800);
+        if (b.direction === 0) {
+          b.direction = -1;
+          state.riding = false;
+          ctx.hud.toast('Packing bicycle', 1500);
+        } else b.direction *= -1;
       } else if (b.mount()) {
         model ??= bicycleModel(ctx);
         model.root.visible = true;
-        model.draw(b, p);
-        state.riding = true;
+        model.draw(b, p, spine);
+        state.stage = 'unfolding';
         hinted = true;
         ctx.hud.toast(
           'W pedal · Shift sprint · A / D steer · S brake · B dismount',
@@ -41,16 +52,30 @@ registerSystem({
       return true;
     };
     this.update = () => {
+      if (!spine && ctx.state.worker?.ready)
+        spine = ctx.scene.getObjectByName('Worker')?.getObjectByName('Spine');
+      if (!model && spine && p.mode === 'tp') model = bicycleModel(ctx);
       if (!p.bicycle) {
-        if (state.riding) stop();
+        if (state.stage !== 'carried') stop();
+        if (model) {
+          if (spine && p.mode === 'tp') model.draw(b, p, spine);
+          else model.root.visible = false;
+        }
         if (!hinted && b.canRide() && ctx.state.route.s > 18) {
           ctx.hud.toast('B · Ride a bicycle along the crossing', 3400);
           hinted = true;
         }
         return;
       }
+      state.progress = b.progress;
+      state.riding = b.direction === 0;
+      state.stage = state.riding
+        ? 'riding'
+        : b.direction < 0
+          ? 'folding'
+          : 'unfolding';
       state.speed = b.speed;
-      model.draw(b, p);
+      model.draw(b, p, spine);
     };
     this.dispose = () => {
       stop();

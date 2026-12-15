@@ -112,12 +112,15 @@ test('ankle and wrist targets follow a complete crank revolution on the shipped 
   const { p, b } = sample();
   p.pitch = 0;
   b.mount();
+  for (let i = 0; i < 36; i++) b.tick(0.05);
   b.speed = 7.4;
   const local = (name) =>
     model.worldToLocal(parts[name].getWorldPosition(new T.Vector3()));
   let ankleError = 0,
     wristError = 0;
-  for (let i = 0; i < 96; i++) {
+  for (let i = 0; i < 192; i++) {
+    b.stand = i < 96 ? 0 : 1;
+    b.speed = b.stand ? 11 : 7.4;
     b.phase = (2 * Math.PI * i) / 96;
     b.steer = 0.14 * Math.sin(b.phase);
     rider(parts, model, b, p);
@@ -146,4 +149,135 @@ test('ankle and wrist targets follow a complete crank revolution on the shipped 
     ankleError < 0.026 && wristError < 0.025,
     JSON.stringify({ ankleError, wristError }),
   );
+});
+
+test('a carried bike unfolds and returns to the spine with its two wheels stacked', () => {
+  const { p, b } = sample();
+  p.mode = 'tp';
+  const ctx = {
+    scene: new T.Scene(),
+    layers: { DYNAMIC: 1 },
+    patchMaterial: (m) => m,
+  };
+  const spine = new T.Group();
+  ctx.scene.add(spine);
+  const m = bicycleModel(ctx);
+  const size = () => {
+    m.root.updateMatrixWorld(true);
+    return new T.Box3().setFromObject(m.root, true).getSize(new T.Vector3());
+  };
+  m.draw(b, p, spine);
+  assert.equal(m.root.parent, spine);
+  const folded = size();
+  assert.ok(
+    folded.x < 0.8 && folded.y < 0.71 && folded.z < 0.46,
+    JSON.stringify(folded),
+  );
+  assert.ok(b.mount());
+  for (let i = 0; i < 36; i++) {
+    b.tick(0.05);
+    m.draw(b, p, spine);
+  }
+  assert.equal(b.progress, 1);
+  assert.ok(size().x > 1.22);
+  assert.equal(m.root.parent, ctx.scene);
+  const side = m.root.getObjectByName('Right pedal');
+  const initial = side.position.clone();
+  for (let i = 0; i < 10; i++) {
+    b.tick(0.05);
+    m.draw(b, p, spine);
+  }
+  assert.ok(side.position.distanceTo(initial) > 0.04);
+  b.direction = -1;
+  for (let i = 0; i < 36; i++) {
+    b.tick(0.05);
+    m.draw(b, p, spine);
+  }
+  assert.equal(m.root.parent, spine);
+  assert.equal(p.bicycle, undefined);
+  assert.ok(size().distanceTo(folded) < 1e-6);
+  m.dispose();
+});
+
+test('side-on crank completes a full revolution and coasting leaves pedals level', () => {
+  const { p, b } = sample();
+  const ctx = {
+    scene: new T.Scene(),
+    layers: { DYNAMIC: 1 },
+    patchMaterial: (m) => m,
+  };
+  const m = bicycleModel(ctx);
+  b.mount();
+  for (let i = 0; i < 36; i++) b.tick(0.05);
+  const crank = m.root.getObjectByName('Crank'),
+    pedal = m.root.getObjectByName('Right pedal'),
+    opposite = m.root.getObjectByName('Left pedal');
+  const quadrants = new Set();
+  let angle = 0;
+  for (let i = 0; i < 60; i++) {
+    b.tick(0.05);
+    m.draw(b, p);
+    const delta = pedal.position.clone().sub(crank.position);
+    assert.ok(Math.abs(Math.hypot(delta.y, delta.z) - 0.164) < 1e-6);
+    assert.ok(
+      Math.abs(pedal.position.y + opposite.position.y - 2 * crank.position.y) <
+        1e-6,
+    );
+    assert.ok(
+      Math.abs(pedal.position.z + opposite.position.z - 2 * crank.position.z) <
+        1e-6,
+    );
+    assert.equal(pedal.rotation.z, 0);
+    assert.ok(Math.abs(Math.sin(crank.rotation.x) - delta.z / 0.164) < 1e-6);
+    quadrants.add((delta.y > 0 ? 2 : 0) + (delta.z > 0 ? 1 : 0));
+    angle = Math.max(angle, crank.rotation.x);
+  }
+  assert.equal(quadrants.size, 4);
+  assert.ok(angle > 5.9);
+  p.keys.KeyW = false;
+  const prior = pedal.position.clone(),
+    spin = b.spin;
+  b.tick(0.05);
+  m.draw(b, p);
+  assert.ok(pedal.position.equals(prior) && b.spin !== spin);
+  m.dispose();
+});
+
+test('Shift raises the rider under load, accelerates the crank and eases back into the saddle', () => {
+  const { p, b } = sample();
+  p.pos.copy(point(190));
+  assert.ok(b.mount());
+  for (let i = 0; i < 100; i++) b.tick(0.05);
+  assert.equal(b.stand, 0);
+  p.keys.ShiftLeft = true;
+  b.tick(0.05);
+  assert.ok(b.stand > 0 && b.stand < 0.5);
+  for (let i = 0; i < 48; i++) b.tick(0.05);
+  assert.ok(b.stand > 0.99 && b.speed > 10.75);
+  const phase = b.phase;
+  b.tick(0.05);
+  const cadence = ((b.phase - phase + 2 * Math.PI) % (2 * Math.PI)) / 0.05;
+  assert.ok(cadence > 10.8 && cadence <= 10.91);
+  p.keys.ShiftLeft = false;
+  for (let i = 0; i < 15; i++) b.tick(0.05);
+  assert.ok(b.stand < 0.01);
+});
+
+test('bike turns into a quarter, rides the side street and stops at its end', () => {
+  const { p, b } = sample();
+  p.pos.copy(point(24));
+  const side = point(0, 1).sub(point(0));
+  p.yaw = Math.atan2(-side.x, -side.z);
+  assert.ok(b.mount());
+  for (let i = 0; i < 168; i++) b.tick(0.05);
+  assert.ok(Math.abs(coords(p.pos).lateral - 31.66) < 0.001);
+  assert.equal(b.speed, 0);
+  b.dismount();
+  p.pos.copy(point(24, 28));
+  const axis = point(1).sub(point(0));
+  p.yaw = Math.atan2(-axis.x, -axis.z);
+  assert.ok(b.mount());
+  for (let i = 0; i < 220; i++) b.tick(0.05);
+  assert.ok(Math.abs(coords(p.pos).s - 71.94) < 0.001);
+  assert.equal(b.speed, 0);
 });
