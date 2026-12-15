@@ -25,7 +25,8 @@ registerSystem({
       [-0.3, 0.35, 6.55, -0.3, 2.2, 8.7],
       [-0.3, roof, -0.3, X + 0.3, roof + 0.95, 0],
       [-0.3, roof, Z, X + 0.3, roof + 0.95, Z + 0.3],
-      [-0.3, roof, 0, 0, roof + 0.95, Z],
+      [-0.3, roof, 0, 0, roof + 0.95, 5.8],
+      [-0.3, roof, 8.4, 0, roof + 0.95, Z],
       [X, roof, 0, X + 0.3, roof + 0.95, Z],
       [3.4, roof, -3.6, 6.7, CEIL + 3.4, 0.6],
       [7.5, CEIL + 1.6, 1, 10, CEIL + 3.2, 2.6],
@@ -45,8 +46,9 @@ registerSystem({
       const dx = -Math.sin(p.yaw),
         dz = -Math.cos(p.yaw);
       return (
+        x >= 0 && x <= X && z >= 0 && z <= Z &&
         Math.abs(p.pos.y - O.y - roof) < 0.08 &&
-        ((x < 1.6 && dx < -0.6) ||
+        ((x < 1.6 && (z < 5.8 || z > 8.4) && dx < -0.6) ||
           (x > X - 1.6 && dx > 0.6) ||
           (z < 1.6 && dz < -0.6) ||
           (z > Z - 1.6 && dz > 0.6))

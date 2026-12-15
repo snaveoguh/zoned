@@ -78,7 +78,9 @@ buildProps(B);
 // the roof: parapet, the lift motor room, a water tank on legs
 B.box(-0.3, CEIL + 0.3, -0.3, FLAT.x1 + 0.3, CEIL + 1.25, 0, 'facade', { collide: false });
 B.box(-0.3, CEIL + 0.3, FLAT.z1, FLAT.x1 + 0.3, CEIL + 1.25, FLAT.z1 + 0.3, 'facade', { collide: false });
-B.box(-0.3, CEIL + 0.3, 0, 0, CEIL + 1.25, FLAT.z1, 'facade', { collide: false });
+// Leave the west service bridge landing open. Match parkour's collider.
+for (const [a,b] of [[0,5.8],[8.4,FLAT.z1]])
+  B.box(-0.3, CEIL + 0.3, a, 0, CEIL + 1.25, b, 'facade', { collide: false });
 B.box(FLAT.x1, CEIL + 0.3, 0, FLAT.x1 + 0.3, CEIL + 1.25, FLAT.z1, 'facade', { collide: false });
 B.box(3.4, CEIL + 0.3, -3.6, 6.7, CEIL + 3.4, 0.6, 'facade', { collide: false });
 B.box(7.5, CEIL + 1.6, 1.0, 10.0, CEIL + 3.2, 2.6, 'rust', { collide: false });

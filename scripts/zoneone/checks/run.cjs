@@ -21,7 +21,7 @@ module.exports = async ({ page, frames, seconds, expect, log }) => {
   });
   expect(snap && snap.coins === 3 && typeof snap.x === 'number', `a snapshot holds the player and each feature's data (${JSON.stringify(snap)})`);
   // pagehide disposed every system: this check's game is over, so reload a fresh one for the rest
-  await page.reload();
+  await page.reload({timeout: 180000});  // allow the same cold-load margin as the initial boot on software GL
   await page.waitForFunction(() => document.getElementById('start')?.style.opacity === '1', null, { timeout: 900000 });
   await page.click('#start');
   await page.waitForFunction(() => window.__z1.player.enabled, null, { timeout: 300000 });

@@ -11,7 +11,7 @@ const axis = point(1, 0).sub(point(0, 0));
 const deckHeight = point(0).y;
 const bearing = Math.atan2(axis.x, axis.z);
 
-function population() {
+export function population() {
   const actors = [];
   function add(home, lane, guard = false, stroll = false) {
     const i = actors.length;
@@ -336,8 +336,15 @@ export function people(ctx, root) {
       line = a.guard
         ? 'Identity flagged. Stand down.'
         : 'Stay away. I don’t want any trouble.';
-    a.talk = 3;
-    ctx.hud.toast(line, 3000);
+    a.talk = 3.7;
+    const id = actors.indexOf(a);
+    ctx.events?.emit('route:talk', {
+      id,
+      guard: a.guard,
+      position: point(a.s, a.lane),
+    });
+    const spoken = ctx.state.voices?.subtitle?.(id) ?? ctx.state.voices?.[id];
+    ctx.hud.toast(typeof spoken === 'string' ? spoken : line, 3700);
     return true;
   }
   function attack() {
@@ -350,12 +357,20 @@ export function people(ctx, root) {
     wanted(state.wanted + (target.guard ? 2 : 1));
     target.recoil = 1;
     for (const a of actors) if (Math.abs(a.s - s) < 16) a.alarm = 4.2;
+    const id = actors.indexOf(target);
+    ctx.events.emit('route:talk', {
+      id,
+      guard: target.guard,
+      position: point(target.s, target.lane),
+    });
     ctx.events.emit('route:shove', {
       guard: target.guard,
       stars: state.wanted,
     });
     ctx.sound.burst(154, 1, 0.137, 0.42);
-    ctx.hud.toast(target.guard ? 'SENTRY ALERT' : 'ASSAULT REPORTED', 1300);
+    const report = target.guard ? 'SENTRY ALERT' : 'ASSAULT REPORTED';
+    const reaction = state.voices?.subtitle?.(id);
+    ctx.hud.toast(reaction ? report + ' · ' + reaction : report, 2600);
     if (state.wanted === 5) {
       deadline = 2;
       ctx.run.ending('arrest');
@@ -436,5 +451,9 @@ export function people(ctx, root) {
     }
     mats.forEach((m) => m.dispose());
   }
-  return { attack, prompt, interact, reset, update, dispose };
+  function resume(stars) {
+    wanted(Number.isInteger(stars) ? clamp(stars, 0, 4) : 0);
+    quiet = 14;
+  }
+  return { attack, prompt, interact, reset, resume, update, dispose };
 }

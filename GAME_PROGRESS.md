@@ -1,6 +1,12 @@
 # ZONE ONE · floor 21C
 
-Use the tip of the stacked drafts, feature/paws. Main is separate. Serve with `python3 -m http.server 8080 --directory public` and open [/zoneone/?gi=fast&wake=0](http://localhost:8080/zoneone/?gi=fast&wake=0). Rain is the current default. Try &city=golden or &city=night. V changes perspective, K cues Maya, E interacts. Run with Shift, slide with C, vault with W + Space. Use E below the ceiling opening by the mattress and at its window-side lip to return. The street is closed.
+Use the tip of the stacked drafts, feature/causeway. Main is separate. Serve with `python3 -m http.server 8080 --directory public` and open [/zoneone/?gi=fast&wake=0](http://localhost:8080/zoneone/?gi=fast&wake=0). Rain is the current default. Try &city=golden or &city=night. V changes perspective, K cues Maya, E interacts. Run with Shift, slide with C, vault with W + Space. Use E below the ceiling opening by the mattress and at its window-side lip to return. The roof bridge now reaches Zone 1. Use E for amber salvage, conversations, tolls and the winch below the west wall. Q shoves. A street at water level is still pending.
+
+## The route to Zone 1
+
+[Crossing and controls](docs/zoneone/route.md) · [Voice sources](docs/zoneone/voices.md) · [Window](docs/zoneone/shots/causeway/flat.png) · [Approach](docs/zoneone/shots/causeway/front.png) · [Swim](docs/zoneone/shots/swim/swimmer.png)
+
+The Line 5 train, fliers and background commuters are scenery. The roof now connects a single walkable corridor across four toll gates. The rest of the city is mostly inaccessible. The next world pass needs connected streets, more working interiors and better handoffs between swimming, interiors and transit. Keep the original roof review below for context.
 
 ## Architecture and decisions
 
@@ -27,7 +33,7 @@ SFKB Brain MCP was unavailable. The accessible SFKB skills directory lacked the 
 | 4 | Hand contacts, Maya cornering and roof continuity | Medium | High | High | Add turn and grab fixtures, swept clearance and a supported companion path before extending the route. |
 | 5 | Add an accessible service deck and spatial ambience | High | High | High | Resolve descent, collision, sound occlusion and navigation. Reserve y=3 above flood y=1.4. |
 
-## Integration verification
+## Earlier verification through feature/paws
 
 Installed npm dependencies and Playwright Chromium, then ran `W=224 H=126 QS=q=low node scripts/zoneone/smoke.cjs`. Lint passed with two warnings and 63 Node tests passed. The session stopped after nine browser checks passed. Reran the remaining check with ONLY=thirst and received ALL PASS. All ten passed across the two runs. A single uninterrupted full run on this revision is still outstanding. The earlier roof review documents the last uninterrupted pass.
 

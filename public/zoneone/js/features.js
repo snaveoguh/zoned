@@ -35,6 +35,7 @@ import './features/player.js';
 // q
 // r
 import './features/robodog.js';
+import './features/route.js';
 import './features/run.js';
 // s
 // t
