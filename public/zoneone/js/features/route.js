@@ -3,6 +3,7 @@ import { registerSystem } from '../systems.js';
 import { buildPath, point, coords, gates, length } from './route/path.js';
 import { districts, shops } from './route/districts.js';
 import { people } from './route/people.js';
+import { dialogue } from './route/speech.js';
 import { economy, tolls } from './route/economy.js';
 
 function salvage(caches, root) {
@@ -61,30 +62,12 @@ registerSystem({
       'color:#ffe8ca;font:600 12px/1.65 monospace;letter-spacing:.05em;white-space:pre-line;padding:8px 12px;background:#090f13cc;border-left:2px solid #e59b50;text-shadow:0 1px 3px #000';
     root.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
     ctx.scene.add(root);
-    let audio = null,
-      seen = false,
-      last = '',
-      lines = {},
-      speakers = {};
-    const talk = ({ id, guard, vendor }) => {
-      if (audio) audio.pause();
-      const key = vendor || (guard ? 'g' : 'c') + id;
-      if (!lines[key] || (!vendor && state.wanted)) return;
-      audio = new Audio('./assets/voices/' + key + '.mp3');
-      audio.volume = 0.78;
-      audio.play().catch(() => {});
-    };
-    const unTalk = events.on('route:talk', talk);
-    fetch('./assets/voices/lines.json')
-      .then((r) => r.json())
-      .then((data) => {
-        lines = data;
-        for (const [key, line] of Object.entries(lines))
-          if (/^[cg]/.test(key)) speakers[Number(key.slice(1))] = line;
-      })
-      .catch(() => {});
+    const speech = dialogue(ctx);
+    state.voices = speech;
+    let seen = false,
+      last = '';
     function reset() {
-      audio?.pause();
+      speech.stop();
       money.reset();
       refresh();
       seen = false;
@@ -95,7 +78,11 @@ registerSystem({
     }
     const off = events.on('run:started', reset);
     const unpersist = ctx.run.persist('route', {
-      get: () => ({ ...money.snapshot(), stars: state.wanted, arrived: info.arrived }),
+      get: () => ({
+        ...money.snapshot(),
+        stars: state.wanted,
+        arrived: info.arrived,
+      }),
       set(data) {
         if (!money.restore(data, state)) return;
         info.paid = money.paid;
@@ -147,11 +134,11 @@ registerSystem({
           );
       } else if (a.shop) {
         const vendor = 'v' + (5 - shops.indexOf(a.shop));
-        talk({ vendor });
+        speech.speak({ vendor, position: point(a.shop.s, -6) });
         hud.toast(
           a.shop.name +
             ' · ' +
-            (lines[vendor] || 'Keep moving towards the Lens.'),
+            (speech.lines[vendor] || 'Keep moving towards the Lens.'),
           3800,
         );
       } else return crowd.interact();
@@ -165,7 +152,7 @@ registerSystem({
       const active =
         p.pos.y >= 62.5 && p.pos.y < 66 && s > -0.25 && Math.abs(lateral) < 8;
       p.routeSprint = active && s > 15 && Math.abs(lateral) < 4 ? 9 : 0;
-      state.voices = state.wanted ? null : speakers;
+      speech.update();
       info.s = s;
       district(s);
       crowd.update(dt, time);
@@ -213,8 +200,7 @@ registerSystem({
       }
     };
     this.dispose = () => {
-      audio?.pause();
-      unTalk();
+      speech.dispose();
       unpersist();
       off();
       panel.remove();

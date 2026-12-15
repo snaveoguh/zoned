@@ -338,8 +338,12 @@ export function people(ctx, root) {
         : 'Stay away. I don’t want any trouble.';
     a.talk = 3.7;
     const id = actors.indexOf(a);
-    ctx.events?.emit('route:talk', { id, guard: a.guard });
-    const spoken = ctx.state.voices?.[id];
+    ctx.events?.emit('route:talk', {
+      id,
+      guard: a.guard,
+      position: point(a.s, a.lane),
+    });
+    const spoken = ctx.state.voices?.subtitle(id);
     ctx.hud.toast(typeof spoken === 'string' ? spoken : line, 3700);
     return true;
   }
@@ -353,12 +357,20 @@ export function people(ctx, root) {
     wanted(state.wanted + (target.guard ? 2 : 1));
     target.recoil = 1;
     for (const a of actors) if (Math.abs(a.s - s) < 16) a.alarm = 4.2;
+    const id = actors.indexOf(target);
+    ctx.events.emit('route:talk', {
+      id,
+      guard: target.guard,
+      position: point(target.s, target.lane),
+    });
     ctx.events.emit('route:shove', {
       guard: target.guard,
       stars: state.wanted,
     });
     ctx.sound.burst(154, 1, 0.137, 0.42);
-    ctx.hud.toast(target.guard ? 'SENTRY ALERT' : 'ASSAULT REPORTED', 1300);
+    const report = target.guard ? 'SENTRY ALERT' : 'ASSAULT REPORTED';
+    const reaction = state.voices?.subtitle(id);
+    ctx.hud.toast(reaction ? report + ' · ' + reaction : report, 2600);
     if (state.wanted === 5) {
       deadline = 2;
       ctx.run.ending('arrest');

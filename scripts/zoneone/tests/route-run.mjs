@@ -116,3 +116,29 @@ test('continuous rooftop sprint to Lens and back, no position jumps or missing s
     movement.dispose();
   }
 });
+
+test('every causeway actor has subtitled speech, including alert reactions', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { createHash } = await import('node:crypto');
+  const { population } =
+    await import('../../../public/zoneone/js/features/route/people.js');
+  const voices = new URL(
+    '../../../public/zoneone/assets/voices/',
+    import.meta.url,
+  );
+  const lines = JSON.parse(readFileSync(new URL('lines.json', voices)));
+  const expected = population().flatMap((actor, i) => {
+    const id = (actor.guard ? 'g' : 'c') + i;
+    return [id, 'a' + id];
+  });
+  expected.push('v5', 'v4', 'v3', 'v2', 'v1');
+  assert.deepEqual(Object.keys(lines).sort(), expected.sort());
+  const hashes = new Set();
+  for (const id of expected) {
+    assert.ok(lines[id]?.trim(), id);
+    const bytes = readFileSync(new URL(id + '.mp3', voices));
+    assert.ok(bytes.length > 3000, id);
+    hashes.add(createHash('sha256').update(bytes).digest('hex'));
+  }
+  assert.equal(hashes.size, expected.length);
+});
