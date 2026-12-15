@@ -266,7 +266,7 @@ export function bicycleModel(ctx) {
         rise = smooth(t, 0.53, 0.73),
         sit = smooth(t, 0.72, 1);
       const onBack = t <= 0;
-      const close = ctx.camera && ctx.camera.position.distanceTo(p.pos) < 1.72;
+      const close = ctx.camera && ctx.camera.position.distanceTo(p.pos) < 2.14;
       root.visible = (!onBack || p.mode === 'tp') && !(onBack && close);
       if (onBack && spine) {
         if (root.parent !== spine) spine.add(root);
