@@ -1,4 +1,5 @@
 import { frame, lap, edge } from './driving/orbit.js';
+import { span, nextExit, landing, flow, follow } from './driving/junctions.js';
 import { skyway } from './driving/skyway.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
@@ -88,9 +89,53 @@ registerSystem({
       }
       return -1;
     };
+    const delays = new Map();
+    let elapsed = 0,
+      launch = 0,
+      selected = null;
+    function returnToStreet(exit) {
+      track.group.visible = false;
+      status.highway = false;
+      selected = status.exit = null;
+      status.armed = false;
+      delete status.returnPoint;
+      car = town;
+      if (exit) {
+        const s = landing(exit.index, state.route.paid, gates, length);
+        if (s !== null) {
+          car = { ...town, s, x: 0, yaw: 0 };
+          hud.toast(
+            exit.name +
+              (exit.index === state.route.paid && exit.index < 4
+                ? ' · Patrol ahead · T to park'
+                : ' · Maya aboard'),
+            2800,
+          );
+          ctx.sound.burst(530, 4, 0.1, 0.12);
+        }
+      } else hud.toast('Back on the crossing', 1500);
+      rideYaw = roadYaw + car.yaw;
+      unpack = 1;
+    }
+    this.prompt = () =>
+      status.highway && status.exit?.open
+        ? (selected ? 'CANCEL EXIT' : 'TAKE EXIT') +
+          ' · ' +
+          status.exit.name.toUpperCase()
+        : null;
+    this.onInteract = () => {
+      if (!status.highway || !p.enabled || !ctx.run.active) return false;
+      if (status.exit?.open) {
+        selected = selected ? null : status.exit;
+        status.armed = !!selected;
+        ctx.sound.burst(selected ? 660 : 330, 5, 0.08, 0.1);
+      }
+      return true;
+    };
     function leave(reset = false) {
       if (status.highway) {
-        status.highway = false;
+        selected = status.exit = null;
+        status.armed = status.highway = false;
         track.group.visible = false;
         car = town;
         delete status.returnPoint;
@@ -154,11 +199,25 @@ registerSystem({
           dt,
           status.highway ? edge : (s, x) => roadPoint(s, x, stop),
         );
+      if (status.highway) {
+        if (p.enabled) elapsed += dt;
+        const cars = flow(car.s, elapsed, launch, car.x, delays);
+        follow(car, cars);
+        if (selected && car.s >= selected.at) returnToStreet(selected);
+        else {
+          if (selected && selected.at - car.s > span) {
+            selected = null;
+            status.armed = false;
+          }
+          status.exit = selected ?? nextExit(car.s, state.route.paid);
+          status.distance = Math.max(0, Math.ceil(status.exit.at - car.s));
+          track.update(car.s, cars, elapsed);
+        }
+      }
       const ring = status.highway ? frame(car.s, car.x) : null;
       if (ring) {
-        track.update(car.s);
         status.metres = car.s;
-        status.laps = Math.max(0, Math.floor(car.s / lap));
+        status.laps = Math.max(0, Math.floor((car.s - launch) / lap));
       }
       p.pos.copy(ring || point(car.s, car.x));
       const yaw = (ring?.yaw ?? roadYaw) + car.yaw;
@@ -216,10 +275,11 @@ registerSystem({
       dash.textContent =
         Math.round(status.speed * 3.6) +
         (ring
-          ? ' KM/H · LAP ' + (1 + status.laps) + ' · Y RETURN'
+          ? ' KM/H · ' + status.exit.name.toUpperCase() + ' ' + status.distance + ' M · Y RETURN'
           : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
     }
     this.onKey = (_, e) => {
+      if (status.highway && e.code === 'KeyE' && e.repeat) return true;
       if (
         status.active &&
         e.code === 'KeyY' &&
@@ -228,20 +288,30 @@ registerSystem({
         ctx.run.active
       ) {
         if (status.highway) {
-          track.group.visible = false;
-          status.highway = false;
-          car = town;
-          rideYaw = roadYaw + car.yaw;
-          delete status.returnPoint;
-          hud.toast('Back on the crossing', 1500);
+          returnToStreet(null);
         } else {
           track ??= skyway(ctx);
           town = { ...car, speed: 0, slip: 0, steer: 0 };
           status.returnPoint = point(town.s, town.x);
-          car = { s: 0, x: -2, yaw: 0, speed: 0, roll: 0, steer: 0, slip: 0 };
+          launch = state.route.paid * span;
+          delays.clear();
+          elapsed = 0;
+          status.armed = false;
+          car = {
+            s: launch,
+            x: -2,
+            yaw: 0,
+            speed: 0,
+            roll: 0,
+            steer: 0,
+            slip: 0,
+          };
           track.group.visible = status.highway = true;
-          rideYaw = frame(0).yaw;
-          hud.toast('HALO · 14.4 KM · SHIFT boost · Y return', 3200);
+          rideYaw = frame(launch).yaw;
+          hud.toast(
+            'HALO · E selects an exit · Y returns to your car bay',
+            3200,
+          );
         }
         unpack = 1;
         tick(0);
@@ -306,17 +376,25 @@ registerSystem({
       return true;
     };
     // An isolated unsaved test drive. Never relocate a normal run or a resume.
-    let preview = ctx.params?.get('tour') === 'halo' && ctx.params.get('save') === '0';
+    let preview =
+      ctx.params?.get('tour') === 'halo' && ctx.params.get('save') === '0';
     this.update = () => {
-      if (preview && p.enabled && ctx.run.active && state.awake && state.route && motors()?.vehicle) {
+      if (
+        preview &&
+        p.enabled &&
+        ctx.run.active &&
+        state.awake &&
+        state.route &&
+        motors()?.vehicle
+      ) {
         preview = false;
         const bay = point(24, 28.5).sub(ctx.O);
-        ctx.run._main.place({x:bay.x,y:bay.y,z:bay.z,mode:'tp'});
-        p.grounded=true;
-        if(state.maya) state.maya.roof=true;
-        motors().update(ctx,0,ctx.time);
-        this.onKey(ctx,{code:'KeyT'});
-        if(status.active) this.onKey(ctx,{code:'KeyY'});
+        ctx.run._main.place({ x: bay.x, y: bay.y, z: bay.z, mode: 'tp' });
+        p.grounded = true;
+        if (state.maya) state.maya.roof = true;
+        motors().update(ctx, 0, ctx.time);
+        this.onKey(ctx, { code: 'KeyT' });
+        if (status.active) this.onKey(ctx, { code: 'KeyY' });
       }
       if (status.active) return;
       if (candidates() >= 0 && !dash.hidden) return;

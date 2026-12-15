@@ -1,3 +1,4 @@
+import { traffic } from './traffic.js';
 import * as T from 'three';
 import { frame, half, lap } from './orbit.js';
 import { glassworks } from '../city/glassworks.js';
@@ -101,11 +102,6 @@ export function skyway(ctx) {
         add(s, 0, 13.4, 28, 1.34, 2, ink);
         add(s, 0, 12.69, 27, 0.14, 1, cyan);
         add(s, 0, 10.9, 17, 3.3, 0.28, [0.016, 0.061, 0.079]);
-        for (const k of [-1, 1])
-          for (const x of [-6, -2, 2, 6]) {
-            add(s, x + k * 0.43, 10.9, 0.23, 1.32, 0.4, cyan);
-            items.at(-1)[0].elements[4] = -0.88 * k;
-          }
       }
     }
     const geo = new T.BufferGeometry();
@@ -122,6 +118,7 @@ export function skyway(ctx) {
     pieces.push(root);
   }
   const glass = glassworks(group);
+  const streams = traffic(ctx, group, pieces);
   const source = ctx.scene.getObjectByName('Canyon · LED artwork');
   let adverts;
   if (source) {
@@ -159,7 +156,8 @@ export function skyway(ctx) {
   ctx.scene.add(group);
   return {
     group,
-    update(s) {
+    update(s, cars, time) {
+      streams.update(cars, time);
       const j = Math.floor(s / span);
       pieces.forEach((o, i) => {
         const k = (((i - j) % sections) + sections) % sections;
@@ -170,6 +168,7 @@ export function skyway(ctx) {
     dispose() {
       group.removeFromParent();
       glass.dispose();
+      streams.dispose();
       adverts?.geometry.dispose();
       adverts?.dispose();
       for (const p of pieces) {

@@ -1,5 +1,12 @@
 import { registerSystem } from '../systems.js';
-import { coords, parkStart, parkEnd, length, isQuarter } from './route/path.js';
+import {
+  coords,
+  gates,
+  parkStart,
+  parkEnd,
+  length,
+  isQuarter,
+} from './route/path.js';
 import { tolls } from './route/economy.js';
 
 const districts = [
@@ -13,11 +20,20 @@ const districts = [
 export function guidance(ctx) {
   const { state, player: p, O } = ctx,
     { s, lateral } = coords(p.pos);
-  if (state.driving?.highway)
+  if (state.driving?.highway) {
+    const { exit, armed } = state.driving;
+    const action = armed
+      ? 'EXIT SELECTED'
+      : exit?.open
+        ? 'E · SELECT EXIT'
+        : 'PATROL LOCKED';
     return [
       'HALO · ORBITAL EXPRESSWAY',
-      'Shift to boost · A/D steer · Y return to the street',
+      exit
+        ? action + '  /  ' + exit.name
+        : 'Y · Return to the crossing',
     ];
+  }
   const run = state.route;
   if (state.lobby?.inside)
     return [
@@ -55,7 +71,7 @@ export function guidance(ctx) {
           ? districts[z]
           : 'WEST CROSSING';
   const where = 'ZONE ' + z + ' · ' + place;
-  if (p.vehicle && s >= length - 5)
+  if (p.vehicle && s >= length - 15)
     return [where, 'Stop and press T to approach the lift on foot.'];
   if (s >= length - 5)
     return [
@@ -67,10 +83,25 @@ export function guidance(ctx) {
   if (state.neighbours?.active) return [where, ''];
   if (run?.hostiles?.some((a) => a.active))
     return [where, 'Shake off the pursuit or stun your pursuer.'];
-  if (p.vehicle && isQuarter(s))
-    return [where, 'Follow the main crossing to the Lens.'];
+  if (p.vehicle) {
+    const gap = gates[run?.paid] - s;
+    if (gap < 32)
+      return [
+        where,
+        run.favour || state.money >= tolls[run.paid]
+          ? 'Drive up to the patrol. Use E to cross.'
+          : 'Brake and park with T. Sell amber salvage with E.',
+      ];
+    return [
+      where,
+      'Y · Take the Halo to ' +
+        (run?.paid === 4 ? 'the Lens' : 'the next patrol'),
+    ];
+  }
   if (s < 19)
-    return [where, 'Take either side street for work. B unfolds the bike.'];
+    return [where, 'First left for a car · T to drive · B for the bike'];
+  if (s < 32 && lateral > 3)
+    return [where, 'Go to the end of the street. T beside the coupe.'];
   if (isQuarter(s) && Math.abs(lateral) > 4)
     return [where, 'Explore the shops and alleys. E to interact.'];
   const fare = tolls[run?.paid];

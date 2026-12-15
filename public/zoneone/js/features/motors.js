@@ -197,6 +197,12 @@ registerSystem({
       origin = activeBlock;
       if (cars[index]) cars[index].car.visible = visible;
     };
+    this.trafficCar = () => {
+      const car = cars[0].car.clone();
+      car.name = "Halo traffic";
+      car.material = paint(probe);
+      return car;
+    };
     this.createCar = (index = 0) => {
       if (!geometry) build();
       const parked = cars[index].car;
