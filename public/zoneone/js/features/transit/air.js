@@ -207,11 +207,11 @@ export function air(ctx, group) {
       const a = Math.max(0, u - straight) / radius;
       pose.position.set(
         -22 - s * radius * Math.cos(a),
-        71 - s * 9 * Math.cos(a),
+        75 - s * 5 * Math.cos(a),
         3 + s * (Math.min(u, straight) - 71 + radius * Math.sin(a)),
       );
       pose.rotation.set(
-        -Math.atan(((s * 9) / radius) * Math.sin(a)),
+        -Math.atan(((s * 5) / radius) * Math.sin(a)),
         a + (s < 0 ? Math.PI : 0),
         -0.32 * Math.sin(a),
         'YXZ',

@@ -62,7 +62,10 @@ if(n.y>.5){
  float shade=(.28+.6*room.y)*(.5+z)*(.45+.55*step(.16,room.x));
  float slat=step(.94,fract(q.y*9.))*step(k,.35);
  float frame=step(.022,abs(q.x-.5))*step(.022,abs(q.y-.76));
- float lit=step(k,mix(.035,.22+.42*bank,night));
+ float slum=smoothstep(2350.,2900.,distance(p.xz,vec2(-3100.,1150.)));
+ float outage=step(.68,hash(floor(id/vec2(3.,5.))+seed))*slum;
+ float lit=step(k,mix(.035,.22+.42*bank,night))*(1.-outage);
+ if(outage>.5 && k<.54) frame*=.11;
  vec3 lamp=mix(vec3(1.,.345,.089),vec3(.21,.81,1.),step(.36+.36*bank,hash(id+12.+seed)));
  c=vec3(.021,.031,.038)*(.5+k)*mix(1.,.075,night)+
  lamp*lit*shade*(.4+hash(id+3.))*mix(.65,.21,night);
@@ -74,6 +77,10 @@ if(n.y>.5){
  c*=1.-curtain*(.58+.26*cos(q.x*63.));
  float tube=step(.87,room.y)*step(abs(room.x-.52),.26);
  c+=lamp*tube*lit*step(.64,bank)*.83;
+ if(outage>.5 && k<.54){
+   float board=step(abs(q.y-.47-(q.x-.5)*.38),.11);
+   c=mix(c*.28,vec3(.056,.027,.014)*(.2+stone),board);
+ }
  // Vertical sky reflections divided by tower shadows on the opposite bank.
  float horizon=smoothstep(-.1,.22,-eye.y+.08*row);
  c+=vec3(.014,.036,.042)*horizon*(.19+row)*(.26+streak*2.)*(1.-smoothstep(.94,1.,night));
@@ -154,7 +161,8 @@ function populate(ctx, root, night) {
     m.name = name;
     root.add(m);
   }
-  const district = estate();
+  const district = estate().filter(([x,z,w,d,h]) =>
+    x>0 || h<37 || Math.abs((x+.3)*.346 + (z-7)*.938) > .5*(w*.346+d*.938)+15);
   works(root, district, night, clock);
   district.forEach(([x, z, w, d, h], i) => {
     add(blocks, x, h / 2, z, w, h, d);

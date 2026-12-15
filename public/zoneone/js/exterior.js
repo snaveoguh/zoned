@@ -130,6 +130,8 @@ export function buildExterior(scene, mats, envTex) {
   const cityMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x8f8a84, roughness: 0.7 }), { boxProj: false });
   const coreMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xf2f1ee, roughness: 0.25, metalness: 0.2, emissive: 0x1d2430, emissiveIntensity: 0.25 }), { boxProj: false });
   const C = CITY_CENTRE;
+  // Reserve the route and its market stalls before instancing distant towers.
+  const outward = new THREE.Vector3(-.3-C.x, 0, 7-C.z).normalize();
   const blocks = [];
   for (let ring = 5; ring >= 2; ring--) {
     const r0 = ring * 520, r1 = r0 + 480;
@@ -139,7 +141,10 @@ export function buildExterior(scene, mats, envTex) {
       const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
       if (Math.hypot(x, z) < 650) continue;          // keep our estate clear
       const h = (6 - ring) * 28 + rnd() * (6 - ring) * 45 + 12;
-      blocks.push([x, z, 18 + rnd() * 40, 18 + rnd() * 40, h, rnd() * 3]);
+      const block = [x, z, 18 + rnd() * 40, 18 + rnd() * 40, h, rnd() * 3];
+      if ((x-C.x)*outward.x+(z-C.z)*outward.z > 0 &&
+          Math.abs((x-C.x)*outward.z-(z-C.z)*outward.x) < 16 + Math.hypot(block[2],block[3])*.5) continue;
+      blocks.push(block);
     }
   }
   const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, blocks.length);
@@ -148,7 +153,7 @@ export function buildExterior(scene, mats, envTex) {
   // ring walls
   for (let ring = 1; ring <= 5; ring++) {
     const r = ring * 520 - 20, h = 30 + (6 - ring) * 14;
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 160, 1, true), patchMaterial(new THREE.MeshStandardMaterial({ color: 0x6c6862, roughness: 0.8, side: THREE.DoubleSide }), { boxProj: false }));
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 160, 1, true, Math.atan2(outward.x, outward.z)+7/r, 2*Math.PI-14/r), patchMaterial(new THREE.MeshStandardMaterial({ color: 0x6c6862, roughness: 0.8, side: THREE.DoubleSide }), { boxProj: false }));
     wall.position.set(C.x, h / 2, C.z); root.add(wall);
   }
   // Zone 1: white towers, the Lens
