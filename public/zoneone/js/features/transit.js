@@ -1,3 +1,4 @@
+import { lens } from './city/lens.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { crowd } from './transit/crowd.js';
@@ -18,6 +19,7 @@ registerSystem({
     root.add(platform);
     const walk = crowd(ctx, platform);
     estates(ctx, root);
+    lens(ctx, root);
     root.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
     ctx.scene.add(root);
     let last = -1;

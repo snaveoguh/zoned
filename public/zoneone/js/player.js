@@ -52,6 +52,8 @@ export class Player {
     scene.add(this.torch, this.torch.target);
     this.torchOn = false;
     this.camOff = new THREE.Vector3();
+    this.compression = 0;
+    this.bank = 0;
     addEventListener('keydown', (e) => { this.keys[e.code] = true; });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
     addEventListener('mousemove', (e) => {
@@ -111,14 +113,19 @@ export class Player {
     const wantCrouch = crouching || ceil - this.pos.y < 1.8;
     this.crouch += ((wantCrouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 8);
     const run = (k.ShiftLeft || gp?.run) && !wantCrouch;
-    const maxV = wantCrouch ? 1.2 : run ? 4.4 : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
+    const maxV = wantCrouch ? 1.2 : run ? (this.routeSprint || 4.4) : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
     const len = Math.hypot(fx, fz) || 1;
     const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
     const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
     const wz = (-cz * fz - sx * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
-    const acc = this.grounded ? 10 : 2;
-    this.vel.x += (wx - this.vel.x) * Math.min(1, dt * acc);
-    this.vel.z += (wz - this.vel.z) * Math.min(1, dt * acc);
+    // Ease into a sprint, brake more firmly and preserve momentum in air.
+    const reversing = wx * this.vel.x + wz * this.vel.z < 0;
+    const rate = !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : run ? 8.5 : 11;
+    const response = -Math.expm1(-dt * rate);
+    const wasGrounded = this.grounded;
+    const landingSpeed = -this.vel.y;
+    this.vel.x += (wx - this.vel.x) * response;
+    this.vel.z += (wz - this.vel.z) * response;
     this.vel.y -= 9.81 * dt;
     if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
     // integrate in substeps
@@ -134,7 +141,13 @@ export class Player {
       const cy = this._ceiling(p, p.y);
       if (p.y + 1.75 - this.crouch * 0.6 > cy && this.vel.y > 0) this.vel.y = 0;
     }
-    if (this.pos.y < -30) this.pos.y = 100;
+    if (!wasGrounded && this.grounded && landingSpeed > 2)
+      this.compression = Math.min(.115, (landingSpeed - 2) * .027);
+    // Standalone motor fallback only. Never recycle a falling player into the sky.
+    if (!this.traverse && this.pos.y < -30) {
+      this.pos.copy(this.world.o || new THREE.Vector3(0, 60, 0)).add(new THREE.Vector3(3.15, 0, 6.6));
+      this.vel.set(0, 0, 0);
+    }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     this.stride += this.speed * dt * (run ? 1.35 : 1.6);
     this.animate(dt);
@@ -161,15 +174,18 @@ export class Player {
   }
 
   placeCamera(dt) {
-    const eye = EYE - (EYE - CROUCH_EYE) * this.crouch;
+    this.compression *= Math.exp(-dt * 10);
+    const sideSpeed = this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw);
+    this.bank += (THREE.MathUtils.clamp(-.009 * sideSpeed, -.035, .035) - this.bank) * -Math.expm1(-8 * dt);
+    const eye = this.swimming ? 1.30 : EYE - (EYE - CROUCH_EYE) * this.crouch - this.compression;
     // bodycam: bob with the gait, lag a touch behind the head, roll into turns
-    const s = Math.min(1, this.speed / 1.6);
+    const s = this.grounded && !this.swimming ? Math.min(1, this.speed / 1.6) : 0;
     this.bob += dt * 6;
     const by = Math.abs(Math.sin(this.stride * 1.2)) * 0.035 * s + Math.sin(this.bob * 0.21) * 0.004;
     const bx = Math.sin(this.stride * 0.6) * 0.022 * s;
     this.lookLag.multiplyScalar(Math.exp(-dt * 7));
     const head = new THREE.Vector3(this.pos.x, this.pos.y + eye + by, this.pos.z);
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3, 'YXZ'));
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3 + this.bank, 'YXZ'));
     if (this.mode === 'fp') {
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
       head.addScaledVector(fwd, 0.08);
@@ -179,10 +195,14 @@ export class Player {
       const shoulder = head.clone().add(new THREE.Vector3(Math.cos(this.yaw) * 0.42, -0.05, -Math.sin(this.yaw) * 0.42));
       const back = new THREE.Vector3(0, 0.1, 1).applyQuaternion(q).normalize();
       const d = Math.min(this.tpDist, this.rayDist(shoulder, back, this.tpDist + 0.3) - 0.22);
-      this.camOff.lerp(back.multiplyScalar(Math.max(0.3, d)), Math.min(1, dt * 12));
+      // Retract immediately at a wall and ease back out without overshoot.
+      const limit = Math.max(.08, d);
+      this.camOff.lerp(back.multiplyScalar(limit), -Math.expm1(-dt * 14));
+      this.camOff.clampLength(0, limit);
       this.cam.position.copy(shoulder).add(this.camOff);
       this.cam.quaternion.copy(q);
     }
+    if (this.swimming) this.cam.position.y = Math.max(1.52, this.cam.position.y);
     // torch rides on the chest cam
     const chest = new THREE.Vector3(this.pos.x, this.pos.y + 1.2 - this.crouch * 0.4, this.pos.z);
     this.torch.position.copy(chest).add(new THREE.Vector3(-Math.sin(this.yaw) * 0.2, 0, -Math.cos(this.yaw) * 0.2));
