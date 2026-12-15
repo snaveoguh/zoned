@@ -13,6 +13,7 @@
 
 // a
 // b
+import './features/driving.js';
 import './features/bicycle.js';
 import './features/billboards.js';
 // c

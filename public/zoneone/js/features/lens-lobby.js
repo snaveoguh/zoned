@@ -63,9 +63,12 @@ registerSystem({
         sync();
       },
     });
+    let reveal = 0;
+    const up = new T.Vector3(0,1,0);
     function lift(inside) {
       controls.lock('lens-lobby');
       info.inside = inside;
+      reveal = inside && !p.reducePan ? 1.25 : 0;
       sync();
       p.pos.copy(inside ? arrival : landing);
       p.yaw = inside ? 0 : yaw - Math.PI;
@@ -92,7 +95,7 @@ registerSystem({
     this.prompt = () => {
       switch (nearby()) {
         case 'door':
-          return mounted() ? 'DISMOUNT WITH B' : 'ENTER THE LENS';
+          return p.vehicle ? 'PARK WITH T' : mounted() ? 'DISMOUNT WITH B' : 'ENTER THE LENS';
         case 'exit':
           return 'RETURN TO THE CROSSING';
         case 'archive':
@@ -104,7 +107,8 @@ registerSystem({
     this.onInteract = () => {
       switch (nearby()) {
         case 'door':
-          if (mounted()) hud.toast('Press B to fold the bike first', 2000);
+          if (p.vehicle) hud.toast('Stop and exit with T first', 2000);
+          else if (mounted()) hud.toast('Press B to fold the bike first', 2000);
           else lift(true);
           return true;
         case 'exit':
@@ -124,6 +128,14 @@ registerSystem({
       }
     };
     this.update = (_, dt, time) => {
+      // Frame the crown, then settle on the register. Yield immediately to input.
+      if (reveal && info.inside) {
+        if (p.speed > 0.01 || p.yaw !== 0 || p.pitch !== 0.115) reveal = 0;
+        reveal = Math.max(0, reveal - dt);
+        const t = T.MathUtils.smoothstep(reveal, 0, 1.25);
+        ctx.camera.rotateOnWorldAxis(up, 0.24 * t);
+        ctx.camera.rotateX(0.28 * t);
+      }
       if (info.inside) hall.animate(dt, time, info.complete);
     };
     this.dispose = () => {

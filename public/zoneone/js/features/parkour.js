@@ -262,6 +262,7 @@ registerSystem({
         const angle = Math.PI / 2 - yaw;
         p.yaw =
           yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * ease(t / 0.23);
+        if (up && !p.reducePan) p.yaw += 0.35 * far;
         p.pos.x =
           reach +
           (up ? start.x - reach : O.x + cx - reach) * near +

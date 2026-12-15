@@ -134,6 +134,12 @@ registerSystem({
       if (!here()) return null;
       const { s, lateral } = coords(p.pos);
       if (s < 0 || s > length + 1) return null;
+      if (p.vehicle) {
+        const i = money.paid;
+        return i < 4 && Math.abs(gates[i] - s) < 2.9
+          ? { gate: i, text: 'PAY TOLL · ' + tolls[i] + ' CR' }
+          : null;
+      }
       const shop = shops.find((k) => Math.abs(k.s - s) < 1.6 && lateral < -3.9);
       const j = depots.findIndex(
         (c) => Math.abs(c - s) < 1.75 && lateral > 9.65,
@@ -309,7 +315,7 @@ registerSystem({
       const label =
         'ZONE ' +
         state.zone +
-        (s >= 5 ? '   B · BIKE' : '') +
+        (p.vehicle ? '   T · EXIT' : s >= 5 ? '   B · BIKE' : '') +
         '   ' +
         state.money +
         ' CR   ' +

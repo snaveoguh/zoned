@@ -67,7 +67,10 @@ function paint(probe) {
        if(abs(local.x)>.63&&local.y<.7){
          float band=local.y-local.z*.085;
          body*=mix(.22,1.,smoothstep(.25,.46,band));
-         if(abs(band-.398)<.007||abs(band-.37)<.003) body=vec3(.66,.49,.26);
+         float aa=max(.001,fwidth(band)*.5);
+         float stripe=1.-smoothstep(.009-aa,.009+aa,abs(band-.398));
+         stripe+=.52*(1.-smoothstep(.004-aa,.004+aa,abs(band-.37)));
+         body=mix(body,vec3(.58,.41,.19),min(1.,stripe));
          float fins=local.z+.52*local.y;
          if(fins>-.43&&fins<-.12&&local.y>.39&&local.y<.62&&fract(fins*14.)>.25){body*=.046;spec=.08;}
        }
@@ -239,7 +242,7 @@ registerSystem({
           nearest = car;
         }
       });
-      state.parked = cars.length;
+      state.parked = cars.length - Number(origin === block && hidden >= 0);
       const key = block + nearest.name + ctx.state.city?.slot;
       if (last === key || best > 24 ** 2) return;
       const market = ctx.scene.getObjectByName('Market quarters');

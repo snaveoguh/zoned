@@ -24,7 +24,7 @@ export function guidance(ctx) {
   if (state.parkour?.swimming)
     return ['ZONE 5 · FLOOD', 'Swim to the west winch. Use E to return.'];
   if (p.pos.y < O.y - 0.6) return ['ZONE 5 · HOLLOWAY HEIGHTS', ''];
-  if (p.pos.y < O.y + 2.55 && s < 0)
+  if (p.pos.y < O.y + 2.55 && (s < 0 || p.pos.x >= -0.3))
     return [
       'ZONE 5 · HOLLOWAY HEIGHTS · FL 21',
       state.parkour?.move === 'boost'
@@ -50,11 +50,18 @@ export function guidance(ctx) {
           ? districts[z]
           : 'WEST CROSSING';
   const where = 'ZONE ' + z + ' · ' + place;
+  if (p.vehicle && s >= length - 5) return [where, "Stop and press T to approach the lift on foot."];
   if (s >= length - 5)
-    return [where, state.lobby?.complete ? 'Transfer confirmed. Return along the crossing.' : 'Use E at the gold lift to enter the Lens.'];
+    return [
+      where,
+      state.lobby?.complete
+        ? 'Transfer confirmed. Return along the crossing.'
+        : 'Use E at the gold lift to enter the Lens.',
+    ];
   if (state.neighbours?.active) return [where, ''];
   if (run?.hostiles?.some((a) => a.active))
     return [where, 'Shake off the pursuit or stun your pursuer.'];
+  if (p.vehicle && isQuarter(s)) return [where, "Follow the main crossing to the Lens."];
   if (s < 19)
     return [where, 'Take either side street for work. B unfolds the bike.'];
   if (isQuarter(s) && Math.abs(lateral) > 4)

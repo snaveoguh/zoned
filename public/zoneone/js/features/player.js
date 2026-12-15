@@ -137,6 +137,8 @@ registerSystem({
       .catch((e) => console.error('Worker GLB', e));
     this.update = (_, dt, time) => {
       if (!model) return;
+      model.visible = !p.vehicle && !(p.viewPan < 1 && ctx.camera.position.distanceToSquared(p.pos.clone().add({x:0,y:1.56,z:0}))<.42);
+      if(p.vehicle){state.action='drive';return;}
       drink = Math.max(0, drink - dt);
       pet = Math.max(0, pet - dt);
       const t = 2.6 - drink,

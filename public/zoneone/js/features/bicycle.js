@@ -30,7 +30,7 @@ registerSystem({
     });
     const end = ctx.events.on('run:ended', stop);
     this.onKey = (_, e) => {
-      if (e.code !== 'KeyB' || e.repeat || !ctx.run.active || !p.enabled)
+      if (e.code !== 'KeyB' || p.vehicle || e.repeat || !ctx.run.active || !p.enabled)
         return false;
       if (p.bicycle) {
         if (b.direction === 0) {
@@ -52,6 +52,10 @@ registerSystem({
       return true;
     };
     this.update = () => {
+      if (p.vehicle) {
+        if (model) model.root.visible = false;
+        return;
+      }
       if (!spine && ctx.state.worker?.ready)
         spine = ctx.scene.getObjectByName('Worker')?.getObjectByName('Spine');
       if (!model && spine && p.mode === 'tp') model = bicycleModel(ctx);
