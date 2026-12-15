@@ -26,3 +26,22 @@ node --test scripts/zoneone/tests/player*.mjs scripts/zoneone/tests/runner-light
 ```
 
 The generator checks SHA-256 hashes on the pinned data files. To rebuild offline, set `MAKEHUMAN_DATA` to a directory containing the three files above by basename. The playable build loads only the checked-in GLB. The browser check in `scripts/zoneone/checks/player.cjs` verifies both halves of the hem, both sleeves, camera switching and the sink interaction.
+
+## Reviewing the changes
+
+[Before](shots/runner2/before.png) and [after](shots/runner2/after.png) show the silhouette in motion. The [front view](shots/runner2/front.png), [face](shots/runner2/portrait.png), [garden vault](shots/runner2/vault.png) and [courier](shots/bicycle/after.png) are HUD-free 1920 by 1080 renders from the demo. The portrait exposes the fixed expression. The open fingers are especially visible on the handlebars. Contact shadows on the crossing are approximations. The full moving shadow map covers the flat.
+
+The bodycam now limits zoom by the shorter screen axis and adds mostly monochrome grain after conversion to display space. This avoids amplifying noise in shadows and drawing a black strip at each wide edge. The player browser check reads the top and bottom rows. It cannot rule out every possible motion artifact.
+
+## Frame measurements
+
+Headless Chromium with software WebGL, 320 by 180, low quality, DPR 1, fast GI, perf enabled, no wake sequence or saved game. The flat view used 11 warmup frames and 13 measured intervals. The garden used six and ten respectively. Times are wall time per frame, including GPU emulation.
+
+| Build | Flat window | Garden |
+| --- | ---: | ---: |
+| Before park and bike | 392.8 ms | — |
+| Initial park and bike | 427.3 ms | — |
+| First runner revision | — | 1,020.4 ms |
+| Optimized runner and camera | 581.9 ms | 1,473.1 ms |
+
+Concurrent browser checks and captures varied across samples. These runs establish that software rendering was very slow. They cannot isolate how much time each change costs on hardware. The final garden sample also recorded a 206.9 ms peak in the garden system during initialization. A hardware GPU run is still needed. The cadence test uses simulated time at 20, 60 and 144 Hz and is independent of render speed.
