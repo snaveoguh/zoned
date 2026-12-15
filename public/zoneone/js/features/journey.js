@@ -112,7 +112,8 @@ registerSystem({
         return false;
       if (!e.repeat) panel.hidden = !panel.hidden;
       this.update();
-      return true;
+      // The guide is non-modal. Other input listeners still receive M.
+      return false;
     };
     this.dispose = () => {
       off.forEach((fn) => fn());
