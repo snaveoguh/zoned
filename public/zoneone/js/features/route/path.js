@@ -1,3 +1,4 @@
+import { profile } from './levels.js';
 import { crossings, projectBlock, buildQuarters } from './quarter.js';
 import { offsetsFor } from './blocks.js';
 import * as T from 'three';
@@ -24,7 +25,15 @@ export function quarterClamp(s, lateral) {
   const r = projectBlock(s - base, lateral, width(s) - 0.31);
   return { s: base + r.s, lateral: r.lateral };
 }
+export const length = distance - 160;
+const { hills, height } = profile(
+  quarters,
+  gates,
+  [parkStart - 10, parkEnd + 10],
+  length,
+);
 const joints = [
+  ...hills.flatMap((h) => h.knots.map((k) => k[0])),
   ...quarters.flatMap((base) =>
     crossings.flatMap((c) => [base + c - 2.25, base + c + 2.25]),
   ),
@@ -32,9 +41,23 @@ const joints = [
   ...Array.from({ length: 21 }, (_, i) => parkStart + i),
   ...Array.from({ length: 21 }, (_, i) => parkEnd - i),
 ].sort((a, b) => a - b);
-export const length = distance - 160;
 export function point(s, lateral = 0) {
-  return start.clone().addScaledVector(axis, s).addScaledVector(side, lateral);
+  const v = start
+    .clone()
+    .addScaledVector(axis, s)
+    .addScaledVector(side, lateral);
+  v.y += height(s, lateral);
+  return v;
+}
+export function streetY(pos) {
+  const { s, lateral } = coords(pos);
+  return start.y + height(s, lateral);
+}
+export function grade(s, x, ds, dx, span) {
+  return -Math.atan2(
+    height(s + ds * span, x + dx * span) - height(s - ds * span, x - dx * span),
+    2 * span,
+  );
 }
 export function coords(pos) {
   const x = pos.x - start.x,
@@ -60,7 +83,8 @@ function floor(builder) {
       point(e, -w),
       point(e, w),
     ]);
-    box.min.y -= 0.38;
+    box.max.y = start.y;
+    box.min.y = start.y - 0.38;
     box.max.x = Math.min(box.max.x, start.x);
     boxes.push(builder.addCollider(box));
     s = e;
@@ -82,7 +106,8 @@ function floor(builder) {
       point(centre + 1.5, -4),
       point(centre + 1.5, -7.5),
     ]);
-    box.min.y -= 0.38;
+    box.max.y = start.y;
+    box.min.y = start.y - 0.38;
     boxes.push(builder.addCollider(box));
   }
   for (const c of depots) {
@@ -92,7 +117,8 @@ function floor(builder) {
       point(c - 3.5, 13),
       point(c + 3.5, 13),
     ]);
-    box.min.y -= 0.38;
+    box.max.y = start.y;
+    box.min.y = start.y - 0.38;
     boxes.push(builder.addCollider(box));
   }
   return () => boxes.forEach((b) => builder.removeCollider(b));
@@ -107,7 +133,10 @@ function constrain(ctx, open) {
     room = null,
     inHall = false;
   return () => {
-    if (ctx.state?.lobby?.inside) { onDeck = false; return; }
+    if (ctx.state?.lobby?.inside) {
+      onDeck = false;
+      return;
+    }
     const { s, lateral } = coords(p.pos);
     const depot = depots.find(
       (c) => Math.abs(c - s) <= (lateral > 6.4 ? 2.50001 : 1.20001),
@@ -190,6 +219,7 @@ function constrain(ctx, open) {
 
 export function buildPath(ctx, root) {
   const removeFloor = floor(ctx.builder);
+  ctx.player.streetY = streetY;
   const group = new T.Group();
   group.name = 'Flood causeway';
   group.position.copy(start);
@@ -204,6 +234,12 @@ export function buildPath(ctx, root) {
     pose.scale.set(w, h, d);
     pose.rotation.set(0, ry, 0);
     pose.updateMatrix();
+    // Shear the slab and rails together so adjacent ends meet exactly.
+    const lift = height(z);
+    pose.matrix.elements[13] += lift;
+    if (lift && d > 0.25 && !ry) {
+      pose.matrix.elements[9] += height(z + d * 0.5) - height(z - d * 0.5);
+    }
     list.push([pose.matrix.clone(), c.isColor ? c : new T.Color(c)]);
   }
   const dark = 0x2f383b,
@@ -287,6 +323,120 @@ export function buildPath(ctx, root) {
     box(iron, k * 3.17, 4.17, s, 1.72, 0.15, 0.24, dark);
     box(lights, k * 3.1, 4.08, s, 1.32, 0.063, 0.17, n > 1 ? ice : amber);
   }
+  // Outer stair streets have a parallel smooth lane for wheels.
+  for (const { a, b, height: rise, stairs } of hills) {
+    if (!stairs) continue;
+    const run = (b - a) * 0.36,
+      n = Math.round(rise / 0.15),
+      tread = run / n;
+    function paving(
+      x,
+      z,
+      w,
+      d,
+      y,
+      dy,
+      material = plates,
+      color = 0x686463,
+      thick = 0.22,
+    ) {
+      pose.position.set(x, y - thick * 0.5, z);
+      pose.scale.set(w, thick, d);
+      pose.rotation.set(0, 0, 0);
+      pose.updateMatrix();
+      pose.matrix.elements[9] = dy;
+      material.push([
+        pose.matrix.clone(),
+        color.isColor ? color : new T.Color(color),
+      ]);
+    }
+    for (const sign of [-1, 1]) {
+      paving(sign * 28, (a + b) / 2, 4, b - a - 2 * run, rise, 0);
+      for (const direction of [-1, 1]) {
+        const edge = direction === 1 ? a : b;
+        paving(
+          sign * 27.425,
+          edge + (direction * run) / 2,
+          2.85,
+          run,
+          rise / 2,
+          direction * rise,
+        );
+        for (let i = 0; i < n; i++) {
+          const top = (rise * (i + 1)) / n,
+            z = edge + direction * tread * i;
+          paving(
+            sign * 29.425,
+            z + direction * tread * 0.5,
+            1.15,
+            tread,
+            top,
+            0,
+            plates,
+            0x93877b,
+          );
+          paving(
+            sign * 29.425,
+            z + direction * 0.024,
+            1.15,
+            0.046,
+            top + 0.004,
+            0,
+            iron,
+            0xc0995a,
+            0.042,
+          );
+        }
+        for (const u of [0, 0.5, 1]) {
+          const z = edge + direction * run * u;
+          paving(
+            sign * 30,
+            z,
+            0.077,
+            0.08,
+            rise * u + 0.94,
+            0,
+            iron,
+            dark,
+            1.04,
+          );
+          paving(
+            sign * 30,
+            z,
+            0.095,
+            0.093,
+            rise * u + 0.85,
+            0,
+            lights,
+            amber,
+            0.078,
+          );
+        }
+        paving(
+          sign * 30,
+          edge + (direction * run) / 2,
+          0.084,
+          run,
+          rise / 2 + 0.98,
+          direction * rise,
+          iron,
+          zinc,
+          0.08,
+        );
+      }
+      paving(
+        sign * 30,
+        (a + b) / 2,
+        0.084,
+        b - a - 2 * run,
+        rise + 0.98,
+        0,
+        iron,
+        zinc,
+        0.08,
+      );
+    }
+  }
   const shutters = [];
   for (const [i, s] of gates.entries()) {
     for (const k of [-1, 1]) {
@@ -332,7 +482,7 @@ export function buildPath(ctx, root) {
     { boxProj: false },
   );
   const patch = deck.onBeforeCompile;
-  deck.customProgramCacheKey = () => 'causeway-2';
+  deck.customProgramCacheKey = () => 'causeway-setts-3';
   deck.onBeforeCompile = function (sh, renderer) {
     patch.call(this, sh, renderer);
     sh.vertexShader =
@@ -375,11 +525,35 @@ export function buildPath(ctx, root) {
     float drain=step(.22,edge)*step(edge,.34)*step(.2,fract(road.y*6.));
     float paint=step(.425,edge)*step(edge,.515)*step(740.,road.y);
     diffuseColor.rgb*=mix(1.,(.59+light*.43)*(.68+wear*.31+patchiness*.23)*(1.-drain*.78),detail);
+    // Staggered granite setts. Dark, recessed joints and wet chamfered edges.
+    vec2 stoneUV=road*vec2(3.12,5.8);
+    stoneUV.x+=.49*mod(floor(stoneUV.y),2.)+.08*sin(floor(stoneUV.y)*17.);
+    vec2 blockId=floor(stoneUV);
+    float seed=fract(52.982*fract(dot(blockId,vec2(.06711,.005838))));
+    vec2 blockLocal=abs(fract(stoneUV)-.5);
+    vec2 r=max(blockLocal-vec2(.39,.335),0.)*vec2(1.73,1.);
+    float bevel=length(r)+.033*wear;
+    float aa=min(.13,.55*fwidth(bevel)+.012);
+    float crown=1.-smoothstep(.141-aa,.167+aa,bevel);
+    float stoneWeight=detail*(1.-smoothstep(10.,32.,length(vViewPosition)));
+    vec3 granite=mix(vec3(.54,.63,.7),vec3(1.37,1.19,1.03),seed);
+    diffuseColor.rgb*=mix(vec3(1.),granite*(.19+.89*crown+.36*smoothstep(.08,.13,bevel)*crown),stoneWeight);
     float rust=(1.-smoothstep(.2,1.1,edge+patchiness*.36))*(1.-smoothstep(350.,2140.,road.y));
     diffuseColor.rgb*=mix(vec3(1.), vec3(1.4,.53,.22),rust);
     diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.48,.31,.09), detail*paint*step(.22,wear)*(.38+.52*patchiness));
     `,
       );
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor,.39+.24*seed+.18*(1.-crown),stoneWeight);`,
+    );
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      vec2 cut=sign(fract(stoneUV)-.5)*r*stoneWeight*(.5+1.7*crown);
+      normal=normalize(normal+mat3(viewMatrix)*vec3(.346*cut.x-.938*cut.y,0.,.938*cut.x+.346*cut.y));`,
+    );
   };
   batch(plates, deck, 'Drainage slabs');
   batch(
@@ -409,6 +583,7 @@ export function buildPath(ctx, root) {
     },
     dispose() {
       market.dispose();
+      delete ctx.player.streetY;
       removeFloor();
       group.removeFromParent();
       for (const m of group.children) {

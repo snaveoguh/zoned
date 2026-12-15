@@ -90,6 +90,10 @@ export class Player {
       if (p.x + R * 0.6 < b.min.x || p.x - R * 0.6 > b.max.x || p.z + R * 0.6 < b.min.z || p.z - R * 0.6 > b.max.z) continue;
       best = Math.max(best, b.max.y);
     }
+    if (best === 62.75 && this.streetY) {
+      const top = this.streetY(p);
+      if (top <= from + STEP) best = top;
+    }
     return best;
   }
   _ceiling(p, from) {
@@ -147,7 +151,7 @@ export class Player {
       this._blocked(p, p.y + STEP, p.y + 1.7 - this.crouch * 0.6, null);
       p.y += this.vel.y * dt / n;
       const gy = this._ground(p, p.y - this.vel.y * dt / n);
-      if (p.y <= gy) { p.y = gy; if (this.vel.y < 0) this.vel.y = 0; this.grounded = true; }
+      if (p.y <= gy || (this.grounded && this.vel.y <= 0 && gy >= 62.75 && p.y-gy < .19 && this.streetY)) { p.y = gy; if (this.vel.y < 0) this.vel.y = 0; this.grounded = true; }
       else if (p.y - gy > 0.05) this.grounded = false;
       const cy = this._ceiling(p, p.y);
       if (p.y + 1.75 - this.crouch * 0.6 > cy && this.vel.y > 0) this.vel.y = 0;

@@ -23,7 +23,7 @@ function chain(first, second, a, b, drop, reach, spread, sign) {
 
 export function rider(parts, model, b, p) {
   model.position.copy(p.pos);
-  model.rotation.set(0, b.heading + Math.PI, b.roll, 'YXZ');
+  model.rotation.set(b.pitch || 0, b.heading + Math.PI, b.roll, 'YXZ');
   const t = b.progress ?? 1;
   const sit = MathUtils.smoothstep(t, 0.72, 1);
   const bend = Math.sin(Math.PI * MathUtils.smoothstep(t, 0.18, 0.84));

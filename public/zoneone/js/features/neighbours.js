@@ -1,9 +1,8 @@
 import { registerSystem } from '../systems.js';
-import { point, coords, gates } from './route/path.js';
+import { point, streetY, coords, gates } from './route/path.js';
 import { districts, jobs, ledger } from './neighbours/jobs.js';
 import { street } from './neighbours/block.js';
 
-const floor = point(0).y;
 const distance = ([a, b], s, l) => Math.hypot(a - s, b - l);
 function guide(j, info, p, s, l) {
   const [a, b] = info.target;
@@ -60,7 +59,10 @@ registerSystem({
       set: work.restore,
     });
     const onDeck = () =>
-      p.enabled && run.active && !run.dying && Math.abs(p.pos.y - floor) < 1.24;
+      p.enabled &&
+      run.active &&
+      !run.dying &&
+      Math.abs(p.pos.y - streetY(p.pos)) < 1.24;
     function nearby() {
       if (!onDeck() || p.bicycle || p.vehicle) return null;
       const { s, lateral: l } = coords(p.pos);
@@ -95,7 +97,12 @@ registerSystem({
         line = work.use(n);
         ctx.sound.burst(info.ready ? 1050 : 520, 5, 0.15, 0.13);
       } else if (work.finish(j, state)) {
-        line = '+' + j.pay + ' CR · ' + j.thanks + (state.route?.paid < 4 ? ' · One free crossing' : '');
+        line =
+          '+' +
+          j.pay +
+          ' CR · ' +
+          j.thanks +
+          (state.route?.paid < 4 ? ' · One free crossing' : '');
         ctx.sound.burst(840, 7, 0.16, 0.15);
         events.emit('neighbours:paid', { id: j.id, pay: j.pay });
       } else if (info.done.includes(j.id)) line = j.thanks;

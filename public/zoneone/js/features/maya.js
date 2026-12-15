@@ -249,7 +249,7 @@ registerSystem({
         const last = trail.at(-1) || pos;
         if (
           pose === 'idle' &&
-          Math.abs(p.y - pos.y) < 0.12 &&
+          Math.abs(p.y - pos.y) < (ctx.player.streetY ? 3.2 : 0.12) &&
           ctx.player.grounded &&
           !ctx.state.parkour?.move
         ) {
@@ -275,6 +275,7 @@ registerSystem({
             );
             pos.x += (target.x - pos.x) * u;
             pos.z += (target.z - pos.z) * u;
+            if (!inArchive && ctx.player.streetY) pos.y = ctx.player.streetY(pos) + .008;
             pose = speed > 2 ? 'trot' : 'walk';
           }
         }

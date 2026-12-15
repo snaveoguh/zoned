@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { pursue } from './pursuit.js';
-import { quarters, point, coords, gates, length } from './path.js';
+import { streetY, quarters, point, coords, gates, length } from './path.js';
 
 const { clamp } = T.MathUtils;
 const coats = [0x734831, 0x636255, 0xac642a, 0x335059, 0x524744, 0x502c31];
@@ -9,7 +9,6 @@ const iron = 0x4f5d62,
   soot = 0x171b1e,
   tape = 0xbda77a;
 const axis = point(1, 0).sub(point(0, 0));
-const deckHeight = point(0).y;
 const bearing = Math.atan2(axis.x, axis.z);
 
 export function population() {
@@ -304,7 +303,11 @@ export function people(ctx, root) {
     if (!ctx.run.active || ctx.run.dying || !p.enabled || deadline > 0)
       return false;
     const { s, lateral } = coords(p.pos);
-    if (s < 0 || Math.abs(lateral) > 33 || Math.abs(p.pos.y - deckHeight) > 1.2)
+    if (
+      s < 0 ||
+      Math.abs(lateral) > 33 ||
+      Math.abs(p.pos.y - streetY(p.pos)) > 1.2
+    )
       return false;
     let target = null,
       best = 2.6;
@@ -434,7 +437,7 @@ export function people(ctx, root) {
         if (ctx.run.active && dt > 0)
           pursue(
             a,
-            Math.abs(p.pos.y - deckHeight) < 1.75 ? s : -500,
+            Math.abs(p.pos.y - streetY(p.pos)) < 1.75 ? s : -500,
             lateral,
             dt,
             state,
@@ -442,7 +445,8 @@ export function people(ctx, root) {
           );
         a.pos.copy(point(a.s, a.lane));
       }
-      const near = Math.abs(p.pos.y - deckHeight) < 3 && Math.abs(lateral) < 5;
+      const near =
+        Math.abs(p.pos.y - streetY(p.pos)) < 3 && Math.abs(lateral) < 5;
       a.recoil = Math.max(0, a.recoil - dt * 2.6);
       a.alarm = Math.max(0, a.alarm - dt);
       a.talk = Math.max(0, a.talk - dt);

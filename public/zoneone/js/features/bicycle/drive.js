@@ -1,5 +1,7 @@
 import {
   point,
+  streetY,
+  grade,
   coords,
   length,
   gates,
@@ -12,8 +14,7 @@ const axis = point(1).sub(point(0)),
   side = point(0, 1).sub(point(0));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const deck = point(0).y,
-  lane = (s) => (isQuarter(s) ? 32 : Math.min(2.88, width(s) - 0.46));
+const lane = (s) => (isQuarter(s) ? 32 : Math.min(2.88, width(s) - 0.46));
 
 export function drive(ctx) {
   const p = ctx.player;
@@ -44,7 +45,7 @@ export function drive(ctx) {
         p.grounded &&
         !ctx.state.parkour?.move &&
         !p.swimming &&
-        Math.abs(p.pos.y - deck) < 0.08 &&
+        Math.abs(p.pos.y - streetY(p.pos)) < 0.08 &&
         s >= 5 &&
         s <= stop() + 0.7 &&
         Math.abs(lateral) <= lane(s)
@@ -78,7 +79,7 @@ export function drive(ctx) {
         !ctx.run.active ||
         ctx.run.dying ||
         !ctx.state.route ||
-        Math.abs(p.pos.y - deck) > 0.12
+        Math.abs(p.pos.y - streetY(p.pos)) > 0.12
       ) {
         this.dismount();
         return;
@@ -160,6 +161,7 @@ export function drive(ctx) {
             )) %
           (2 * Math.PI);
       p.pos.copy(point(s, x));
+      this.pitch = grade(s, x, ds, dl, 0.51);
       p.speed = this.speed;
       p.vel.set(dx * p.speed, 0, dz * p.speed);
       p.grounded = true;

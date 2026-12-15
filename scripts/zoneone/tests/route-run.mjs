@@ -64,7 +64,7 @@ function fixture(exterior) {
     },
   };
 }
-const { point, coords, gates, length, buildPath } =
+const { point, coords, gates, length, buildPath, streetY } =
   await import('../../../public/zoneone/js/features/route/path.js');
 const { economy } =
   await import('../../../public/zoneone/js/features/route/economy.js');
@@ -89,7 +89,7 @@ test('continuous rooftop sprint to Lens and back, no position jumps or missing s
         step(0.05);
         road.update();
         assert.ok(p.pos.distanceTo(prev) < 0.46);
-        assert.ok(Math.abs(p.pos.y - 62.75) < 0.01, JSON.stringify(p.pos));
+        assert.ok(p.grounded && Math.abs(p.pos.y - streetY(p.pos)) < 0.01, JSON.stringify(p.pos));
         const { s, lateral } = coords(p.pos);
         if (!back) {
           for (const c of money.caches)
@@ -167,7 +167,7 @@ test('player motor can deliver all five parcels from the roof to the Lens withou
       step(0.05);
       road.update();
       assert.ok(p.pos.distanceTo(prev) < 0.47);
-      assert.ok(Math.abs(p.pos.y - 62.75) < 0.01);
+      assert.ok(p.grounded && Math.abs(p.pos.y - streetY(p.pos)) < 0.01);
     }
     assert.fail(JSON.stringify({ s, x, at: coords(p.pos) }));
   };

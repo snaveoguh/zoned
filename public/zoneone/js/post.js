@@ -68,7 +68,7 @@ void main() {
     // lights colour the haze along the raised streets.
     if(p.y>62.7 && p.y<71. && p.x< -1. && camPos.y>62.7 && camPos.y<71.){
       float plume = n3(p*vec3(.23,.48,.24)+vec3(time*.19,-time*.14,time*.09));
-      float mist = .071*smoothstep(.39,.8,plume)*exp(-.61*(p.y-62.7));
+      float mist = .015*smoothstep(.48,.83,plume)*exp(-1.85*(p.y-62.7))*smoothstep(3.,11.,float(i)*dt);
       vec3 tint = mix(vec3(.094,.32,.46),vec3(.68,.19,.082),smoothstep(-.7,.7,sin(.28*p.x+.19*p.z)));
       S += T * tint * mist * dt;
       T *= exp(-mist*dt);
