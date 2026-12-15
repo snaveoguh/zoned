@@ -8,10 +8,25 @@ module.exports = async ({ page, expect }) => {
     __z1.setView(3.15, 0, 6.6, Math.PI / 2, 0);
     ticks(4);
     const first = s.onInteract();
-    ticks(100);
+    const maya = __z1.scene.getObjectByName('Maya');
+    const withDog = ctx.systems.live('maya');
+    let firstUp = false;
+    for (let i = 0; i < 600 && ctx.state.parkour.move; i++) {
+      ticks(1);
+      if (
+        withDog &&
+        maya.position.y > ctx.O.y + 2.7 &&
+        p.pos.y < ctx.O.y + 0.05
+      )
+        firstUp = true;
+    }
+    const together = !withDog || (firstUp && ctx.state.maya.roof);
     const h = p.pos.y - ctx.O.y;
     const second = s.onInteract();
-    ticks(85);
+    ticks(250);
+    const returned =
+      !withDog ||
+      (!ctx.state.maya.roof && Math.abs(maya.position.y - ctx.O.y) < 0.03);
     const end = p.pos.y - ctx.O.y;
     __z1.setView(3.1, 0, 7.12, Math.PI, 0);
     ticks(4);
@@ -28,10 +43,12 @@ module.exports = async ({ page, expect }) => {
     ticks(2);
     const slide = ctx.state.parkour.move;
     p.keys.KeyC = false;
-    return { first, h, second, end, vault, slide };
+    return { together, returned, first, h, second, end, vault, slide };
   });
   expect(
-    result.first &&
+    result.together &&
+      result.returned &&
+      result.first &&
       result.second &&
       Math.abs(result.h - 2.75) < 0.03 &&
       Math.abs(result.end) < 0.03,

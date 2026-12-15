@@ -1,3 +1,4 @@
+import { carryPath } from './maya/lift.js';
 import { legs, cycleSpeed } from './maya/paws.js';
 import { face } from './maya/face.js';
 import { groom } from './maya/fur.js';
@@ -104,7 +105,12 @@ registerSystem({
       next = 0,
       pet = 0,
       awake = 0;
+    let carrying = false;
+    const trail = [];
     const reset = () => {
+      carrying = state.roof = false;
+      trail.length = 0;
+      contact.visible = true;
       dog.position.copy(ctx.O).add(new T.Vector3(4.28, 0.008, 5.42));
       dog.rotation.y = 0.45;
       mixer?.stopAllAction();
@@ -154,7 +160,37 @@ registerSystem({
         state.ready = true;
       })
       .catch((err) => console.error('Maya load', err));
+    this.carry = (up, low, high, height) => {
+      const pos = dog.position;
+      const points = up ? [pos.clone(), ...path(pos, low), low] : [low, low];
+      const arc = carryPath(points, up ? high : pos.clone(), height);
+      route = [];
+      trail.length = 0;
+      carrying = true;
+      state.sit = false;
+      pet = 0;
+      awake = 1;
+      return {
+        duration: arc.duration,
+        place(t) {
+          const a = arc.sample((up ? t : 1 - t) * arc.duration);
+          if (a.walking) dog.rotation.y = Math.atan2(a.x - pos.x, a.z - pos.z);
+          else dog.rotation.y = up ? -Math.PI / 2 : Math.PI / 2;
+          pos.set(a.x, ctx.O.y + 0.008 + a.y, a.z);
+          contact.visible = a.y < 0.02 || a.lift >= 0.99;
+          carrying = a.walking ? 'trot' : 'idle-alert';
+          if (t >= 1) {
+            carrying = false;
+            state.roof = up;
+            contact.visible = true;
+          }
+          return a.lift;
+        },
+      };
+    };
     const reach = () =>
+      !carrying &&
+      !ctx.systems.get('parkour')?.opening?.() &&
       state.ready &&
       ctx.player.enabled &&
       ctx.inReach(dog.position, 1.48, 0.78);
@@ -167,7 +203,8 @@ registerSystem({
       return true;
     };
     this.onKey = (_, e) => {
-      if (e.code !== 'KeyK' || e.repeat || !ctx.player.enabled) return false;
+      if (carrying || e.code !== 'KeyK' || e.repeat || !ctx.player.enabled)
+        return false;
       state.sit = !state.sit;
       ctx.hud.toast(state.sit ? 'MAYA · STAY' : 'MAYA · WITH ME');
       return true;
@@ -184,7 +221,43 @@ registerSystem({
       let target = p;
       const x0 = pos.x,
         z0 = pos.z;
-      if (
+      if (carrying) pose = carrying;
+      else if (state.roof) {
+        // Remember turns on the roof and the bridge instead of cutting across
+        // the open corner when the player disappears around a parapet.
+        const last = trail.at(-1) || pos;
+        if (
+          pose === 'idle' &&
+          Math.abs(p.y - pos.y) < 0.12 &&
+          ctx.player.grounded &&
+          !ctx.state.parkour?.move
+        ) {
+          if (Math.hypot(p.x - last.x, p.z - last.z) > 0.54)
+            trail.push({ x: p.x, z: p.z });
+          while (
+            trail.length &&
+            Math.hypot(trail[0].x - pos.x, trail[0].z - pos.z) < 0.14
+          )
+            trail.shift();
+          if (d < 1.2) trail.length = 0;
+          if (trail.length) {
+            target = trail[0];
+            const speed =
+              d > 4
+                ? Math.min(12, Math.max(4.8, ctx.player.speed + 1))
+                : d > 2
+                  ? 2.7
+                  : 1.52;
+            const u = Math.min(
+              1,
+              (dt * speed) / Math.hypot(target.x - pos.x, target.z - pos.z),
+            );
+            pos.x += (target.x - pos.x) * u;
+            pos.z += (target.z - pos.z) * u;
+            pose = speed > 2 ? 'trot' : 'walk';
+          }
+        }
+      } else if (
         pose === 'idle' &&
         d > (route.length ? 1.16 : 1.46) &&
         Math.abs(p.y - ctx.O.y) < 0.5
@@ -213,7 +286,7 @@ registerSystem({
         next = 0;
         route.length = 0;
       }
-      if (!state.sit && awake > 0.3) {
+      if (!carrying && !state.sit && awake > 0.3) {
         const delta =
           Math.atan2(target.x - pos.x, target.z - pos.z) - dog.rotation.y;
         dog.rotation.y +=
@@ -235,7 +308,7 @@ registerSystem({
         if (b.userData.base) b.quaternion.copy(b.userData.base);
       current.timeScale = cycleSpeed(
         current,
-        dt ? Math.hypot(pos.x - x0, pos.z - z0) / dt : 0,
+        dt ? Math.min(2.65, Math.hypot(pos.x - x0, pos.z - z0) / dt) : 0,
       );
       mixer.update(dt);
       // Offsets measured from the lowest skinned vertices over each rest clip.
@@ -253,7 +326,7 @@ registerSystem({
       ear.rotation.x += Math.sin(time * 6) * 0.067;
       if (pet) head.rotation.z += 0.33 * Math.sin(pet * Math.PI * 0.5);
       if (pose === 'walk' || pose === 'trot' || pose === 'idle')
-        plant(ctx.O.y, pose !== 'idle', current);
+        plant(pos.y - 0.008, pose !== 'idle', current);
     };
     this.dispose = () => {
       gone = true;

@@ -331,7 +331,30 @@ registerSystem({
       }
       swimmingPose(parts, gaitPose, fp, p.pitch);
       if (swimming) state.action = gaitPose.crawl > 0.36 ? 'swim' : 'float';
-      else if (route?.move) {
+      else if (route?.move === 'boost' || route?.move === 'lower') {
+        state.action = route.move;
+        const f = route.lift || 0;
+        const weight =
+          smoothstep(route.phase, 0, 0.18) *
+          (1 - smoothstep(route.phase, 0.8, 1));
+        parts.Spine.rotation.x = lerp(
+          parts.Spine.rotation.x,
+          0.64 - 0.74 * f,
+          weight,
+        );
+        parts.Skull.rotation.x = lerp(
+          parts.Skull.rotation.x,
+          0.26 - 0.95 * f,
+          weight,
+        );
+        for (const side of ['L', 'R']) {
+          const arm = parts[side + 'Shoulder'].rotation;
+          arm.x = lerp(arm.x, -0.94 - 1.85 * smoothstep(f, 0, 0.7), weight);
+          arm.z = lerp(arm.z, side === 'L' ? -0.14 : 0.14, weight);
+          const elbow = parts[side + 'Elbow'].rotation;
+          elbow.x = lerp(elbow.x, -0.38 - 0.65 * Math.sin(f * Math.PI), weight);
+        }
+      } else if (route?.move) {
         state.action = route.move;
         const climb = route.move === 'climb' || route.move === 'descend';
         const slide = route.move === 'slide';
