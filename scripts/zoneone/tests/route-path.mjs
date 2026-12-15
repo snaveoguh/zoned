@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+// Mirror index.html's import map without installing another Three build.
+const base = new URL('../../../public/zoneone/vendor/', import.meta.url).href;
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(`
+  export function resolve(id,ctx,next){
+    if(id==='three')return next('${base}three.module.min.js',ctx);
+    if(id.startsWith('three/addons/'))return next('${base}'+id.slice(6),ctx);
+    return next(id,ctx);
+  }
+`),
+);
+const T = await import('three');
+const { Builder } = await import('../../../public/zoneone/js/build.js');
+const { Player } = await import('../../../public/zoneone/js/player.js');
+const { CITY_CENTRE } = await import('../../../public/zoneone/js/exterior.js');
+const { point, coords, gates, length, buildPath } =
+  await import('../../../public/zoneone/js/features/route/path.js');
+
+function fixture() {
+  const root = new T.Group();
+  const builder = new Builder({}, new T.Vector3(0, 60, 0));
+  const player = {
+    pos: point(1),
+    vel: new T.Vector3(),
+    speed: 0,
+    col: builder.colliders,
+  };
+  const path = buildPath(
+    { builder, player, patchMaterial: (m) => m, layers: { EXTERIOR: 2 } },
+    root,
+  );
+  return { builder, player, path, root };
+}
+
+test('projection and landmarks run from the west roof to the Lens', () => {
+  const p = point(0);
+  assert.ok(p.distanceTo(new T.Vector3(-0.3, 62.75, 7)) < 1e-6);
+  for (const [i, s] of [...gates, length].entries()) {
+    const v = point(s);
+    assert.ok(
+      Math.abs(
+        Math.hypot(v.x - CITY_CENTRE.x, v.z - CITY_CENTRE.z) -
+          [2580, 2060, 1540, 1020, 160][i],
+      ) < 1e-6,
+    );
+    const q = coords(point(s, -0.72));
+    assert.ok(Math.abs(q.s - s) + Math.abs(q.lateral + 0.72) < 1e-6);
+  }
+});
+
+test('every diagonal slab supports both lanes with no seam in the rail path', () => {
+  const { player, path, builder, root } = fixture();
+  for (let s = 0.55; s < length; s += 0.31)
+    for (const lateral of [-1, 0, 1]) {
+      const v = point(s, lateral * (s > 23 ? 3.69 : 0.88));
+      assert.equal(Player.prototype._ground.call(player, v, v.y + 0.01), v.y);
+    }
+  const jump = new T.Vector3(-2, 62.8, 4);
+  assert.ok(Player.prototype._ground.call(player, jump, jump.y) < 60);
+  path.dispose();
+  assert.equal(builder.colliders.length, 0);
+  assert.equal(root.children.length, 0);
+});
+
+test('the four closed gates arrest a sprint, passage is reversible and rails constrain corners', () => {
+  const { player, path } = fixture();
+  for (const [i, s] of [...gates, length].entries()) {
+    player.pos.copy(point(s + 0.75, 4.05));
+    player.vel.copy(point(14)).sub(point(0));
+    path.update();
+    const q = coords(player.pos);
+    assert.ok(q.s < s - 0.3 && q.s > s - 0.6 && q.lateral <= 3.69001);
+    if (i < 4) {
+      path.setGate(i, true);
+      player.pos.copy(point(s + 0.75));
+      path.update();
+      assert.ok(coords(player.pos).s > s + 0.7);
+    }
+  }
+  player.pos.copy(point(-0.4));
+  path.update();
+  assert.ok(coords(player.pos).s < 0);
+  path.dispose();
+});
+
+test('all five booths admit a pedestrian and restrain a sprint into each wall', () => {
+  const { player, path } = fixture();
+  for (const [i, base] of [94, ...gates].entries()) {
+    const centre = base + 21;
+    if (i) path.setGate(i - 1, true);
+    for (let lateral = -3; lateral >= -8; lateral -= 0.5) {
+      player.pos.copy(point(centre, lateral));
+      path.update();
+      assert.ok(
+        Math.abs(coords(player.pos).lateral - Math.max(-7.15, lateral)) < 1e-6,
+      );
+      assert.equal(
+        Player.prototype._ground.call(player, player.pos, player.pos.y),
+        player.pos.y,
+      );
+    }
+    for (const sign of [-1, 1]) {
+      player.pos.copy(point(centre + sign * 2, -6));
+      player.vel.copy(point(14 * sign)).sub(point(0));
+      path.update();
+      assert.ok(Math.abs(coords(player.pos).s - centre) < 1.21);
+      assert.ok(player.speed < 0.001);
+    }
+    player.pos.copy(point(centre, -3));
+    path.update();
+    player.pos.copy(point(centre + 4, -4.5));
+    path.update();
+    assert.ok(coords(player.pos).lateral > -3.7);
+  }
+  path.dispose();
+});
