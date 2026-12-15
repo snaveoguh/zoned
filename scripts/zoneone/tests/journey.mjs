@@ -35,3 +35,21 @@ test('traffic leaves a passing lane, queues behind stopped cars and limits follo
   assert.equal(car.speed, 33);
   assert.equal(car.s, 4);
 });
+
+import { advance } from '../../../public/zoneone/js/features/driving/drive.js';
+import { edge } from '../../../public/zoneone/js/features/driving/orbit.js';
+test('a selected exit cannot be missed between frames at different frame rates', () => {
+  for (const dt of [1 / 120, 1 / 60, 1 / 30, 0.05]) {
+    const car = { s: 0, x: -2, speed: 0, steer: 0, yaw: 0, slip: 0, roll: 0 };
+    const selected = nextExit(0, 0);
+    const delays = new Map();
+    let time = 0;
+    while (car.s < selected.at && time < 16) {
+      advance(car, { gas: 1, turn: 0, sprint: true, highway: true }, dt, edge);
+      time += dt;
+      follow(car, flow(car.s, time, 0, car.x, delays));
+    }
+    assert.ok(car.s >= selected.at && car.s - selected.at <= 72 * dt);
+    assert.ok(time > 10 && time < 13);
+  }
+});

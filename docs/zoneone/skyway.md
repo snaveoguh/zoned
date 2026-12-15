@@ -1,5 +1,7 @@
 # Halo orbital expressway
 
+The [integrated game](journey.md) adds moving traffic and signed district exits. The description below covers the earlier test track.
+
 To start in the car, open [the unsaved highway tour](http://localhost:8080/zoneone/?gi=fast&wake=0&tour=halo&save=0). The ordinary URL still starts in the flat.
 
 On a normal run, follow the crossing 24 metres to the first junction and walk left to the far bay. Press T next to the coupe. Y transfers the car to the road and Y returns it to its original street, stationary. A resume on the expressway returns the player to the original street on foot. Gate progress stays unchanged.
