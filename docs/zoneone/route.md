@@ -22,3 +22,20 @@ The geometry, movement, lighting details, script and sounds other than speech ar
 [Home](shots/causeway/flat.png) · [Bridge approach](shots/causeway/front.png) · [Market before surface pass](shots/causeway/before.png) · [After](shots/causeway/after.png) · [Open crossing](shots/causeway/gate.png) · [Crown](shots/causeway/crown.png) · [Arrival](shots/causeway/arrive.png)
 
 These are HUD-free 1920×1080 renderer captures at low quality with fixed cameras. The deck still has strong glare and repeated fittings. The crowd uses instanced parts and simple gait cycles. It lacks facial animation. The arrival is visually sparse.
+
+## Measured limits
+
+Window position (0.52, 0, 5.1) relative to the flat, yaw 1.85, pitch −0.08. 320×180, fast GI, low preset, DPR 1, wake and save disabled, perf enabled. Chromium software GL, eleven warm-up frames followed by thirteen frame intervals. Wall time includes scheduling and was highly sensitive to other work on this machine.
+
+| Build | Mean ms per frame |
+| --- | ---: |
+| Before transit | 504.4 |
+| Transit | 378.3 |
+| Swim | 425.9 |
+| Causeway with spatial speech | 258.1 |
+
+The same causeway view took 884.2 ms during a separate movement check under concurrent load. These runs cannot establish a speed improvement or predict desktop or mobile GPU performance. The movement sweep showed a wall occluding the camera beside the west windows. It did not isolate the reported transient black marks.
+
+Chromium decoded 203 MP3s covering 381.1 seconds. Web Audio analyser checks measured nonzero output on the first resident and first sentry in normal and wanted states. The full game played the final vendor after the gate check. Decoding verifies the files, not acting or pronunciation. The ordinary voice and alert voice share the same profile for each speaker. Each character's four blend weights refer to that group's stock profiles sorted alphabetically in the Kokoro voice bank. See [profile settings](voices/profiles.json).
+
+The full smoke run (`W=224 H=126 QS=q=low node scripts/zoneone/smoke.cjs`) printed ALL PASS for all 13 browser checks. It started with 83 Node tests. The surface, speech and resume changes landed during this run. The route browser check ran with spatial speech. Separate final validation passed 86 Node tests, the complete speaker decode check and a browser replay through all four gates. ESLint reported two pre-existing unused bindings in build.js and props.js.
