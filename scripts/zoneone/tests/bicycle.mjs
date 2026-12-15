@@ -265,14 +265,19 @@ test('Shift raises the rider under load, accelerates the crank and eases back in
 
 test('bike turns into a quarter, rides the side street and stops at its end', () => {
   const { p, b } = sample();
-  p.pos.copy(point(24));
-  const side = point(0, 1).sub(point(0));
-  p.yaw = Math.atan2(-side.x, -side.z);
-  assert.ok(b.mount());
-  for (let i = 0; i < 168; i++) b.tick(0.05);
-  assert.ok(Math.abs(coords(p.pos).lateral - 31.66) < 0.001);
-  assert.equal(b.speed, 0);
-  b.dismount();
+  for (const [street, stop] of [
+    [24, 29.72],
+    [46, 31.66],
+  ]) {
+    p.pos.copy(point(street));
+    const side = point(0, 1).sub(point(0));
+    p.yaw = Math.atan2(-side.x, -side.z);
+    assert.ok(b.mount());
+    for (let i = 0; i < 168; i++) b.tick(0.05);
+    assert.ok(Math.abs(coords(p.pos).lateral - stop) < 0.001);
+    assert.equal(b.speed, 0);
+    b.dismount();
+  }
   p.pos.copy(point(24, 28));
   const axis = point(1).sub(point(0));
   p.yaw = Math.atan2(-axis.x, -axis.z);

@@ -202,9 +202,12 @@ test('each market supports a round trip through both back streets and return thr
       }
       assert.ok(Math.abs(quarterClamp(base + 31, sign * 4.3).lateral) < 3.7);
       assert.ok(Math.abs(quarterClamp(base + 24, sign * 34).lateral) < 32);
-      for (const z of [24,46,70]) {
-        const parked= (z===46 ? -1 : 1)===sign;
-        assert.equal(quarterClamp(base+z,sign*31.2).lateral, sign*(parked?29.72:31.2));
+      for (const z of [24, 46, 70]) {
+        const parked = (z === 46 ? -1 : 1) === sign;
+        assert.equal(
+          quarterClamp(base + z, sign * 31.2).lateral,
+          sign * (parked ? 29.72 : 31.2),
+        );
       }
       assert.ok(Math.abs(quarterClamp(base + 35, sign * 21).lateral) < 20.3);
       assert.ok(Math.abs(quarterClamp(base + 42, sign * 16.3).lateral) < 15.7);

@@ -14,6 +14,7 @@
 // a
 // b
 import './features/bicycle.js';
+import './features/billboards.js';
 // c
 import './features/city.js';
 // d

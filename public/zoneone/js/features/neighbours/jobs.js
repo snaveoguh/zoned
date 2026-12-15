@@ -44,7 +44,7 @@ export const jobs = [
     stops: [
       { at: [46, -27], label: 'Switch 1' },
       { at: [46, -20], label: 'Switch 2' },
-      { at: [46, -31], label: 'Switch 3' },
+      { at: [46, -14], label: 'Switch 3' },
     ],
     sequence: [1, 0, 2],
   },
