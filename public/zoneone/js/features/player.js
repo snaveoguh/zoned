@@ -208,7 +208,9 @@ registerSystem({
                   : 'idle';
       model.position.copy(p.pos);
       model.rotation.y = p.yaw + Math.PI;
-      const fp = p.mode === 'fp';
+      // Keep the whole silhouette while the lens is still behind the player.
+      // The bodycam shader cuts out the torso and would leave floating sleeves.
+      const fp = p.mode === 'fp' && p.viewPan === 1;
       parts.Face.visible = !fp;
       hideChest.value = Number(fp);
       if (p.bicycle) {
