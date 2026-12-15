@@ -45,3 +45,5 @@ Headless Chromium with software WebGL, 320 by 180, low quality, DPR 1, fast GI, 
 | Optimized runner and camera | 581.9 ms | 1,473.1 ms |
 
 Concurrent browser checks and captures varied across samples. These runs establish that software rendering was very slow. They cannot isolate how much time each change costs on hardware. The final garden sample also recorded a 206.9 ms peak in the garden system during initialization. A hardware GPU run is still needed. The cadence test uses simulated time at 20, 60 and 144 Hz and is independent of render speed.
+
+The [motion clip](shots/runner2/motion.mp4) cuts between a sprint in the gardens and a ride on the approach. It steps the motor twice per frame at 1/48 s per step and encodes 24 frames per second. The orbiting camera is scripted. The clip shows motion, not a performance benchmark. Nearby pedestrians still use the older low-detail bodies.
