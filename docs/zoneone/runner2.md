@@ -2,7 +2,7 @@
 
 Press **V** for third person. The existing 15-joint skeleton now carries a close-cropped head, shaped hands, a loose petrol work shirt over pale knit sleeves, reinforced black trousers and laced boots. The rust and stone stitches over the left shoulder blade identify the runner from behind. The overshirt stops at the hips so the legs stay visible through a stride or pedal stroke.
 
-The Meshopt GLB is 866,584 bytes and contains 74,112 triangles across the existing Canvas, Face and Hands surfaces. The head and wrists move as rigid units. The fingertips have a fixed curl and cannot close around different objects. Hair texture comes from small geometric curls on the scalp. The face is static and its vertex-painted shading looks stylized in close-up. The cloth has modeled folds and seams with no cloth simulation.
+The Meshopt GLB is 852,188 bytes and contains 59,916 triangles across the existing Canvas, Face and Hands surfaces. The head and wrists move as rigid units. The fingertips have a fixed curl and cannot close around different objects. Hair texture comes from small geometric curls on the scalp. The face is static and its vertex-painted shading looks stylized in close-up. The cloth has modeled folds and seams with no cloth simulation.
 
 ## Sources
 

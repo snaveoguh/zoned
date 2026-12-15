@@ -107,7 +107,7 @@ def tint(col):
     return np.array([int(col[i : i + 2], 16) / 255 for i in (0, 2, 4)]) ** 2.2
 
 
-def tube(points, radius, color, bone, sides=6):
+def tube(points, radius, color, bone, sides=5):
     """Sewn piping, lace or trim with an orthogonal circular section."""
     m = len(vertices[group])
     rgb = tint(color)
@@ -755,6 +755,9 @@ for i, v in enumerate(vertices):
     for j in range(3):
         np.add.at(norm, f[:, j], normals)
     norm /= np.maximum(1e-10, np.linalg.norm(norm, axis=1)[:, None])
+    # The elliptical sweeps converge at both poles. Drop collapsed caps and
+    # zero-area pole triangles after computing smooth vertex normals.
+    f = f[np.linalg.norm(normals, axis=1) > 1e-13]
     attr = dict(
         POSITION=buf(p, "VEC3", bounds=True),
         NORMAL=buf(norm, "VEC3"),
