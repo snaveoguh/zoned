@@ -1,0 +1,9 @@
+# Market couriers
+
+Each market quarter has three parked electric coupes. Turn right or left off the causeway and follow a market street to its end. Local coordinates are (24, +30.87), (46, −30.87) and (70, +30.87). The side street remains clear for walking and cycling. The player and bicycle stop at 29.72 m at occupied bays. The driving system can request a separate coupe via `createCar(index)` and hide its parked counterpart with `parked(index, false)`. The driven car shares the geometry and reflection texture. Its separate shader uniforms animate wheel spin, front steering and rear brake intensity.
+
+The model, lamp texture, paint shader and contact pools are original code in [motors.js](../../public/zoneone/js/features/motors.js) and [coupe.js](../../public/zoneone/js/features/motors/coupe.js). No external designs, logos, photographs or vehicle assets. The three cars share one 14,304-triangle geometry merged with the project's Three.js BufferGeometryUtils. Paint, glass, trim, tyres and lamps use a per-vertex finish selector. The feature loads geometry on approach and reuses the same three cars throughout the route.
+
+Within 24 m of a car, a 64-pixel-per-face cube camera captures the surrounding market shells and fittings. The result is cached until the closest car, block or time preset changes. The shader adds a cool sky tint. The moving player, pedestrians and distant city are absent from the reflection. All three cars share the closest car's capture. Glare sprites, tyre shadows and pavement spill approximate the lighting. The headlights do not cast dynamic shadows.
+
+Run `node --test scripts/zoneone/tests/motors.mjs scripts/zoneone/tests/bicycle.mjs` for geometry, parking limits and cycling. The browser check verifies placement and probe reuse. The `?off=motors` flag disables the visual feature. Parking limits remain part of the street layout.

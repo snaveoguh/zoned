@@ -88,9 +88,9 @@ export function buildExterior(scene, mats, envTex) {
     }
     g.translate(t.x, t.y0 + t.h / 2, t.z);
     const m = new THREE.Mesh(g, towerMat); m.receiveShadow = true; m.castShadow = false;
-    root.add(m);
+    if (t !== towers[0]) m.name = "estate"; root.add(m);
   }
-  root.add(windowField(towers.slice(1), mats));
+  const estate = windowField(towers.slice(1), mats); estate.name = "estate"; root.add(estate);
   // our tower's windows below us, and the stairwell core rising above the roof
   root.add(windowField([{ ...towers[0], h: FLOOR_Y - 3 }], mats));
 
@@ -130,6 +130,8 @@ export function buildExterior(scene, mats, envTex) {
   const cityMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x8f8a84, roughness: 0.7 }), { boxProj: false });
   const coreMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xf2f1ee, roughness: 0.25, metalness: 0.2, emissive: 0x1d2430, emissiveIntensity: 0.25 }), { boxProj: false });
   const C = CITY_CENTRE;
+  // Reserve the route and its market stalls before instancing distant towers.
+  const outward = new THREE.Vector3(-.3-C.x, 0, 7-C.z).normalize();
   const blocks = [];
   for (let ring = 5; ring >= 2; ring--) {
     const r0 = ring * 520, r1 = r0 + 480;
@@ -139,7 +141,10 @@ export function buildExterior(scene, mats, envTex) {
       const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
       if (Math.hypot(x, z) < 650) continue;          // keep our estate clear
       const h = (6 - ring) * 28 + rnd() * (6 - ring) * 45 + 12;
-      blocks.push([x, z, 18 + rnd() * 40, 18 + rnd() * 40, h, rnd() * 3]);
+      const block = [x, z, 18 + rnd() * 40, 18 + rnd() * 40, h, rnd() * 3];
+      if ((x-C.x)*outward.x+(z-C.z)*outward.z > 0 &&
+          Math.abs((x-C.x)*outward.z-(z-C.z)*outward.x) < 39 + Math.hypot(block[2],block[3])*.5) continue;
+      blocks.push(block);
     }
   }
   const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), cityMat, blocks.length);
@@ -148,14 +153,17 @@ export function buildExterior(scene, mats, envTex) {
   // ring walls
   for (let ring = 1; ring <= 5; ring++) {
     const r = ring * 520 - 20, h = 30 + (6 - ring) * 14;
-    const wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 160, 1, true), patchMaterial(new THREE.MeshStandardMaterial({ color: 0x6c6862, roughness: 0.8, side: THREE.DoubleSide }), { boxProj: false }));
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 160, 1, true, Math.atan2(outward.x, outward.z)+7/r, 2*Math.PI-14/r), patchMaterial(new THREE.MeshStandardMaterial({ color: 0x6c6862, roughness: 0.8, side: THREE.DoubleSide }), { boxProj: false }));
     wall.position.set(C.x, h / 2, C.z); root.add(wall);
   }
   // Zone 1: white towers, the Lens
   const core = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6), coreMat, 46);
   for (let i = 0; i < 46; i++) {
     const a = rnd() * 6.28, r = 60 + rnd() * 380, h = 220 + rnd() * 380, w = 22 + rnd() * 24;
-    d.position.set(C.x + Math.cos(a) * r, h / 2, C.z + Math.sin(a) * r); d.rotation.set(0, rnd(), 0); d.scale.set(w, h, w);
+    d.position.set(C.x + Math.cos(a) * r, h / 2, C.z + Math.sin(a) * r);
+    const across=(d.position.x-C.x)*outward.z-(d.position.z-C.z)*outward.x;
+    if(Math.abs(across)<40+w) d.position.addScaledVector(new THREE.Vector3(outward.z,0,-outward.x),Math.sign(across||1)*(40+w)-across);
+    d.rotation.set(0, rnd(), 0); d.scale.set(w, h, w);
     d.updateMatrix(); core.setMatrixAt(i, d.matrix);
   }
   root.add(core);
@@ -166,7 +174,7 @@ export function buildExterior(scene, mats, envTex) {
 
   onLayer(root);
   scene.add(root);
-  return { root, water, nrm };
+  return { root, water, nrm, blocks: bm, roofs, lows };
 }
 
 // ---- drones laying the Haze: slow arcs over the estates, plumes sinking into the sun
@@ -199,7 +207,7 @@ export class Drones {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { sunCol: { value: new THREE.Vector3(1, .7, .45) }, sunDir: { value: new THREE.Vector3() }, scale: { value: 800 } },
       vertexShader: `attribute float age; attribute float seed; varying float vA; varying float vS; uniform float scale; varying vec3 vWp;
-        void main(){ vA = age; vS = seed; vec4 mv = modelViewMatrix * vec4(position,1.); vWp = position;
+        void main(){ if(age>=40.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;} vA = age; vS = seed; vec4 mv = modelViewMatrix * vec4(position,1.); vWp = position;
           gl_PointSize = clamp((3.0 + age * 0.9) * scale / -mv.z, 1.0, 220.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `varying float vA; varying float vS; uniform vec3 sunCol; uniform vec3 sunDir; varying vec3 vWp;
         void main(){ vec2 q = gl_PointCoord - .5; float r = dot(q,q) * 4.0; if (r > 1.) discard;

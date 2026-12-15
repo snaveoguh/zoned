@@ -64,6 +64,15 @@ void main() {
     float vis = 1.0;
     if (all(greaterThan(s, vec3(0.))) && all(lessThan(s, vec3(1.)))) vis = step(s.z - 0.0015, texture(tSun, s.xy).x);
     float k = dens(p);
+    // Low, drifting vapour. The wind shears upper layers while the gate
+    // lights colour the haze along the raised streets.
+    if(p.y>62.7 && p.y<71. && p.x< -1. && camPos.y>62.7 && camPos.y<71.){
+      float plume = n3(p*vec3(.23,.48,.24)+vec3(time*.19,-time*.14,time*.09));
+      float mist = .015*smoothstep(.48,.83,plume)*exp(-1.85*(p.y-62.7))*smoothstep(3.,11.,float(i)*dt);
+      vec3 tint = mix(vec3(.094,.32,.46),vec3(.68,.19,.082),smoothstep(-.7,.7,sin(.28*p.x+.19*p.z)));
+      S += T * tint * mist * dt;
+      T *= exp(-mist*dt);
+    }
     S += T * k * (vis * sunCol * ph + ambCol) * dt;
     T *= exp(-k * dt);
   }
@@ -71,7 +80,16 @@ void main() {
     float rest = min(dist, 6000.0) - L;
     float yAvg = camPos.y + rd.y * (L + rest * 0.5);
     float k = haze * exp(-max(yAvg, 0.0) / 140.0) + haze * 0.3;
-    float t2 = exp(-k * rest);
+    // Sample a thin drifting inversion and a second, higher layer of spray.
+    // Integrate these separately from the smooth analytic tail.
+    float spray = 0.;
+    float span = min(rest, 750.);
+    for (int i=0; i<5; i++) {
+      vec3 p = camPos + rd * (L + span * (float(i) + .5) * .2);
+      float belt = exp(-abs(p.y-22.)*.07) + .55*exp(-abs(p.y-102.)*.065);
+      spray += belt * n3(p*vec3(.012,.064,.012) + vec3(time*.012,0.,0.));
+    }
+    float t2 = exp(-k * rest - spray * span * haze * .85);
     S += T * (1. - t2) * (sunCol * ph * 0.9 + ambCol / max(k, 1e-5) * k);
     T *= t2;
   }
@@ -85,9 +103,17 @@ void main() { vec4 c = texture(t, vUv) * 0.2270270;
   c += (texture(t, vUv + dir * 3.2307692) + texture(t, vUv - dir * 3.2307692)) * 0.0702702;
   o = c; }`;
 
-const DOWN_FS = /* glsl */`
+// One invalid HDR texel can otherwise reach an entire bloom pyramid and
+// poison auto-exposure across subsequent frames on floating-point hardware.
+const FINITE = /* glsl */`
+vec3 finiteLight(vec3 c) {
+  if (any(isnan(c)) || any(isinf(c))) return vec3(0.);
+  return clamp(c, vec3(0.), vec3(60000.));
+}
+`;
+const DOWN_FS = FINITE + /* glsl */`
 uniform sampler2D t; uniform vec2 px; uniform float first;
-vec3 s(vec2 uv) { vec3 c = texture(t, uv).rgb; return first > .5 ? min(c, vec3(400.)) : c; }
+vec3 s(vec2 uv) { vec3 c = texture(t, uv).rgb; return first > .5 ? min(finiteLight(c), vec3(400.)) : c; }
 void main() {
   vec3 c = s(vUv) * 4.0 + s(vUv + vec2(-px.x, -px.y)) + s(vUv + vec2(px.x, -px.y)) + s(vUv + vec2(-px.x, px.y)) + s(vUv + px);
   o = vec4(c / 8.0, 1.); }`;
@@ -100,12 +126,12 @@ void main() {
          + texture(t, vUv + vec2(px.x, -px.y)).rgb + texture(t, vUv - px).rgb) * 2.0;
   o = vec4(c / 12.0 + texture(prev, vUv).rgb, 1.); }`;
 
-const LUM_FS = /* glsl */`
+const LUM_FS = FINITE + /* glsl */`
 uniform sampler2D t; uniform sampler2D fog; uniform float first;
 void main() {
   if (first > .5) { // 64x64 log luminance of the fogged frame, centre weighted (bodycam metering)
     vec3 c = texture(t, vUv).rgb; vec4 f = texture(fog, vUv); c = c * f.a + f.rgb;
-    float l = dot(c, vec3(.2126, .7152, .0722));
+    float l = dot(finiteLight(c), vec3(.2126, .7152, .0722));
     float w = 1.0 - smoothstep(0.15, 0.75, length(vUv - .5));
     o = vec4(log(max(l, 1e-4)) * (0.3 + w), 0.3 + w, 0., 1.);
   } else {
@@ -122,12 +148,60 @@ void main() {
   float lum = exp(a.x / max(a.y, 1e-4));
   float target = clamp(0.16 / lum * exp2(ev), 0.0002, 60.0);
   float p = texture(prev, vec2(.5)).x;
-  float e = init > .5 ? target : exp(mix(log(p), log(target), 1.0 - exp(-dt * speed)));
+  float e = init > .5 || isnan(p) || isinf(p) || p <= 0. ? target : exp(mix(log(p), log(target), 1.0 - exp(-dt * speed)));
   o = vec4(e, lum, 0., 1.); }`;
 
-const FINAL_FS = /* glsl */`
+const FINAL_FS = FINITE + /* glsl */`
 uniform sampler2D tHdr, tFog, tBloom, tExp; uniform float bloomK, time, grain, distort, ca, vig, fade, thirst, hit;
 uniform vec2 res;
+uniform sampler2D streetDepth;
+uniform mat4 streetProj, streetInv;
+uniform mat3 streetWorld;
+uniform vec3 streetEye;
+uniform float streetWet;
+// Reconstruct the flat deck in view space. March reflected rays only over
+// nearby wet pavement, rejecting foreground silhouettes and screen edges.
+float wetNoise(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  vec4 h=fract(vec4(i.x,i.x+1.,i.x,i.x+1.)*.1031+vec4(i.y,i.y,i.y+1.,i.y+1.)*.1977);
+  h=fract((h+19.19)*h*93.13);
+  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+}
+vec3 street(vec2 uv, vec3 base){
+  float depth=texture(streetDepth,uv).r;
+  vec4 vp=streetInv*vec4(uv*2.-1.,depth*2.-1.,1.);
+  vec3 v=vp.xyz/max(vp.w,.00001);
+  vec3 pos=streetWorld*v+streetEye;
+  float along=dot(pos.xz-vec2(-.3,7.),vec2(-.938,.346));
+  if(abs(pos.y-62.75)>.044 || v.z< -32. || along<1. || (along>1360.&&along<1640.))return base;
+  float film=wetNoise(pos.xz*.67)+.43*wetNoise(pos.xz*2.4);
+  float gloss=smoothstep(.27,.92,film);
+  if(gloss<.04)return base;
+  vec2 micro=vec2(wetNoise(pos.xz*vec2(29.,9.)),wetNoise(pos.zx*vec2(18.,52.)))-.5;
+  vec3 normal=transpose(streetWorld)*normalize(vec3(micro.x*.041,1.,micro.y*.026));
+  vec3 dir=reflect(normalize(v),normal);
+  float t=.08, last=.045;
+  for(int i=0;i<16;i++){
+    t=t*1.29+.056;
+    vec3 q=v+dir*t;
+    vec4 clip=streetProj*vec4(q,1.);
+    vec2 u=clip.xy/max(clip.w,.01)*.5+.5;
+    vec2 edge=min(u,1.-u);
+    if(min(edge.x,edge.y)<.002 || clip.w<.04)break;
+    float z=texture(streetDepth,u).r;
+    float rz=streetProj[3].z/(2.*z-1.+streetProj[2].z);
+    float gap=clip.w-rz;
+    if(gap>0. && gap<.14+(t-last)*1.3){
+      float fade=smoothstep(.002,.09,min(edge.x,edge.y))*(1.-smoothstep(9.,22.,t));
+      float f=1.-clamp(dot(normalize(-v),normal),0.,1.);
+      vec3 light=finiteLight(texture(tHdr,u).rgb);
+      return mix(base,min(light,vec3(4.)),fade*gloss*(.11+.39*f*f)*streetWet);
+    }
+    last=t;
+  }
+  return base;
+}
 vec3 agx(vec3 c) {
   const mat3 inM = mat3(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859);
   const mat3 outM = mat3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
@@ -149,8 +223,12 @@ vec3 scene(vec2 uv) {
 }
 void main() {
   vec2 p = vUv * 2. - 1.; float asp = res.x / res.y;
-  vec2 q = vec2(p.x * asp, p.y); float r2 = dot(q, q) / (asp * asp);
-  vec2 uv = (p * (1.0 - distort * r2) * (1.0 + distort * 0.6)) * 0.5 + 0.5;   // barrel
+  // Normalize to the longer edge. Limit zoom to the distortion at the
+  // shorter edge so the full frame stays in bounds on wide screens.
+  vec2 axes = vec2(asp, 1.) / max(asp, 1.);
+  vec2 q = p * axes; float r2 = dot(q, q);
+  float zoom = min(.6, min(axes.x, axes.y) * min(axes.x, axes.y));
+  vec2 uv = (p * (1.0 - distort * r2) * (1.0 + distort * zoom)) * 0.5 + 0.5;   // barrel
   vec2 dir = (uv - .5) * ca * r2;
 #if CA == 2
   vec3 c = vec3(scene(uv + dir).r, scene(uv).g, scene(uv - dir).b);
@@ -161,21 +239,24 @@ void main() {
 #else
   vec3 c = scene(uv);
 #endif
+  if(streetWet>0.) c=street(uv,c);
   float e = texture(tExp, vec2(.5)).x;
-  c *= e;
+  c = finiteLight(c) * e;
   // sensor: slight lift in shadows, cooler blacks (cheap CMOS)
   c = agx(c);
   c = mix(c, c * vec3(0.96, 1.0, 1.04), 0.4);
-  float vg = smoothstep(1.25, 0.25, length(p * vec2(1., 1.15)));
+  float vg = 1. - smoothstep(0.25, 1.25, length(p * vec2(1., 1.15)));
   c *= mix(1.0, vg, vig);
   // thirst: the edges of your vision going grey and soft
   c = mix(c, vec3(dot(c, vec3(.3, .59, .11))), thirst * (1.0 - vg) * 0.8);
   c *= 1.0 - hit;
   vec3 g = vec3(hash(vUv * res + time * 61.0), hash(vUv * res + time * 47.0 + 3.1), hash(vUv * res - time * 53.0)) - 0.5;
   float lumg = dot(c, vec3(.3, .6, .1));
-  c += g * grain * (0.35 + 0.65 * (1.0 - lumg));
-  c = srgb(clamp(c, 0., 1.)) * (1.0 - fade);
-  if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) c = vec3(0.);
+  // Bound grain in display space. Linear noise used to clip individual
+  // shadow channels to black before the sRGB transfer amplified the rest.
+  c = srgb(clamp(c, 0., 1.));
+  c += mix(vec3(g.x), g, .22) * grain * (0.35 + 0.65 * (1.0 - lumg));
+  c = clamp(c, 0., 1.) * (1.0 - fade);
   o = vec4(c, 1.);
 }`;
 
@@ -219,6 +300,8 @@ export class Post {
     this.lum = pass(LUM_FS, { t: { value: null }, fog: { value: null }, first: { value: 0 } });
     this.adapt = pass(ADAPT_FS, { avg: { value: null }, prev: { value: null }, dt: { value: 0 }, ev: { value: 0 }, speed: { value: 1.4 }, init: { value: 1 } });
     this.final = pass(FINAL_FS, {
+      streetDepth: { value: null }, streetEye: {value:new THREE.Vector3()}, streetWorld:{value:new THREE.Matrix3()},
+      streetProj:{value:new THREE.Matrix4()}, streetInv:{value:new THREE.Matrix4()}, streetWet:{value:0},
       tHdr: { value: null }, tFog: { value: null }, tBloom: { value: null }, tExp: { value: null }, bloomK: { value: 0.03 },
       time: { value: 0 }, grain: { value: 0.035 }, distort: { value: 0.11 }, ca: { value: 0.006 }, vig: { value: 0.55 },
       fade: { value: 0 }, thirst: { value: 0 }, hit: { value: 0 }, res: { value: new THREE.Vector2() },
@@ -324,6 +407,12 @@ export class Post {
     P && P.mark('exposure');
     // final
     const u = this.final.u;
+    u.streetDepth.value = this.hdr.depthTexture;
+    u.streetEye.value.copy(camera.position);
+    u.streetWorld.value.setFromMatrix4(camera.matrixWorld);
+    u.streetProj.value.copy(camera.projectionMatrix);
+    u.streetInv.value.copy(camera.projectionMatrixInverse);
+    u.streetWet.value = camera.position.x < -.3 && camera.position.y>62.77 && camera.position.y<69 && this.reflections!==false ? 1 : 0;
     u.tHdr.value = hdrTex; u.tFog.value = this.fogA.texture; u.tBloom.value = this.bloomU[0].texture;
     u.tExp.value = this.expRT[ni].texture; u.time.value = time;
     this._draw(this.final, null);

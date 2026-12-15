@@ -52,6 +52,12 @@ export class Player {
     scene.add(this.torch, this.torch.target);
     this.torchOn = false;
     this.camOff = new THREE.Vector3();
+    this.compression = 0;
+    this.bank = 0;
+    this.viewPan = 1;
+    this.panOffset = new THREE.Vector3();
+    this.lastMode = this.mode;
+    this.reducePan = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     addEventListener('keydown', (e) => { this.keys[e.code] = true; });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
     addEventListener('mousemove', (e) => {
@@ -84,6 +90,10 @@ export class Player {
       if (p.x + R * 0.6 < b.min.x || p.x - R * 0.6 > b.max.x || p.z + R * 0.6 < b.min.z || p.z - R * 0.6 > b.max.z) continue;
       best = Math.max(best, b.max.y);
     }
+    if (best === 62.75 && this.streetY) {
+      const top = this.streetY(p);
+      if (top <= from + STEP) best = top;
+    }
     return best;
   }
   _ceiling(p, from) {
@@ -99,6 +109,14 @@ export class Player {
 
   update(dt, gp) {
     const k = this.keys;
+    if (this.vehicle) { this.vehicle.tick(dt,gp); return; }
+    if (this.bicycle) {
+      this.bicycle.tick(dt, gp);
+      this.animate(dt);
+      this.placeCamera(dt);
+      return;
+    }
+    if (this.traverse?.(dt, gp)) { this.animate(dt); this.placeCamera(dt); return; }
     let fx = 0, fz = 0;
     if (this.enabled) {
       fz = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
@@ -115,11 +133,16 @@ export class Player {
     const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
     const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
     const wz = (-cz * fz - sx * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
-    const acc = this.grounded ? 10 : 2;
-    this.vel.x += (wx - this.vel.x) * Math.min(1, dt * acc);
-    this.vel.z += (wz - this.vel.z) * Math.min(1, dt * acc);
+    // Ease into a sprint, brake more firmly and preserve momentum in air.
+    const reversing = wx * this.vel.x + wz * this.vel.z < 0;
+    const rate = !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : run ? 8.5 : 11;
+    const response = -Math.expm1(-dt * rate);
+    const wasGrounded = this.grounded;
+    const landingSpeed = -this.vel.y;
+    this.vel.x += (wx - this.vel.x) * response;
+    this.vel.z += (wz - this.vel.z) * response;
     this.vel.y -= 9.81 * dt;
-    if (this.enabled && this.grounded && (k.Space || gp?.jump)) { this.vel.y = 3.4; this.grounded = false; }
+    if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
     // integrate in substeps
     const n = Math.ceil(Math.max(0.0001, this.vel.length() * dt) / 0.08);
     for (let i = 0; i < n; i++) {
@@ -128,14 +151,22 @@ export class Player {
       this._blocked(p, p.y + STEP, p.y + 1.7 - this.crouch * 0.6, null);
       p.y += this.vel.y * dt / n;
       const gy = this._ground(p, p.y - this.vel.y * dt / n);
-      if (p.y <= gy) { p.y = gy; if (this.vel.y < 0) this.vel.y = 0; this.grounded = true; }
+      if (p.y <= gy || (this.grounded && this.vel.y <= 0 && gy >= 62.75 && p.y-gy < .19 && this.streetY)) { p.y = gy; if (this.vel.y < 0) this.vel.y = 0; this.grounded = true; }
       else if (p.y - gy > 0.05) this.grounded = false;
       const cy = this._ceiling(p, p.y);
       if (p.y + 1.75 - this.crouch * 0.6 > cy && this.vel.y > 0) this.vel.y = 0;
     }
-    if (this.pos.y < -30) this.pos.y = 100;
+    if (!wasGrounded && this.grounded && landingSpeed > 2)
+      this.compression = Math.min(.115, (landingSpeed - 2) * .027);
+    // Standalone motor fallback only. Never recycle a falling player into the sky.
+    if (!this.traverse && this.pos.y < -30) {
+      this.pos.copy(this.world.o || new THREE.Vector3(0, 60, 0)).add(new THREE.Vector3(3.15, 0, 6.6));
+      this.vel.set(0, 0, 0);
+    }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
-    this.stride += this.speed * dt * (run ? 1.35 : 1.6);
+    // One heel strike per step. Share the distance scale with the visible gait.
+    const stepLength = .68 + .68 * THREE.MathUtils.clamp((this.speed - 1.8) / 2.6, 0, 1) - .15 * this.crouch;
+    this.stride += this.speed * dt * Math.PI / (1.2 * stepLength);
     this.animate(dt);
     this.placeCamera(dt);
   }
@@ -160,16 +191,28 @@ export class Player {
   }
 
   placeCamera(dt) {
-    const eye = EYE - (EYE - CROUCH_EYE) * this.crouch;
+    this.compression *= Math.exp(-dt * 10);
+    const sideSpeed = this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw);
+    this.bank += (THREE.MathUtils.clamp(-.009 * sideSpeed, -.035, .035) - this.bank) * -Math.expm1(-8 * dt);
+    const eye = this.bicycle ? 1.584 + .1 * (this.bicycle.stand || 0) : this.swimming ? 1.30 : EYE - (EYE - CROUCH_EYE) * this.crouch - this.compression;
     // bodycam: bob with the gait, lag a touch behind the head, roll into turns
-    const s = Math.min(1, this.speed / 1.6);
+    const s = this.grounded && !this.swimming && !this.bicycle ? Math.min(1, this.speed / 1.6) : 0;
     this.bob += dt * 6;
-    const by = Math.abs(Math.sin(this.stride * 1.2)) * 0.035 * s + Math.sin(this.bob * 0.21) * 0.004;
-    const bx = Math.sin(this.stride * 0.6) * 0.022 * s;
+    const by = Math.abs(Math.sin(this.stride * 1.2)) * 0.021 * s + Math.sin(this.bob * 0.21) * 0.004;
+    const bx = Math.sin(this.stride * 0.6) * 0.012 * s;
     this.lookLag.multiplyScalar(Math.exp(-dt * 7));
     const head = new THREE.Vector3(this.pos.x, this.pos.y + eye + by, this.pos.z);
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3, 'YXZ'));
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3 + this.bank, 'YXZ'));
+    if (this.lastMode !== this.mode) {
+      this.lastMode=this.mode;
+      this.viewPan=this.reducePan?1:0;
+      this.panOffset.copy(this.cam.position).sub(head);
+    }
     if (this.mode === 'fp') {
+      if (this.bicycle) {
+        head.x -= Math.sin(this.bicycle.heading)*(.22 + .09 * (this.bicycle.stand || 0));
+        head.z -= Math.cos(this.bicycle.heading)*(.22 + .09 * (this.bicycle.stand || 0));
+      }
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
       head.addScaledVector(fwd, 0.08);
       head.x += Math.cos(this.yaw) * bx; head.z -= Math.sin(this.yaw) * bx;
@@ -178,10 +221,26 @@ export class Player {
       const shoulder = head.clone().add(new THREE.Vector3(Math.cos(this.yaw) * 0.42, -0.05, -Math.sin(this.yaw) * 0.42));
       const back = new THREE.Vector3(0, 0.1, 1).applyQuaternion(q).normalize();
       const d = Math.min(this.tpDist, this.rayDist(shoulder, back, this.tpDist + 0.3) - 0.22);
-      this.camOff.lerp(back.multiplyScalar(Math.max(0.3, d)), Math.min(1, dt * 12));
+      // Retract immediately at a wall and ease back out without overshoot.
+      const limit = Math.max(.08, d);
+      this.camOff.lerp(back.multiplyScalar(limit), -Math.expm1(-dt * 14));
+      this.camOff.clampLength(0, limit);
       this.cam.position.copy(shoulder).add(this.camOff);
       this.cam.quaternion.copy(q);
     }
+    if (this.viewPan < 1) {
+      this.viewPan=Math.min(1,this.viewPan+dt/.44);
+      const t=THREE.MathUtils.smoothstep(this.viewPan,0,1);
+      const offset=this.cam.position.sub(head).lerp(this.panOffset,1-t);
+      const len=offset.length();
+      if(len>.08) {
+        offset.normalize();
+        const clear=Math.max(.06,this.rayDist(head,offset,len+.11)-.11);
+        offset.multiplyScalar(Math.min(len,clear));
+      }
+      offset.add(head);
+    }
+    if (this.swimming) this.cam.position.y = Math.max(1.52, this.cam.position.y);
     // torch rides on the chest cam
     const chest = new THREE.Vector3(this.pos.x, this.pos.y + 1.2 - this.crouch * 0.4, this.pos.z);
     this.torch.position.copy(chest).add(new THREE.Vector3(-Math.sin(this.yaw) * 0.2, 0, -Math.cos(this.yaw) * 0.2));

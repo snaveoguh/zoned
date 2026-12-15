@@ -78,7 +78,9 @@ buildProps(B);
 // the roof: parapet, the lift motor room, a water tank on legs
 B.box(-0.3, CEIL + 0.3, -0.3, FLAT.x1 + 0.3, CEIL + 1.25, 0, 'facade', { collide: false });
 B.box(-0.3, CEIL + 0.3, FLAT.z1, FLAT.x1 + 0.3, CEIL + 1.25, FLAT.z1 + 0.3, 'facade', { collide: false });
-B.box(-0.3, CEIL + 0.3, 0, 0, CEIL + 1.25, FLAT.z1, 'facade', { collide: false });
+// Leave the west service bridge landing open. Match parkour's collider.
+for (const [a,b] of [[0,5.8],[8.4,FLAT.z1]])
+  B.box(-0.3, CEIL + 0.3, a, 0, CEIL + 1.25, b, 'facade', { collide: false });
 B.box(FLAT.x1, CEIL + 0.3, 0, FLAT.x1 + 0.3, CEIL + 1.25, FLAT.z1, 'facade', { collide: false });
 B.box(3.4, CEIL + 0.3, -3.6, 6.7, CEIL + 3.4, 0.6, 'facade', { collide: false });
 B.box(7.5, CEIL + 1.6, 1.0, 10.0, CEIL + 3.2, 2.6, 'rust', { collide: false });
@@ -343,7 +345,7 @@ function readPad() {
 
 // ---------------------------------------------------------------- loop
 let last = performance.now(), time = 0, fpsT = 0, fpsN = 0, stepPhase = 0;
-const clock0 = new Date('2140-10-14T17:42:09');
+const clock0 = new Date('2140-10-14T17:42:09Z');
 function frame(now) {
   requestAnimationFrame(frame);
   // Game time: at most 0.05 s a frame, and it stands still while the game is paused (state.hud.paused, which
@@ -403,7 +405,7 @@ function frame(now) {
   post.render(scene, camera, sunInfo, dt, time);
 
   // HUD
-  const ts = new Date(clock0.getTime() + time * 1000);
+  const ts = new Date(clock0.getTime() + (state.city.slot === 'night' ? 18000000 : 0) + time * 1000);
   $('ts').textContent = ts.toISOString().replace('T', ' ').slice(0, 19) + ' +0000';
   fpsT += dt; fpsN++;
   if (fpsT > 0.5) { $('fps').textContent = Math.round(fpsN / fpsT) + ' FPS'; fpsT = 0; fpsN = 0; }

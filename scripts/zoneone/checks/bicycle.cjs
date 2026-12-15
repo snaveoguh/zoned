@@ -1,0 +1,75 @@
+module.exports = async ({ page, expect }) => {
+  await page.waitForFunction(() => __z1.ctx.state.worker?.ready, null, {
+    timeout: 180000,
+  });
+  const result = await page.evaluate(async () => {
+    const { ctx, player: p, scene } = __z1;
+    const { point, coords } = await import('./js/features/route/path.js');
+    const axis = point(1).sub(point(0));
+    const bike = ctx.systems.get('bicycle'),
+      runner = ctx.systems.get('player');
+    const mount = () => bike.onKey(ctx, { code: 'KeyB' });
+    p.mode = 'tp';
+    p.yaw = Math.atan2(-axis.x, -axis.z);
+    p.pos.copy(point(190));
+    p.grounded = true;
+    runner.update(ctx, 0.05, 0);
+    bike.update(ctx, 0.05, 0);
+    const pack = scene.getObjectByName('Salt courier');
+    const carrying = pack?.parent?.name === 'Spine' && pack.visible;
+    mount();
+    let unfolding = false;
+    p.keys.KeyW = true;
+    for (let i = 0; i < 150; i++) {
+      p.update(0.05);
+      bike.update(ctx, 0.05, i * 0.05);
+      runner.update(ctx, 0.05, i * 0.05);
+      if (i === 17)
+        unfolding =
+          ctx.state.bicycle.stage === 'unfolding' &&
+          pack.parent === scene &&
+          pack.getObjectByName('Frame hinge').rotation.y > 0;
+    }
+    const distance = coords(p.pos).s - 190;
+    const riding =
+      ctx.state.worker.action === 'ride' &&
+      ctx.state.bicycle.riding &&
+      scene.getObjectByName('Salt courier')?.visible;
+    p.keys.KeyW = false;
+    p.keys.Space = true;
+    for (let i = 0; i < 20; i++) p.update(0.05);
+    const stopped = p.speed === 0 && p.grounded;
+    p.keys.Space = false;
+    mount();
+    for (let i = 0; i < 38; i++) {
+      p.update(0.05);
+      bike.update(ctx, 0.05, i * 0.05);
+      runner.update(ctx, 0.05, i * 0.05);
+    }
+    const repacked = pack.parent.name === 'Spine' && pack.visible;
+    p.mode = 'fp';
+    bike.update(ctx, 0.05, 2);
+    return {
+      carrying,
+      unfolding,
+      repacked,
+      hidden: !pack.visible,
+      distance,
+      riding,
+      stopped,
+      dismounted: !p.bicycle && !ctx.state.bicycle.riding,
+    };
+  });
+  expect(
+    result.distance > 25 &&
+      result.carrying &&
+      result.unfolding &&
+      result.repacked &&
+      result.hidden &&
+      result.riding &&
+      result.stopped &&
+      result.dismounted,
+    'bicycle, rider, brake and dismount ' + JSON.stringify(result),
+  );
+};
+module.exports.system = 'bicycle';

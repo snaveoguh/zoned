@@ -1,0 +1,355 @@
+import * as T from 'three';
+import { registerSystem } from '../systems.js';
+import {
+  depots,
+  isQuarter,
+  buildPath,
+  point, streetY,
+  coords,
+  gates,
+  length,
+} from './route/path.js';
+import { districts, shops } from './route/districts.js';
+import { people } from './route/people.js';
+import { dialogue } from './route/speech.js';
+import { fees, items, halls, economy, tolls } from './route/economy.js';
+
+function salvage(caches, root) {
+  const transforms = [],
+    o = new T.Object3D();
+  for (const c of caches) {
+    const origin = point(c.s, c.lane);
+    function part(x, y, z, w, h, d, tint) {
+      o.position.copy(origin).add(new T.Vector3(x, y, z));
+      o.scale.set(w, h, d);
+      o.updateMatrix();
+      transforms.push([o.matrix.clone(), new T.Color(...tint)]);
+    }
+    part(0, 0.23, 0, 0.68, 0.46, 0.49, [0.062, 0.043, 0.022]);
+    part(0, 0.47, 0, 0.71, 0.08, 0.52, [0.17, 0.096, 0.027]);
+    for (const x of [-0.22, 0.22])
+      part(x, 0.27, 0, 0.044, 0.5, 0.54, [0.014, 0.028, 0.031]);
+    part(0, 0.36, 0, 0.76, 0.048, 0.55, [2, 0.72, 0.06]);
+    part(0, 0.57, 0, 0.25, 0.05, 0.04, [2, 0.72, 0.06]);
+  }
+  const batch = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshBasicMaterial(),
+    transforms.length,
+  );
+  batch.name = 'Salvage';
+  transforms.forEach(([m, c], i) => {
+    batch.setMatrixAt(i, m);
+    batch.setColorAt(i, c);
+  });
+  root.add(batch);
+  return () => {
+    const off = new T.Matrix4().makeScale(0, 0, 0);
+    transforms.forEach(([m], i) =>
+      batch.setMatrixAt(i, caches[Math.floor(i / 6)].taken ? off : m),
+    );
+    batch.instanceMatrix.needsUpdate = true;
+  };
+}
+
+registerSystem({
+  id: 'route',
+  keys: ['KeyQ'],
+  init(ctx) {
+    const { player: p, state, hud, events } = ctx,
+      root = new T.Group();
+    root.name = 'Road to the Lens';
+    const road = buildPath(ctx, root),
+      district = districts(ctx, root),
+      crowd = people(ctx, root);
+    const money = economy(gates),
+      refresh = salvage(money.caches, root);
+    const info = (state.route = {
+      s: 0,
+      paid: 0,
+      arrived: false,
+      hostiles: crowd.hostiles,
+    });
+    const panel = hud.addPanel(document.createElement('div'), { slot: 'tr' });
+    panel.style.cssText =
+      'color:#ffe8ca;font:600 12px/1.65 monospace;letter-spacing:.05em;white-space:pre-line;padding:8px 12px;background:#090f13cc;border-left:2px solid #e59b50;text-shadow:0 1px 3px #000';
+    root.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
+    ctx.scene.add(root);
+    const speech = dialogue(ctx);
+    state.voices = speech;
+    info.jobs = money.jobs;
+    let seen = false,
+      last = '';
+    function reset() {
+      speech.stop();
+      money.reset();
+      refresh();
+      seen = false;
+      info.arrived = false;
+      info.paid = 0;
+      crowd.reset();
+      gates.forEach((_, i) => road.setGate(i, false));
+    }
+    // Isolated link for art review. Normal runs always start at the flat.
+    let preview =
+      ctx.params?.get('tour') === 'park' && ctx.params?.get('save') === '0';
+    const off = events.on('run:started', reset);
+    const unpersist = ctx.run.persist('route', {
+      get: () => ({
+        ...money.snapshot(),
+        losses: crowd.hostiles.map((a) => [a.loot, a.done]),
+        stars: state.wanted,
+        arrived: info.arrived,
+      }),
+      set(data) {
+        if (!money.restore(data, state, state.neighbours?.earned)) return;
+        if (
+          Array.isArray(data.losses) &&
+          data.losses.length === crowd.hostiles.length
+        ) {
+          crowd.hostiles.forEach((a, i) => {
+            const entry = data.losses[i];
+            const loss = entry?.[0];
+            if (
+              Number.isInteger(loss) &&
+              loss >= 0 &&
+              loss <= (a.guard ? 3 : 2) &&
+              loss <= state.money
+            ) {
+              a.loot = loss;
+              a.done = entry[1] === true || loss > 0;
+              state.money -= loss;
+            }
+          });
+        }
+        info.paid = money.paid;
+        info.arrived = data.arrived === true;
+        crowd.resume(data.stars);
+        gates.forEach((_, i) => road.setGate(i, i < money.paid));
+        refresh();
+      },
+    });
+    const here = () => p.enabled && Math.abs(p.pos.y - streetY(p.pos)) < 1.75;
+    const demand = i => money.hasFavour(state)
+      ? 'CALL IN A FAVOUR · CROSS FREE'
+      : 'BRIBE PATROL · ' + tolls[i] + ' CR';
+    function nearby() {
+      if (!here()) return null;
+      const { s, lateral } = coords(p.pos);
+      if (s < 0 || s > length + 1) return null;
+      if (p.vehicle) {
+        const i = money.paid;
+        return i < 4 && Math.abs(gates[i] - s) < 2.9
+          ? { gate: i, text: demand(i) }
+          : null;
+      }
+      const shop = shops.find((k) => Math.abs(k.s - s) < 1.6 && lateral < -3.9);
+      const j = depots.findIndex(
+        (c) => Math.abs(c - s) < 1.75 && lateral > 9.65,
+      );
+      if (j >= 0 && money.jobs[j] < 2)
+        return {
+          pickup: j,
+          text:
+            'COLLECT ' +
+            items[j].toUpperCase() +
+            ' · ' +
+            shops[j].name.toUpperCase(),
+        };
+      if (shop) {
+        const n = shops.indexOf(shop);
+        return {
+          shop,
+          text:
+            money.jobs[n] === 2
+              ? 'DELIVER ' + items[n].toUpperCase() + ' · +' + fees[n] + ' CR'
+              : money.jobs[n] < 2
+                ? 'ASK ABOUT WORK · ' + fees[n] + ' CR'
+                : shop.prompt.toUpperCase(),
+        };
+      }
+      const i = money.paid;
+      if (i < 4 && Math.abs(gates[i] - s) < 2.9)
+        return { gate: i, text: demand(i) };
+      const c = money.caches.find(
+        (k) => !k.taken && Math.hypot(k.s - s, k.lane - lateral) < 2.35,
+      );
+      if (c) return { c, text: 'SELL SALVAGE · +' + c.value + ' CR' };
+      const text = crowd.prompt();
+      return text ? { text } : null;
+    }
+    this.prompt = () => nearby()?.text || null;
+    this.onInteract = () => {
+      const a = nearby();
+      if (!a) return false;
+      if (a.pickup != null) {
+        const j = a.pickup;
+        if (!money.collect(j)) return false;
+        ctx.sound.burst(870, 6, 0.09, 0.15);
+        hud.toast(
+          'Collected ' + items[j] + ' · Return to ' + shops[j].name,
+          3100,
+        );
+      } else if (a.c) {
+        if (money.take(a.c, state)) {
+          refresh();
+          ctx.sound.burst(980, 8, 0.07, 0.15);
+          hud.toast('Salvage sold · +' + a.c.value + ' CR', 1500);
+        }
+      } else if (a.gate != null) {
+        if (money.pay(a.gate, state)) {
+          road.setGate(a.gate, true);
+          info.paid = money.paid;
+          ctx.sound.burst(160, 3, 0.45, 0.32);
+          hud.toast('Gate released · Zone ' + (4 - a.gate), 2100);
+        } else
+          hud.toast(
+            'Short ' +
+              (tolls[a.gate] - state.money) +
+              ' CR · Help a neighbour to cross free',
+            2200,
+          );
+      } else if (a.shop) {
+        const j = shops.indexOf(a.shop),
+          result = money.visit(j, state);
+        const vendor = result + (5 - j);
+        speech.speak({ vendor, position: point(a.shop.s, -6) });
+        hud.toast(
+          (result === 'd' ? '+' + fees[j] + ' CR' : a.shop.name) +
+            ' · ' +
+            (speech.lines[vendor] || 'Keep moving towards the Lens.'),
+          3800,
+        );
+      } else return crowd.interact();
+      return true;
+    };
+    this.onKey = (_, e) =>
+      e.code === 'KeyQ' && !e.repeat && here() && crowd.attack();
+    this.update = (_, dt, time) => {
+      if (preview && ctx.run.active && p.enabled && state.awake) {
+        preview = false;
+        for (let i = 0; i < 2; i++) {
+          for (const c of money.caches)
+            if (c.s < gates[i] && c.s >= gates[i] - 19) money.take(c, state);
+          if (money.pay(i, state)) road.setGate(i, true);
+        }
+        info.paid = money.paid;
+        refresh();
+        seen = true;
+        p.pos.copy(point(1490));
+        p.vel.set(0, 0, 0);
+        p.yaw = 1.925;
+        p.pitch = -0.04;
+        p.grounded = true;
+        hud.toast('RAIN GARDENS · B to ride · V to change view', 4500);
+      }
+      if (state.lobby?.inside || state.driving?.highway) {
+        panel.hidden = true;
+        return;
+      }
+      road.update();
+      const { s, lateral } = coords(p.pos);
+      const active =
+        p.pos.y >= 62.5 &&
+        p.pos.y < 66 &&
+        s > -0.25 &&
+        (Math.abs(lateral) < 13 || isQuarter(s));
+
+      speech.update();
+      info.s = s;
+      district(s, money.jobs);
+      crowd.update(dt, time);
+      const roof =
+        p.pos.y >= 62.55 && p.pos.y < 66 && p.pos.x >= -0.3 && p.pos.x < 14;
+      const visible = (active || roof) && ctx.run.active;
+      panel.hidden = !visible;
+      if (!visible) return;
+      if (!seen) {
+        hud.toast('West exit · Take side streets to avoid patrols', 3900);
+        seen = true;
+      }
+      state.zone = money.zone(s);
+      const i = money.paid;
+      const fare = tolls[i] || 0;
+      info.favour = money.hasFavour(state);
+      const shop = shops.find((k) => Math.abs(k.s - s) < 12);
+      const dist = Math.ceil((gates[i] ?? length) - s);
+      if (s >= length - 5 && !info.arrived) {
+        info.arrived = true;
+        events.emit('lens:arrived');
+        hud.toast('ZONE 1 · You reached the Lens', 4000);
+      }
+      const guidance = !active
+        ? 'WEST BRIDGE  ·  LENS'
+        : shop
+          ? shop.name + '  ·  SIDE SHOP'
+          : i < 4
+            ? (info.favour ? 'FAVOUR · FREE' : 'BRIBE ' + fare + ' CR') + '  ·  ' + dist + ' M'
+            : 'LENS  ·  ' + Math.max(0, dist) + ' M';
+      const j = depots.findIndex(
+        (c, n) => n <= money.paid && Math.abs(s - c) < 48,
+      );
+      const work =
+        j < 0
+          ? ''
+          : money.jobs[j] === 2
+            ? 'RETURN ' +
+              items[j].toUpperCase() +
+              ' · ' +
+              shops[j].name.toUpperCase() +
+              ' · ' +
+              Math.ceil(Math.hypot(s - shops[j].s, lateral + 5)) +
+              ' M'
+            : money.jobs[j] === 1
+              ? 'COLLECT ' +
+                items[j].toUpperCase() +
+                ' · ' +
+                halls[j].toUpperCase() +
+                ' · ' +
+                Math.ceil(Math.hypot(s - depots[j], lateral - 11)) +
+                ' M'
+              : money.jobs[j] === 0
+                ? shops[j].name.toUpperCase() +
+                  ' · JOB ' +
+                  fees[j] +
+                  ' CR · ' +
+                  Math.ceil(Math.hypot(s - shops[j].s, lateral + 5)) +
+                  ' M'
+                : '';
+      const label =
+        'ZONE ' +
+        state.zone +
+        (p.vehicle ? '   T · EXIT' : s >= 5 ? '   B · BIKE' : '') +
+        '   ' +
+        state.money +
+        ' CR   ' +
+        '★'.repeat(state.wanted) +
+        '☆'.repeat(5 - state.wanted) +
+        '\n' +
+        (s >= 1360 && s <= 1640 ? 'ZONE 3  ·  RAIN GARDENS' : work || guidance);
+      if (last !== label) {
+        panel.textContent = last = label;
+      }
+    };
+    this.dispose = () => {
+      speech.dispose();
+      unpersist();
+      off();
+      panel.remove();
+      district.dispose();
+      road.dispose();
+      crowd.dispose();
+      root.removeFromParent();
+
+      const resources = new Set();
+      root.traverse((m) => {
+        if (m.geometry) resources.add(m.geometry);
+        if (m.material) resources.add(m.material);
+        if (m.isInstancedMesh) resources.add(m);
+      });
+      for (const r of resources) r.dispose();
+      delete state.route;
+      delete state.voices;
+    };
+  },
+});
