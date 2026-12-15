@@ -1,6 +1,6 @@
 # The west crossing
 
-Start a new run. Use E below the opening near the mattress. Follow the elevated bridge toward the gold ring. At the first amber crate, press E to sell its contents. Face the first resident a few steps farther on and use E again. Hold Shift to sprint. The crossing is about 3.14 km each way, just under six minutes of uninterrupted sprinting in game time. A short motor test can be run with `node --test scripts/zoneone/tests/route-run.mjs`.
+Start a new run. Use E below the opening near the mattress. Follow the elevated bridge toward the gold ring. At the first amber crate, press E to sell its contents. Face the first resident a few steps farther on and use E again. Hold Shift to sprint. The crossing is about 3.14 km each way, about twelve minutes of uninterrupted sprinting at 4.4 m/s in game time. Press B in the central lane to ride the courier bike or dismount. A short motor test can be run with `node --test scripts/zoneone/tests/route-run.mjs`.
 
 | Leaving | Toll in credits | Value per crate |
 | --- | ---: | ---: |
