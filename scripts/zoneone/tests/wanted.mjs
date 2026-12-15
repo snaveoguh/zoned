@@ -29,6 +29,7 @@ function build() {
   const root = new T.Group(),
     state = { zone: 5 },
     messages = [],
+    events = [],
     ends = [];
   const run = {
     active: true,
@@ -47,7 +48,7 @@ function build() {
       state,
       patchMaterial: (m) => m,
       layers: { EXTERIOR: 2 },
-      events: { emit() {} },
+      events: { emit: (name, data) => events.push([name, data]) },
       sound: { burst() {} },
       hud: { toast: (t) => messages.push(t) },
       run,
@@ -57,7 +58,7 @@ function build() {
   function advance(t) {
     for (let i = 0; i < Math.round(t * 30); i++) group.update(1 / 30, i / 30);
   }
-  return { player, root, state, run, messages, ends, group, advance };
+  return { player, root, state, run, messages, ends, events, group, advance };
 }
 test('resident dialogue never costs stars, contact requires a facing target and cannot repeat immediately', () => {
   const { player, state, messages, group, advance } = build();
@@ -110,4 +111,15 @@ test('instanced citizens stay finite within allocated buffers across the whole r
   assert.equal(group.attack(), false);
   group.dispose();
   assert.equal(root.children.length, 0);
+});
+test('conversation publishes a stable speaker ID and optional transcript', () => {
+  const { player, state, messages, events, group } = build();
+  state.voices = { 0: 'I’ll save your place.' };
+  group.interact();
+  assert.deepEqual(events[0], ['route:talk', { id: 0, guard: false }]);
+  assert.equal(messages[0], state.voices[0]);
+  player.pos.copy(point(gates[0] - 8, -1.6));
+  group.interact();
+  assert.deepEqual(events[1], ['route:talk', { id: 87, guard: true }]);
+  assert.match(messages[1], /Toll/);
 });

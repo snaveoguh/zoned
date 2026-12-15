@@ -11,7 +11,7 @@ const axis = point(1, 0).sub(point(0, 0));
 const deckHeight = point(0).y;
 const bearing = Math.atan2(axis.x, axis.z);
 
-function population() {
+export function population() {
   const actors = [];
   function add(home, lane, guard = false, stroll = false) {
     const i = actors.length;
@@ -337,7 +337,10 @@ export function people(ctx, root) {
         ? 'Identity flagged. Stand down.'
         : 'Stay away. I don’t want any trouble.';
     a.talk = 3;
-    ctx.hud.toast(line, 3000);
+    const id = actors.indexOf(a);
+    ctx.events?.emit('route:talk', { id, guard: a.guard });
+    const spoken = ctx.state.voices?.[id];
+    ctx.hud.toast(typeof spoken === 'string' ? spoken : line, 3000);
     return true;
   }
   function attack() {
