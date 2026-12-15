@@ -27,4 +27,8 @@ The main street branch also changes the core player ground query in player.js an
 
 ## Checks
 
-The focused smoke run with ONLY=levels,skyway printed ALL PASS at 224 × 126, q=low. All 137 Node tests passed including the complete simulated lap. The browser covered a shorter drive, the parking lockout at speed and returning to the same street.
+The full smoke run with all 27 browser checks printed ALL PASS at 224 × 126, q=low. All 137 Node tests passed including the complete simulated lap. The browser covered a shorter drive, the parking lockout at speed and returning to the same street.
+
+### Apartment frame samples
+
+With perf=1, gi=fast, q=low, dpr=1 and a 320 × 180 SwiftShader viewport, the same apartment view averaged 732.5 ms per frame on the driving build, 444.4 ms with graded streets and 503.9 ms with Halo and the glass towers. These short samples used 11 warm-up frames and 13 measured frames. Software rendering and variable host load make the differences noisy. No highway GPU timing was measured.
