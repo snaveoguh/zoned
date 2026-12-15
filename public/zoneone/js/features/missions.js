@@ -71,9 +71,10 @@ export function guidance(ctx) {
     where,
     !fare
       ? 'Reach the Lens.'
+      : run?.favour ? 'Use E at the patrol gate to call in a favour.'
       : state.money < fare
-        ? 'Earn credits from jobs or sell amber salvage.'
-        : 'Reach the next gate and pay the toll.',
+        ? 'Help a neighbour to cross free or collect amber salvage.'
+        : 'Bribe the patrol or earn a favour in a side street.',
   ];
 }
 registerSystem({

@@ -2,14 +2,14 @@
 
 Start a new run. Use E below the opening near the mattress. Follow the elevated bridge toward the gold ring. At the first amber crate, press E to sell its contents. Face the first resident a few steps farther on and use E again. Hold Shift to sprint. The crossing is about 3.14 km each way, about twelve minutes of uninterrupted sprinting at 4.4 m/s in game time. Press B in the central lane to ride the courier bike or dismount. A short motor test can be run with `node --test scripts/zoneone/tests/route-run.mjs`.
 
-| Leaving | Toll in credits | Value per crate |
+| Leaving | Patrol bribe in credits | Value per crate |
 | --- | ---: | ---: |
 | Zone 5 | 8 | 4 |
 | Zone 4 | 14 | 7 |
 | Zone 3 | 20 | 10 |
 | Zone 2 | 26 | 13 |
 
-Use E at each shutter. There are 17 finds. The last two before each crossing cover its fare. Return travel is free. The existing one-resume rule applies. Your cleared gates and collected crates determine your balance. Starting again clears them.
+Use E at each shutter. Each completed neighbourhood job buys one favour. The patrol lets you through for free if you have a favour. Otherwise it demands a bribe. Try Edda on the first right or Ivo on the first left. There are 17 finds. The last two before each crossing cover its fare. Return travel is free. The existing one-resume rule applies. Your cleared gates and collected crates determine your balance. Starting again clears them.
 
 E talks to a resident, a sentry or a vendor in one of five open shops. Q shoves a nearby pedestrian in front of you or a gate sentry. Each incident adds one star for a resident or two for a sentry. Nearby people react and sentries pursue locally. At five stars the run ends in arrest. A quiet period removes the first star after 14 seconds and one more every nine seconds.
 

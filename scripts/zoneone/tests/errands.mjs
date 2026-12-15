@@ -29,3 +29,20 @@ test('one run can cover every toll with work alone, including a resume while car
   assert.equal(e.collect(0), false);
   assert.equal(e.restore({ ...saved, jobs: [6] }, s), false);
 });
+
+test('a neighbour can waive one demand, even across save and reload', () => {
+  const e = economy([720, 1240, 1760, 2280]);
+  const s = {money: 5, neighbours: {done: ['reel']}};
+  assert.equal(e.pay(1, s), false);
+  assert.equal(e.pay(0, s), true);
+  assert.equal(s.money, 5);
+  const save = e.snapshot();
+  e.reset();
+  assert.equal(e.restore(save, s, 5), true);
+  assert.equal(s.money, 5);
+  assert.equal(e.pay(1, s), false);
+  assert.equal(e.restore({...save, favours:[0,0]}, s, 5), false);
+  s.neighbours.done.push('pump');
+  assert.equal(e.pay(1, s), true);
+  assert.equal(s.money, 5);
+});

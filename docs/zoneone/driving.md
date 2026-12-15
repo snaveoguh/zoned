@@ -9,7 +9,7 @@ From Floor 21, use E at the opening near the mattress. Maya goes up first. Face 
 | A / D | Steer, with less lock at speed |
 | Shift + W | Boost up to 126 km/h |
 | Space | Brake |
-| E | Pay at a closed gate |
+| E | Call in a favour or bribe the patrol |
 | V | Blend between bodycam and shoulder, or bonnet and chase in a car |
 | O | While stationary on the roof or central crossing, frame a seven-second skyline shot. Look around, move or press O to cancel |
 | H | Hide or show the HUD |

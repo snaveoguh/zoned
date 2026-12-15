@@ -95,7 +95,7 @@ registerSystem({
         line = work.use(n);
         ctx.sound.burst(info.ready ? 1050 : 520, 5, 0.15, 0.13);
       } else if (work.finish(j, state)) {
-        line = '+' + j.pay + ' CR · ' + j.thanks;
+        line = '+' + j.pay + ' CR · ' + j.thanks + (state.route?.paid < 4 ? ' · One free crossing' : '');
         ctx.sound.burst(840, 7, 0.16, 0.15);
         events.emit('neighbours:paid', { id: j.id, pay: j.pay });
       } else if (info.done.includes(j.id)) line = j.thanks;
