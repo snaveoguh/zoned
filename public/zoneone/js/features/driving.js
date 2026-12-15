@@ -275,7 +275,11 @@ registerSystem({
       dash.textContent =
         Math.round(status.speed * 3.6) +
         (ring
-          ? ' KM/H · ' + status.exit.name.toUpperCase() + ' ' + status.distance + ' M · Y RETURN'
+          ? ' KM/H · ' +
+            status.exit.name.toUpperCase() +
+            ' ' +
+            status.distance +
+            ' M · Y RETURN'
           : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
     }
     this.onKey = (_, e) => {

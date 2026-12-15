@@ -28,6 +28,7 @@ import './features/greenway.js';
 // h
 // i
 // j
+import './features/journey.js';
 // k
 // l
 import './features/lens-lobby.js';

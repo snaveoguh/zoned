@@ -31,8 +31,14 @@ function sign(i, advance) {
   c.fillStyle = '#ffffff';
   c.font = 'bold 75px sans-serif';
   c.fillText(names[i].toUpperCase(), 193, 145, 667);
-  c.font = 'bold 122px sans-serif';
-  c.fillText('↗', 871, 135);
+  c.lineWidth = 15;
+  c.beginPath();
+  c.moveTo(887, 135);
+  c.lineTo(970, 52);
+  c.moveTo(892, 52);
+  c.lineTo(970, 52);
+  c.lineTo(970, 130);
+  c.stroke();
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   return new T.MeshBasicMaterial({ map, color: new T.Color(1.85, 1.85, 1.85) });

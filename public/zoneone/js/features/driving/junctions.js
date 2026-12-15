@@ -34,11 +34,11 @@ export function landing(index, paid, gates, end) {
 export function flow(s, time, start = 0, x = 0, delays = new Map()) {
   const cars = [];
   for (const [lane, speed, count, offset] of [
-    [-10, 29, 54, 51],
-    [-6, 38, 51, 98],
+    [-10, 29, 82, 51],
+    [-6, 38, 77, 53],
     [-2, 41, 39, 226],
-    [6, 34, 52, 68],
-    [10, 25, 67, 29],
+    [6, 34, 80, 42],
+    [10, 25, 91, 38],
   ]) {
     const spacing = lap / count;
     let origin = start + offset + speed * time - (delays.get(lane) || 0);
