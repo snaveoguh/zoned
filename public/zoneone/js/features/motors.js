@@ -215,6 +215,22 @@ registerSystem({
     };
     const liveries = [0xcb2319, 0x158083, 0x82623c, 0x253457, 0xc7bda2];
     this.update = () => {
+      const trip = ctx.state.driving;
+      if (trip?.highway && camera) {
+        root.visible = false;
+        state.parked = 0;
+        const key = 'halo' + Math.floor(trip.metres / 100);
+        if (last === key) return;
+        const road = ctx.scene.getObjectByName('Halo expressway');
+        if (!road) return;
+        camera.position.copy(ctx.player.pos);
+        camera.position.y += 1.06;
+        road.updateWorldMatrix(true, true);
+        camera.update(ctx.renderer, road);
+        last = key;
+        state.probes++;
+        return;
+      }
       const { s } = coords(ctx.player.pos);
       const block = quarters.findIndex((q) => Math.abs(s - q - 47) < 49);
       root.visible =

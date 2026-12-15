@@ -6,10 +6,27 @@ export function advance(car, input, dt, constrain) {
       v = car.speed,
       abs = Math.abs(v);
     const stop = input.brake || input.gas * v < 0;
-    const accel = stop ? 18 : input.gas ? (input.sprint ? 11 : 7.5) : 1.55;
+    const accel = stop
+      ? 18
+      : input.gas
+        ? input.sprint
+          ? input.highway
+            ? 15
+            : 11
+          : 7.5
+        : 1.55;
     const target = input.brake
       ? 0
-      : input.gas * (input.gas < 0 ? 6 : input.sprint ? 35 : 24);
+      : input.gas *
+        (input.gas < 0
+          ? 6
+          : input.highway
+            ? input.sprint
+              ? 72
+              : 44
+            : input.sprint
+              ? 35
+              : 24);
     car.speed +=
       Math.sign(target - v) * Math.min(h * accel, Math.abs(target - v));
     const steer = (input.turn * 0.69) / (1 + 0.009 * v * v);
@@ -19,6 +36,10 @@ export function advance(car, input, dt, constrain) {
       Math.min(2.5, (Math.tan(car.steer) * v) / 2.29),
     );
     car.yaw += yawRate * h;
+    // Highway steering is relative to the lane tangent. Stabilise when
+    // releasing the stick, without changing the free steering in town.
+    if (input.highway && !input.turn && abs > 1)
+      car.yaw -= Math.sin(car.yaw) * Math.min(1, 3.2 * h);
     car.slip +=
       (yawRate * Math.min(1, abs / 10) * (input.brake ? 0.22 : 0.078) -
         car.slip) *

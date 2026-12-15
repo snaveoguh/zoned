@@ -1,3 +1,4 @@
+import {glassworks} from './city/glassworks.js';
 import { CEIL, FLAT, ROOF_HOLES } from '../build.js';
 import { aperture, portalVisible } from './city/portals.js';
 import { weather } from './city/weather.js';
@@ -469,6 +470,7 @@ registerSystem({
     hidden.forEach((m) => (m.visible = false));
     const old = exterior.blocks.material;
     exterior.blocks.material = populate(ctx, group, night);
+    const glass = glassworks(group,true);
     const disposeWeather = weather(group, night, clock);
     group.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
     scene.add(group);
@@ -565,6 +567,7 @@ registerSystem({
       exterior.blocks.material = old;
       ctx.camera.layers.enable(layer);
       mirror.dispose();
+      glass.dispose();
       disposeWeather();
       group.removeFromParent();
       group.traverse((m) => {
