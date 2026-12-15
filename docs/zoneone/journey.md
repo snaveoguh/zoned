@@ -25,3 +25,5 @@ The browser journey check starts at the first market, selects and cancels an exi
 [Before](shots/journey/before.png) · [After](shots/journey/after.png) · [First sign](shots/journey/approach.png) · HUD-free 1920 × 1080, low quality.
 
 The apartment sample at 320 × 180 with gi=fast, q=low, perf=1 and dpr=1 measured 485.6 ms/frame before and 200.9 after on Chromium SwiftShader. Each run used 11 warm-up frames and 13 timed frames. The highway was inactive. Host variance is high enough that these numbers cannot establish a speedup or predict GPU performance.
+
+[Route panel in the apartment](shots/journey/guide.png) at 1280 × 720 with the HUD visible.
