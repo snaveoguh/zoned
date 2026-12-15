@@ -17,3 +17,5 @@ The fluted piers, brass archive banks, orbital indicator, signs, terminal, effec
 [Approach](shots/lens-lobby/door.png) · [Chamber](shots/lens-lobby/lobby.png) · [Transfer record](shots/lens-lobby/record.png)
 
 The captures use HUD-free, fixed review cameras in Chromium at 1920 × 1080 with fast GI and low quality. The browser check in `scripts/zoneone/checks/lens-lobby.cjs` pays each toll using salvage and tests entry, the reader and return. The Node tests in `scripts/zoneone/tests/lens-lobby.mjs` cover the lift boundaries and reader range.
+
+The apartment smoke profile rounded the idle lobby update to 0.000 ms. With the player inside, 8,000 calls to the animation update in headless Chromium averaged 0.00185 ms each. This only measures the feature's CPU work and excludes rendering.
