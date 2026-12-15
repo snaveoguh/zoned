@@ -1,0 +1,626 @@
+{
+  "c0": {
+    "line": "See that scrap? It'll pay your first toll.",
+    "file": "c0.mp3",
+    "seconds": 2.433,
+    "zone": 5
+  },
+  "c1": {
+    "line": "Your dog's got better boots than me.",
+    "file": "c1.mp3",
+    "seconds": 2.36,
+    "zone": 5
+  },
+  "c2": {
+    "line": "Lost the whole ground floor overnight.",
+    "file": "c2.mp3",
+    "seconds": 2.308,
+    "zone": 5
+  },
+  "c3": {
+    "line": "Kitchen's up ahead. Follow your nose.",
+    "file": "c3.mp3",
+    "seconds": 2.422,
+    "zone": 5
+  },
+  "c4": {
+    "line": "Any spare wire? My kettle's gone again.",
+    "file": "c4.mp3",
+    "seconds": 2.349,
+    "zone": 5
+  },
+  "c5": {
+    "line": "Hold my place, will you?",
+    "file": "c5.mp3",
+    "seconds": 1.742,
+    "zone": 5
+  },
+  "c6": {
+    "line": "Been drying this shirt for three days.",
+    "file": "c6.mp3",
+    "seconds": 2.282,
+    "zone": 5
+  },
+  "c7": {
+    "line": "No, love. That's the drinking bucket.",
+    "file": "c7.mp3",
+    "seconds": 2.291,
+    "zone": 5
+  },
+  "c8": {
+    "line": "He said the lift was coming Tuesday.",
+    "file": "c8.mp3",
+    "seconds": 2.215,
+    "zone": 5
+  },
+  "c9": {
+    "line": "That used to be our playground.",
+    "file": "c9.mp3",
+    "seconds": 2.179,
+    "zone": 5
+  },
+  "c10": {
+    "line": "Got a leak right over my pillow.",
+    "file": "c10.mp3",
+    "seconds": 2.306,
+    "zone": 5
+  },
+  "c11": {
+    "line": "You'll get a credit for that copper.",
+    "file": "c11.mp3",
+    "seconds": 1.904,
+    "zone": 5
+  },
+  "c12": {
+    "line": "Half a tin each. That's your lot.",
+    "file": "c12.mp3",
+    "seconds": 2.274,
+    "zone": 5
+  },
+  "c13": {
+    "line": "Don't lean on that. It's mostly paint.",
+    "file": "c13.mp3",
+    "seconds": 2.522,
+    "zone": 5
+  },
+  "c14": {
+    "line": "Can you smell the salt up here?",
+    "file": "c14.mp3",
+    "seconds": 2.136,
+    "zone": 5
+  },
+  "c15": {
+    "line": "I slept through the pumps again.",
+    "file": "c15.mp3",
+    "seconds": 1.672,
+    "zone": 5
+  },
+  "c16": {
+    "line": "We used to walk to that school.",
+    "file": "c16.mp3",
+    "seconds": 1.814,
+    "zone": 5
+  },
+  "c17": {
+    "line": "First time I've seen a dog in weeks.",
+    "file": "c17.mp3",
+    "seconds": 2.463,
+    "zone": 5
+  },
+  "c18": {
+    "line": "Mum still calls it the high street.",
+    "file": "c18.mp3",
+    "seconds": 2.106,
+    "zone": 5
+  },
+  "c19": {
+    "line": "They're charging us for the rain now.",
+    "file": "c19.mp3",
+    "seconds": 2.344,
+    "zone": 5
+  },
+  "c20": {
+    "line": "Count your credits before you queue.",
+    "file": "c20.mp3",
+    "seconds": 2.056,
+    "zone": 5
+  },
+  "c21": {
+    "line": "Hear that hum? That's our clean water.",
+    "file": "c21.mp3",
+    "seconds": 2.65,
+    "zone": 4
+  },
+  "c22": {
+    "line": "You been sent for the night shift?",
+    "file": "c22.mp3",
+    "seconds": 1.859,
+    "zone": 4
+  },
+  "c23": {
+    "line": "My dad laid those pipes.",
+    "file": "c23.mp3",
+    "seconds": 1.949,
+    "zone": 4
+  },
+  "c24": {
+    "line": "Sump Works is just past the toll.",
+    "file": "c24.mp3",
+    "seconds": 2.148,
+    "zone": 4
+  },
+  "c25": {
+    "line": "Three alarms, and I'm still on my tea break.",
+    "file": "c25.mp3",
+    "seconds": 2.863,
+    "zone": 4
+  },
+  "c26": {
+    "line": "You can feel the pump through your heels.",
+    "file": "c26.mp3",
+    "seconds": 2.112,
+    "zone": 4
+  },
+  "c27": {
+    "line": "They've painted over the flood marks.",
+    "file": "c27.mp3",
+    "seconds": 2.725,
+    "zone": 4
+  },
+  "c28": {
+    "line": "Try getting that smell out of wool.",
+    "file": "c28.mp3",
+    "seconds": 2.287,
+    "zone": 4
+  },
+  "c29": {
+    "line": "I mend seals. Mostly with my thumbs.",
+    "file": "c29.mp3",
+    "seconds": 2.583,
+    "zone": 4
+  },
+  "c30": {
+    "line": "It's quieter here on Sundays.",
+    "file": "c30.mp3",
+    "seconds": 2.111,
+    "zone": 4
+  },
+  "c31": {
+    "line": "Filter's new. Water's still brown.",
+    "file": "c31.mp3",
+    "seconds": 2.493,
+    "zone": 4
+  },
+  "c32": {
+    "line": "We're down a fitter this evening.",
+    "file": "c32.mp3",
+    "seconds": 2.163,
+    "zone": 4
+  },
+  "c33": {
+    "line": "I've got another six hours of this.",
+    "file": "c33.mp3",
+    "seconds": 2.134,
+    "zone": 4
+  },
+  "c34": {
+    "line": "Leave a message at Relay Nine.",
+    "file": "c34.mp3",
+    "seconds": 2.21,
+    "zone": 3
+  },
+  "c35": {
+    "line": "I swear that's my old number.",
+    "file": "c35.mp3",
+    "seconds": 2.09,
+    "zone": 3
+  },
+  "c36": {
+    "line": "I've been waiting on a call from Five.",
+    "file": "c36.mp3",
+    "seconds": 2.246,
+    "zone": 3
+  },
+  "c37": {
+    "line": "Give it a minute. The line's busy.",
+    "file": "c37.mp3",
+    "seconds": 2.45,
+    "zone": 3
+  },
+  "c38": {
+    "line": "Can you hear singing on that wire?",
+    "file": "c38.mp3",
+    "seconds": 2.143,
+    "zone": 3
+  },
+  "c39": {
+    "line": "A week's wages for a private line.",
+    "file": "c39.mp3",
+    "seconds": 2.354,
+    "zone": 3
+  },
+  "c40": {
+    "line": "We still get post for the last tenant.",
+    "file": "c40.mp3",
+    "seconds": 2.355,
+    "zone": 3
+  },
+  "c41": {
+    "line": "My sister's on the other end of that.",
+    "file": "c41.mp3",
+    "seconds": 2.73,
+    "zone": 3
+  },
+  "c42": {
+    "line": "I miss the click when you hang up.",
+    "file": "c42.mp3",
+    "seconds": 2.05,
+    "zone": 3
+  },
+  "c43": {
+    "line": "They print the messages on real paper.",
+    "file": "c43.mp3",
+    "seconds": 2.923,
+    "zone": 3
+  },
+  "c44": {
+    "line": "You can hear the trains through the receiver.",
+    "file": "c44.mp3",
+    "seconds": 2.285,
+    "zone": 3
+  },
+  "c45": {
+    "line": "Haven't heard that accent since school.",
+    "file": "c45.mp3",
+    "seconds": 2.147,
+    "zone": 3
+  },
+  "c46": {
+    "line": "Everyone wants the evening slot.",
+    "file": "c46.mp3",
+    "seconds": 2.149,
+    "zone": 3
+  },
+  "c47": {
+    "line": "You'd think they'd put a bench here.",
+    "file": "c47.mp3",
+    "seconds": 2.066,
+    "zone": 3
+  },
+  "c48": {
+    "line": "Tell them I'm running late.",
+    "file": "c48.mp3",
+    "seconds": 1.916,
+    "zone": 3
+  },
+  "c49": {
+    "line": "Fresh water? Try Orchid House.",
+    "file": "c49.mp3",
+    "seconds": 2.188,
+    "zone": 2
+  },
+  "c50": {
+    "line": "Careful. The tiles get slick after watering.",
+    "file": "c50.mp3",
+    "seconds": 2.647,
+    "zone": 2
+  },
+  "c51": {
+    "line": "They mist the roots every hour.",
+    "file": "c51.mp3",
+    "seconds": 2.097,
+    "zone": 2
+  },
+  "c52": {
+    "line": "I'd forgotten what soil smells like.",
+    "file": "c52.mp3",
+    "seconds": 2.559,
+    "zone": 2
+  },
+  "c53": {
+    "line": "That little pot cost more than my coat.",
+    "file": "c53.mp3",
+    "seconds": 2.804,
+    "zone": 2
+  },
+  "c54": {
+    "line": "White flowers are for the morning shift.",
+    "file": "c54.mp3",
+    "seconds": 2.247,
+    "zone": 2
+  },
+  "c55": {
+    "line": "My first week here, I whispered.",
+    "file": "c55.mp3",
+    "seconds": 2.126,
+    "zone": 2
+  },
+  "c56": {
+    "line": "We've got hot water on both taps.",
+    "file": "c56.mp3",
+    "seconds": 2.051,
+    "zone": 2
+  },
+  "c57": {
+    "line": "That's a real leaf in my tea.",
+    "file": "c57.mp3",
+    "seconds": 2.287,
+    "zone": 2
+  },
+  "c58": {
+    "line": "They won't let us hang washing outside.",
+    "file": "c58.mp3",
+    "seconds": 2.535,
+    "zone": 2
+  },
+  "c59": {
+    "line": "See the roots growing through the grille?",
+    "file": "c59.mp3",
+    "seconds": 2.074,
+    "zone": 2
+  },
+  "c60": {
+    "line": "We get a different scent every month.",
+    "file": "c60.mp3",
+    "seconds": 2.416,
+    "zone": 2
+  },
+  "c61": {
+    "line": "Is that mud on your collar?",
+    "file": "c61.mp3",
+    "seconds": 2.007,
+    "zone": 2
+  },
+  "c62": {
+    "line": "The gardener comes all the way from Four.",
+    "file": "c62.mp3",
+    "seconds": 2.495,
+    "zone": 2
+  },
+  "c63": {
+    "line": "Crown Gardens. Lovely at this hour.",
+    "file": "c63.mp3",
+    "seconds": 2.306,
+    "zone": 1
+  },
+  "c64": {
+    "line": "The salon takes appointments downstairs.",
+    "file": "c64.mp3",
+    "seconds": 2.438,
+    "zone": 1
+  },
+  "c65": {
+    "line": "They're serving pears with the skin on.",
+    "file": "c65.mp3",
+    "seconds": 2.661,
+    "zone": 1
+  },
+  "c66": {
+    "line": "I asked for a room facing the Lens.",
+    "file": "c66.mp3",
+    "seconds": 2.094,
+    "zone": 1
+  },
+  "c67": {
+    "line": "Darling, have you seen my gloves?",
+    "file": "c67.mp3",
+    "seconds": 1.935,
+    "zone": 1
+  },
+  "c68": {
+    "line": "They moved our table into the sun.",
+    "file": "c68.mp3",
+    "seconds": 2.057,
+    "zone": 1
+  },
+  "c69": {
+    "line": "I had the whole terrace to myself.",
+    "file": "c69.mp3",
+    "seconds": 2.273,
+    "zone": 1
+  },
+  "c70": {
+    "line": "These shoes have never seen rain.",
+    "file": "c70.mp3",
+    "seconds": 2.189,
+    "zone": 1
+  },
+  "c71": {
+    "line": "I prefer the old gold fittings.",
+    "file": "c71.mp3",
+    "seconds": 2.315,
+    "zone": 1
+  },
+  "c72": {
+    "line": "It takes two people to polish that.",
+    "file": "c72.mp3",
+    "seconds": 2.149,
+    "zone": 1
+  },
+  "c73": {
+    "line": "They change the flowers before they wilt.",
+    "file": "c73.mp3",
+    "seconds": 2.74,
+    "zone": 1
+  },
+  "c74": {
+    "line": "Apparently the view costs extra.",
+    "file": "c74.mp3",
+    "seconds": 2.402,
+    "zone": 1
+  },
+  "c75": {
+    "line": "I thought the lower decks were empty.",
+    "file": "c75.mp3",
+    "seconds": 1.919,
+    "zone": 1
+  },
+  "c76": {
+    "line": "Our guest bath overlooks the gardens.",
+    "file": "c76.mp3",
+    "seconds": 2.426,
+    "zone": 1
+  },
+  "c77": {
+    "line": "My driver was meant to meet me here.",
+    "file": "c77.mp3",
+    "seconds": 2.142,
+    "zone": 1
+  },
+  "c78": {
+    "line": "I can hear a fountain. Can you?",
+    "file": "c78.mp3",
+    "seconds": 2.152,
+    "zone": 1
+  },
+  "c79": {
+    "line": "No, that's silk. Feel the lining.",
+    "file": "c79.mp3",
+    "seconds": 2.111,
+    "zone": 1
+  },
+  "c80": {
+    "line": "We had strawberries in December.",
+    "file": "c80.mp3",
+    "seconds": 1.864,
+    "zone": 1
+  },
+  "c81": {
+    "line": "The mist looks quite pretty from here.",
+    "file": "c81.mp3",
+    "seconds": 2.324,
+    "zone": 1
+  },
+  "c82": {
+    "line": "They've put my name on the wrong glass.",
+    "file": "c82.mp3",
+    "seconds": 2.27,
+    "zone": 1
+  },
+  "c83": {
+    "line": "How did you get a dog up here?",
+    "file": "c83.mp3",
+    "seconds": 2.019,
+    "zone": 1
+  },
+  "c84": {
+    "line": "I was promised complete privacy.",
+    "file": "c84.mp3",
+    "seconds": 2.095,
+    "zone": 1
+  },
+  "c85": {
+    "line": "We dine when the Lens goes dark.",
+    "file": "c85.mp3",
+    "seconds": 2.246,
+    "zone": 1
+  },
+  "c86": {
+    "line": "This is as close as they let us.",
+    "file": "c86.mp3",
+    "seconds": 2.009,
+    "zone": 1
+  },
+  "c88": {
+    "line": "Short on credits? Check behind you for scrap.",
+    "file": "c88.mp3",
+    "seconds": 2.531,
+    "zone": 5
+  },
+  "c91": {
+    "line": "You'll need your fare for the next ring.",
+    "file": "c91.mp3",
+    "seconds": 1.979,
+    "zone": 4
+  },
+  "c94": {
+    "line": "Mind the queue. Some of us work here.",
+    "file": "c94.mp3",
+    "seconds": 2.302,
+    "zone": 3
+  },
+  "c97": {
+    "line": "Beyond that gate, even the rain smells expensive.",
+    "file": "c97.mp3",
+    "seconds": 3.242,
+    "zone": 2
+  },
+  "v1": {
+    "line": "An audience? I'll see if you're on the list.",
+    "file": "v1.mp3",
+    "seconds": 2.495,
+    "zone": 1
+  },
+  "v2": {
+    "line": "Fresh water. Go on, fill your bottle.",
+    "file": "v2.mp3",
+    "seconds": 2.173,
+    "zone": 2
+  },
+  "v3": {
+    "line": "Relay Nine. Who are you trying to reach?",
+    "file": "v3.mp3",
+    "seconds": 2.385,
+    "zone": 3
+  },
+  "v4": {
+    "line": "Feel that rattle? Pump's running on grit.",
+    "file": "v4.mp3",
+    "seconds": 2.718,
+    "zone": 4
+  },
+  "v5": {
+    "line": "Here. Hot broth. Mind your fingers.",
+    "file": "v5.mp3",
+    "seconds": 2.48,
+    "zone": 5
+  },
+  "g87": {
+    "line": "Please have your toll credits ready.",
+    "file": "g87.mp3",
+    "seconds": 2.152,
+    "zone": 5
+  },
+  "g89": {
+    "line": "Keep the crossing clear, please.",
+    "file": "g89.mp3",
+    "seconds": 2.046,
+    "zone": 4
+  },
+  "g90": {
+    "line": "One at a time through the barrier.",
+    "file": "g90.mp3",
+    "seconds": 1.905,
+    "zone": 4
+  },
+  "g92": {
+    "line": "Welcome to Relay Row. Keep moving.",
+    "file": "g92.mp3",
+    "seconds": 2.547,
+    "zone": 3
+  },
+  "g93": {
+    "line": "Visiting the galleries? Pay here.",
+    "file": "g93.mp3",
+    "seconds": 2.193,
+    "zone": 3
+  },
+  "g95": {
+    "line": "Step off the threshold, please.",
+    "file": "g95.mp3",
+    "seconds": 2.251,
+    "zone": 2
+  },
+  "g96": {
+    "line": "Crown Gardens. Final toll.",
+    "file": "g96.mp3",
+    "seconds": 2.109,
+    "zone": 2
+  },
+  "g98": {
+    "line": "No waiting on the marble, thank you.",
+    "file": "g98.mp3",
+    "seconds": 2.391,
+    "zone": 1
+  }
+}

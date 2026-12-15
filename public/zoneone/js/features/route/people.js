@@ -336,11 +336,11 @@ export function people(ctx, root) {
       line = a.guard
         ? 'Identity flagged. Stand down.'
         : 'Stay away. I don’t want any trouble.';
-    a.talk = 3;
+    a.talk = 3.7;
     const id = actors.indexOf(a);
     ctx.events?.emit('route:talk', { id, guard: a.guard });
     const spoken = ctx.state.voices?.[id];
-    ctx.hud.toast(typeof spoken === 'string' ? spoken : line, 3000);
+    ctx.hud.toast(typeof spoken === 'string' ? spoken : line, 3700);
     return true;
   }
   function attack() {
