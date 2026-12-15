@@ -123,6 +123,18 @@ registerSystem({
     reset();
     ctx.scene.add(dog);
     const off = ctx.events.on('run:started', reset);
+    const regroup = () => {
+      if (ctx.player.pos.y < ctx.O.y + 2.6) return;
+      trail.length = route.length = 0;
+      carrying = state.sit = false;
+      state.roof = true;
+      dog.position.copy(ctx.player.pos);
+      dog.position.x += .48;
+      dog.position.y += .008;
+      contact.visible = true;
+    };
+    const resume = ctx.events.on('run:resumed', regroup);
+    let inArchive=false;
     ctx.hud.addKeyHint('K Maya sit / follow');
     Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
@@ -211,6 +223,10 @@ registerSystem({
     };
     this.update = (_, dt, time) => {
       if (!mixer) return;
+      if (!!ctx.state.lobby?.inside !== inArchive) {
+        inArchive=!!ctx.state.lobby?.inside;
+        regroup();
+      }
       if (ctx.state.awake) awake += dt;
       pet = Math.max(0, pet - dt);
       const pos = dog.position,
@@ -331,6 +347,7 @@ registerSystem({
     this.dispose = () => {
       gone = true;
       off();
+      resume();
       mixer?.stopAllAction();
       dog.removeFromParent();
       dog.traverse((m) => {

@@ -2,6 +2,7 @@ import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import {
   depots,
+  isQuarter,
   buildPath,
   point,
   coords,
@@ -63,7 +64,12 @@ registerSystem({
       crowd = people(ctx, root);
     const money = economy(gates),
       refresh = salvage(money.caches, root);
-    const info = (state.route = { s: 0, paid: 0, arrived: false });
+    const info = (state.route = {
+      s: 0,
+      paid: 0,
+      arrived: false,
+      hostiles: crowd.hostiles,
+    });
     const panel = hud.addPanel(document.createElement('div'), { slot: 'tr' });
     panel.style.cssText =
       'color:#ffe8ca;font:600 12px/1.65 monospace;letter-spacing:.05em;white-space:pre-line;padding:8px 12px;background:#090f13cc;border-left:2px solid #e59b50;text-shadow:0 1px 3px #000';
@@ -91,11 +97,31 @@ registerSystem({
     const unpersist = ctx.run.persist('route', {
       get: () => ({
         ...money.snapshot(),
+        losses: crowd.hostiles.map((a) => [a.loot, a.done]),
         stars: state.wanted,
         arrived: info.arrived,
       }),
       set(data) {
-        if (!money.restore(data, state)) return;
+        if (!money.restore(data, state, state.neighbours?.earned)) return;
+        if (
+          Array.isArray(data.losses) &&
+          data.losses.length === crowd.hostiles.length
+        ) {
+          crowd.hostiles.forEach((a, i) => {
+            const entry = data.losses[i];
+            const loss = entry?.[0];
+            if (
+              Number.isInteger(loss) &&
+              loss >= 0 &&
+              loss <= (a.guard ? 3 : 2) &&
+              loss <= state.money
+            ) {
+              a.loot = loss;
+              a.done = entry[1] === true || loss > 0;
+              state.money -= loss;
+            }
+          });
+        }
         info.paid = money.paid;
         info.arrived = data.arrived === true;
         crowd.resume(data.stars);
@@ -208,10 +234,17 @@ registerSystem({
         p.grounded = true;
         hud.toast('RAIN GARDENS · B to ride · V to change view', 4500);
       }
+      if (state.lobby?.inside) {
+        panel.hidden = true;
+        return;
+      }
       road.update();
       const { s, lateral } = coords(p.pos);
       const active =
-        p.pos.y >= 62.5 && p.pos.y < 66 && s > -0.25 && Math.abs(lateral) < 13;
+        p.pos.y >= 62.5 &&
+        p.pos.y < 66 &&
+        s > -0.25 &&
+        (Math.abs(lateral) < 13 || isQuarter(s));
 
       speech.update();
       info.s = s;
@@ -223,10 +256,7 @@ registerSystem({
       panel.hidden = !visible;
       if (!visible) return;
       if (!seen) {
-        hud.toast(
-          'West bridge · Sell amber salvage with E to pay the tolls',
-          3900,
-        );
+        hud.toast('West exit · Take side streets to avoid patrols', 3900);
         seen = true;
       }
       state.zone = money.zone(s);

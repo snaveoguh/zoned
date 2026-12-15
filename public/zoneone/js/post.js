@@ -64,6 +64,15 @@ void main() {
     float vis = 1.0;
     if (all(greaterThan(s, vec3(0.))) && all(lessThan(s, vec3(1.)))) vis = step(s.z - 0.0015, texture(tSun, s.xy).x);
     float k = dens(p);
+    // Low, drifting vapour. The wind shears upper layers while the gate
+    // lights colour the haze along the raised streets.
+    if(p.y>62.7 && p.y<71. && p.x< -1. && camPos.y>62.7 && camPos.y<71.){
+      float plume = n3(p*vec3(.23,.48,.24)+vec3(time*.19,-time*.14,time*.09));
+      float mist = .071*smoothstep(.39,.8,plume)*exp(-.61*(p.y-62.7));
+      vec3 tint = mix(vec3(.094,.32,.46),vec3(.68,.19,.082),smoothstep(-.7,.7,sin(.28*p.x+.19*p.z)));
+      S += T * tint * mist * dt;
+      T *= exp(-mist*dt);
+    }
     S += T * k * (vis * sunCol * ph + ambCol) * dt;
     T *= exp(-k * dt);
   }
@@ -145,6 +154,54 @@ void main() {
 const FINAL_FS = FINITE + /* glsl */`
 uniform sampler2D tHdr, tFog, tBloom, tExp; uniform float bloomK, time, grain, distort, ca, vig, fade, thirst, hit;
 uniform vec2 res;
+uniform sampler2D streetDepth;
+uniform mat4 streetProj, streetInv;
+uniform mat3 streetWorld;
+uniform vec3 streetEye;
+uniform float streetWet;
+// Reconstruct the flat deck in view space. March reflected rays only over
+// nearby wet pavement, rejecting foreground silhouettes and screen edges.
+float wetNoise(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  vec4 h=fract(vec4(i.x,i.x+1.,i.x,i.x+1.)*.1031+vec4(i.y,i.y,i.y+1.,i.y+1.)*.1977);
+  h=fract((h+19.19)*h*93.13);
+  return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+}
+vec3 street(vec2 uv, vec3 base){
+  float depth=texture(streetDepth,uv).r;
+  vec4 vp=streetInv*vec4(uv*2.-1.,depth*2.-1.,1.);
+  vec3 v=vp.xyz/max(vp.w,.00001);
+  vec3 pos=streetWorld*v+streetEye;
+  float along=dot(pos.xz-vec2(-.3,7.),vec2(-.938,.346));
+  if(abs(pos.y-62.75)>.044 || v.z< -32. || along<1. || (along>1360.&&along<1640.))return base;
+  float film=wetNoise(pos.xz*.67)+.43*wetNoise(pos.xz*2.4);
+  float gloss=smoothstep(.27,.92,film);
+  if(gloss<.04)return base;
+  vec2 micro=vec2(wetNoise(pos.xz*vec2(29.,9.)),wetNoise(pos.zx*vec2(18.,52.)))-.5;
+  vec3 normal=transpose(streetWorld)*normalize(vec3(micro.x*.041,1.,micro.y*.026));
+  vec3 dir=reflect(normalize(v),normal);
+  float t=.08, last=.045;
+  for(int i=0;i<16;i++){
+    t=t*1.29+.056;
+    vec3 q=v+dir*t;
+    vec4 clip=streetProj*vec4(q,1.);
+    vec2 u=clip.xy/max(clip.w,.01)*.5+.5;
+    vec2 edge=min(u,1.-u);
+    if(min(edge.x,edge.y)<.002 || clip.w<.04)break;
+    float z=texture(streetDepth,u).r;
+    float rz=streetProj[3].z/(2.*z-1.+streetProj[2].z);
+    float gap=clip.w-rz;
+    if(gap>0. && gap<.14+(t-last)*1.3){
+      float fade=smoothstep(.002,.09,min(edge.x,edge.y))*(1.-smoothstep(9.,22.,t));
+      float f=1.-clamp(dot(normalize(-v),normal),0.,1.);
+      vec3 light=finiteLight(texture(tHdr,u).rgb);
+      return mix(base,min(light,vec3(4.)),fade*gloss*(.11+.39*f*f)*streetWet);
+    }
+    last=t;
+  }
+  return base;
+}
 vec3 agx(vec3 c) {
   const mat3 inM = mat3(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859);
   const mat3 outM = mat3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
@@ -182,6 +239,7 @@ void main() {
 #else
   vec3 c = scene(uv);
 #endif
+  if(streetWet>0.) c=street(uv,c);
   float e = texture(tExp, vec2(.5)).x;
   c = finiteLight(c) * e;
   // sensor: slight lift in shadows, cooler blacks (cheap CMOS)
@@ -242,6 +300,8 @@ export class Post {
     this.lum = pass(LUM_FS, { t: { value: null }, fog: { value: null }, first: { value: 0 } });
     this.adapt = pass(ADAPT_FS, { avg: { value: null }, prev: { value: null }, dt: { value: 0 }, ev: { value: 0 }, speed: { value: 1.4 }, init: { value: 1 } });
     this.final = pass(FINAL_FS, {
+      streetDepth: { value: null }, streetEye: {value:new THREE.Vector3()}, streetWorld:{value:new THREE.Matrix3()},
+      streetProj:{value:new THREE.Matrix4()}, streetInv:{value:new THREE.Matrix4()}, streetWet:{value:0},
       tHdr: { value: null }, tFog: { value: null }, tBloom: { value: null }, tExp: { value: null }, bloomK: { value: 0.03 },
       time: { value: 0 }, grain: { value: 0.035 }, distort: { value: 0.11 }, ca: { value: 0.006 }, vig: { value: 0.55 },
       fade: { value: 0 }, thirst: { value: 0 }, hit: { value: 0 }, res: { value: new THREE.Vector2() },
@@ -347,6 +407,12 @@ export class Post {
     P && P.mark('exposure');
     // final
     const u = this.final.u;
+    u.streetDepth.value = this.hdr.depthTexture;
+    u.streetEye.value.copy(camera.position);
+    u.streetWorld.value.setFromMatrix4(camera.matrixWorld);
+    u.streetProj.value.copy(camera.projectionMatrix);
+    u.streetInv.value.copy(camera.projectionMatrixInverse);
+    u.streetWet.value = camera.position.x < -.3 && camera.position.y>62.77 && camera.position.y<69 && this.reflections!==false ? 1 : 0;
     u.tHdr.value = hdrTex; u.tFog.value = this.fogA.texture; u.tBloom.value = this.bloomU[0].texture;
     u.tExp.value = this.expRT[ni].texture; u.time.value = time;
     this._draw(this.final, null);

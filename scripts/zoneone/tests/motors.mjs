@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+// Mirror index.html's import map without installing another Three build.
+const base = new URL('../../../public/zoneone/vendor/', import.meta.url).href;
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(`
+  export function resolve(id,ctx,next){
+    if(id==='three')return next('${base}three.module.min.js',ctx);
+    if(id.startsWith('three/addons/'))return next('${base}'+id.slice(6),ctx);
+    return next(id,ctx);
+  }
+`),
+);
+const { coupe } = await import('../../../public/zoneone/js/features/motors/coupe.js');
+test('courier fits the side bay, rests on the deck and batches all rigid parts', () => {
+ const geometry = coupe();
+ geometry.computeBoundingBox();
+ const {min,max} = geometry.boundingBox;
+ const triangles = geometry.index.count / 3;
+ console.log('courier triangles',triangles);
+ assert.ok(max.x<.96&&min.x>-.96);
+ assert.ok(min.y>=0&&min.y<.01&&max.y>1.25);
+ assert.ok(max.z<1.94&&min.z> -1.94);
+ assert.ok(triangles<20000);
+ const channels=new Set(geometry.attributes.finish.array);
+ assert.deepEqual([...channels].sort(),[0,1,2,3,4]);
+ for(const attr of Object.values(geometry.attributes))assert.ok(attr.array.every(Number.isFinite));
+ geometry.dispose();
+});

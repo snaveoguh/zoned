@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { point, coords, gates, length } from './path.js';
+import { pursue } from './pursuit.js';
+import { quarters, point, coords, gates, length } from './path.js';
 
 const { clamp } = T.MathUtils;
 const coats = [0x734831, 0x636255, 0xac642a, 0x335059, 0x524744, 0x502c31];
@@ -225,7 +226,7 @@ export function people(ctx, root) {
     part(box, soot, 0, y + 0.1, 0.496, 0.364, 0.239, 0.24);
     part(
       light,
-      state.wanted ? hot : cold,
+      state.wanted || a.active ? hot : cold,
       0.08 * Math.sin(2 * t),
       y + 0.132,
       0.622,
@@ -261,8 +262,39 @@ export function people(ctx, root) {
     state.wanted = clamp(n, 0, 5);
     state.heat = state.wanted / 5;
   }
+  const hostiles = [];
   function reset() {
     actors = population();
+    hostiles.length = 0;
+    for (const [i, q] of quarters.entries()) {
+      for (const guard of [true, false]) {
+        if (guard && i % 2 && q < gates[2]) continue;
+        const id = actors.findIndex((a) => a.guard === guard);
+        const home = q + (guard ? 35 : 56),
+          lane = guard ? 0 : i % 2 ? 14 : -14;
+        const a = {
+          ...actors[id],
+          id: 'street-' + i + (guard ? '-g' : '-c'),
+          voice: id,
+          home,
+          s: home,
+          lane,
+          street: lane,
+          low: home - 10,
+          high: home + 10,
+          height: guard ? 1.33 : 1,
+          coat: coats[i % coats.length],
+          active: false,
+          pos: point(home, lane),
+          stun: 0,
+          contact: 0,
+          loot: 0,
+          done: false,
+        };
+        actors.push(a);
+        hostiles.push(a);
+      }
+    }
     cooldown = quiet = deadline = 0;
     wanted(0);
     for (const b of batches) b.count = 0;
@@ -272,7 +304,7 @@ export function people(ctx, root) {
     if (!ctx.run.active || ctx.run.dying || !p.enabled || deadline > 0)
       return false;
     const { s, lateral } = coords(p.pos);
-    if (s < 0 || Math.abs(lateral) > 4 || Math.abs(p.pos.y - deckHeight) > 1.2)
+    if (s < 0 || Math.abs(lateral) > 33 || Math.abs(p.pos.y - deckHeight) > 1.2)
       return false;
     let target = null,
       best = 2.6;
@@ -337,7 +369,7 @@ export function people(ctx, root) {
         ? 'Identity flagged. Stand down.'
         : 'Stay away. I don’t want any trouble.';
     a.talk = 3.7;
-    const id = actors.indexOf(a);
+    const id = a.voice ?? actors.indexOf(a);
     ctx.events?.emit('route:talk', {
       id,
       guard: a.guard,
@@ -354,10 +386,11 @@ export function people(ctx, root) {
     const { s } = coords(p.pos);
     cooldown = 0.58;
     quiet = 14;
-    wanted(state.wanted + (target.guard ? 2 : 1));
+    if (target.active) target.stun = 3;
+    else wanted(state.wanted + (target.guard ? 2 : 1));
     target.recoil = 1;
     for (const a of actors) if (Math.abs(a.s - s) < 16) a.alarm = 4.2;
-    const id = actors.indexOf(target);
+    const id = target.voice ?? actors.indexOf(target);
     ctx.events.emit('route:talk', {
       id,
       guard: target.guard,
@@ -392,7 +425,23 @@ export function people(ctx, root) {
     }
     for (const b of batches) b.count = 0;
     for (const a of actors) {
-      if (Math.abs(s - a.home) > 101) continue;
+      if (Math.abs(s - a.home) > 101) {
+        if (a.pos) a.active = false;
+        continue;
+      }
+      const prev = a.s;
+      if (a.pos) {
+        if (ctx.run.active && dt > 0)
+          pursue(
+            a,
+            Math.abs(p.pos.y - deckHeight) < 1.75 ? s : -500,
+            lateral,
+            dt,
+            state,
+            ctx.hud.toast,
+          );
+        a.pos.copy(point(a.s, a.lane));
+      }
       const near = Math.abs(p.pos.y - deckHeight) < 3 && Math.abs(lateral) < 5;
       a.recoil = Math.max(0, a.recoil - dt * 2.6);
       a.alarm = Math.max(0, a.alarm - dt);
@@ -408,8 +457,7 @@ export function people(ctx, root) {
         if (a.s <= a.low + 0.02) a.facing = 1;
         speed = a.facing * 1.16;
       } else speed = clamp(a.home - a.s, -1, 1);
-      const prev = a.s;
-      a.s = clamp(a.s + speed * dt, a.low, a.high);
+      if (!a.pos) a.s = clamp(a.s + speed * dt, a.low, a.high);
       a.speed = dt > 0 ? (a.s - prev) / dt : a.speed;
       a.phase += Math.abs(a.s - prev) * (a.guard ? 7 : 4.34);
       const face =
@@ -418,7 +466,7 @@ export function people(ctx, root) {
           : Math.abs(a.speed) > 0.05
             ? Math.sign(a.speed)
             : a.facing;
-      const talking = a.talk > 0 && a.alarm === 0 && near;
+      const talking = a.active || (a.talk > 0 && a.alarm === 0 && near);
       const to =
         (talking
           ? Math.atan2(lateral - a.lane, s - a.s)
@@ -430,6 +478,7 @@ export function people(ctx, root) {
       if (Math.abs(s - a.s) > 95) continue;
       base.makeRotationY(bearing + a.heading);
       base.scale(obj.scale.setScalar(a.height));
+      if (a.stun > 0) base.scale(obj.scale.set(1, 0.42, 1));
       base.setPosition(point(a.s, a.lane));
       part(shadow, 0, 0, 0.023, 0, 0.68, 0.3, a.guard ? 1.17 : 0.53);
       if (a.guard) guard(a, time);
@@ -455,5 +504,5 @@ export function people(ctx, root) {
     wanted(Number.isInteger(stars) ? clamp(stars, 0, 4) : 0);
     quiet = 14;
   }
-  return { attack, prompt, interact, reset, resume, update, dispose };
+  return { hostiles, attack, prompt, interact, reset, resume, update, dispose };
 }
