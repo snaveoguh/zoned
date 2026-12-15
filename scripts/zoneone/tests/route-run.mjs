@@ -131,6 +131,7 @@ test('every causeway actor has subtitled speech, including alert reactions', asy
     const id = (actor.guard ? 'g' : 'c') + i;
     return [id, 'a' + id];
   });
+  for (let i = 1; i <= 5; i++) expected.push('j' + i, 'd' + i);
   expected.push('v5', 'v4', 'v3', 'v2', 'v1');
   assert.deepEqual(Object.keys(lines).sort(), expected.sort());
   const hashes = new Set();
@@ -141,4 +142,65 @@ test('every causeway actor has subtitled speech, including alert reactions', asy
     hashes.add(createHash('sha256').update(bytes).digest('hex'));
   }
   assert.equal(hashes.size, expected.length);
+});
+
+test('player motor can deliver all five parcels from the roof to the Lens without jumps or salvage', async () => {
+  const { shopCentres, depots } =
+    await import('../../../public/zoneone/js/features/route/path.js');
+  const { p, state, step, builder } = fixture();
+  const road = buildPath(
+    { builder, player: p, patchMaterial: (m) => m, layers: { EXTERIOR: 2 } },
+    new T.Group(),
+  );
+  const money = economy(gates);
+  state.money = 0;
+  p.pos.copy(point(-1.1));
+  const walk = (s, x = 0) => {
+    const dest = point(s, x);
+    for (let tick = 0; tick < 2600; tick++) {
+      const delta = dest.clone().sub(p.pos);
+      const d = delta.length();
+      if (d < 0.23) return;
+      p.yaw = Math.atan2(-delta.x, -delta.z);
+      p.keys.KeyW = true;
+      p.keys.ShiftLeft = d > 2;
+      const at = coords(p.pos);
+      p.routeSprint = at.s > 15 && Math.abs(at.lateral) < 4 ? 9 : 0;
+      const prev = p.pos.clone();
+      step(0.05);
+      road.update();
+      assert.ok(p.pos.distanceTo(prev) < 0.47);
+      assert.ok(Math.abs(p.pos.y - 62.75) < 0.01);
+    }
+    assert.fail(JSON.stringify({ s, x, at: coords(p.pos) }));
+  };
+  try {
+    for (let i = 0; i < 5; i++) {
+      const c = shopCentres[i],
+        depot = depots[i];
+      walk(c);
+      walk(c, -5.7);
+      assert.equal(money.visit(i, state), 'j');
+      walk(c);
+      walk(depot);
+      walk(depot, 10.84);
+      assert.ok(money.collect(i));
+      walk(depot);
+      walk(c);
+      walk(c, -5.7);
+      assert.equal(money.visit(i, state), 'd');
+      walk(c);
+      if (i < 4) {
+        walk(gates[i] - 1);
+        assert.ok(money.pay(i, state));
+        road.setGate(i, true);
+      }
+    }
+    walk(length - 1);
+    assert.equal(state.money, 30);
+    assert.ok(money.caches.every((c) => !c.taken));
+  } finally {
+    road.dispose();
+    movement.dispose();
+  }
 });

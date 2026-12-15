@@ -1,5 +1,9 @@
 export const tolls = [8, 14, 20, 26];
+export const fees = [...tolls, 30];
+export const items = ['salt', 'pump seal', 'tape', 'cuttings', 'ledger'];
+export const halls = ['Cold Store', 'Pump Hall', 'Archive', 'Nursery', 'Vault'];
 export function economy(gates) {
+  const jobs = fees.map(() => 0); // 0 available, 1 requested, 2 carrying, 3 delivered
   const caches = [];
   // Two finds suffice in each ward, with spares for anyone who missed one.
   gates.forEach((stop, i) => {
@@ -22,13 +26,33 @@ export function economy(gates) {
   });
   return {
     caches,
+    jobs,
+    collect(i) {
+      if (jobs[i] !== 0 && jobs[i] !== 1) return false;
+      jobs[i] = 2;
+      return true;
+    },
+    visit(i, state) {
+      if (jobs[i] === 2) {
+        jobs[i] = 3;
+        state.money += fees[i];
+        return 'd';
+      }
+      if (jobs[i] === 0) jobs[i] = 1;
+      return jobs[i] === 1 ? 'j' : 'v';
+    },
     paid: 0,
     reset() {
       for (const c of caches) c.taken = false;
+      jobs.fill(0);
       this.paid = 0;
     },
     snapshot() {
-      return { paid: this.paid, taken: caches.map((c) => c.taken) };
+      return {
+        jobs: jobs.slice(),
+        paid: this.paid,
+        taken: caches.map((c) => c.taken),
+      };
     },
     restore(data, state) {
       if (
@@ -40,15 +64,25 @@ export function economy(gates) {
       )
         return false;
       // Rebuild the balance from collected salvage less fares, never a second payout.
+      const progress = data.jobs ?? fees.map(() => 0);
+      if (
+        !Array.isArray(progress) ||
+        progress.length !== jobs.length ||
+        progress.some((v) => ![0, 1, 2, 3].includes(v))
+      )
+        return false;
       const balance =
+        fees.reduce((sum, fare, i) => sum + (progress[i] === 3 ? fare : 0), 0) +
         caches.reduce(
           (n, c, i) => n + (data.taken[i] === true ? c.value : 0),
           0,
-        ) - tolls.slice(0, data.paid).reduce((n, fare) => n + fare, 0);
+        ) -
+        tolls.slice(0, data.paid).reduce((n, fare) => n + fare, 0);
       if (balance < 0) return false;
       caches.forEach((c, i) => {
         c.taken = data.taken[i] === true;
       });
+      jobs.splice(0, jobs.length, ...progress);
       this.paid = data.paid;
       state.money = balance;
       return true;

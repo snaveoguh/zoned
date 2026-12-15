@@ -18,3 +18,7 @@ Only rendered audio and text data are intended for the game. No weights, embeddi
 
 The local generation workspace uses Python 3.12, the pinned packages in `requirements.txt`, FFmpeg with libmp3lame, and the two files from the ONNX release. `SHA256SUMS` records the hashes of the downloaded files. The release metadata had no upstream digest to compare. `LICENSE-model.txt`, `LICENSE-runtime` and `LICENSE-offline-GPL-3.txt` contain reference licence texts for the upstream model, Python wrapper and pronunciation tools. These are preparation references, not licences granted over the original dialogue.
 
+
+## Vendor additions
+
+[Work on the crossing](errands.md) adds ten lines with the existing vendor profiles. The packaged total is 213 clips, about 409 seconds. The greeting manifest above remains separate. The game reads all lines from assets/voices/lines.json.

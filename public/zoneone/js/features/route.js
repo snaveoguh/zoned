@@ -1,10 +1,17 @@
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
-import { buildPath, point, coords, gates, length } from './route/path.js';
+import {
+  depots,
+  buildPath,
+  point,
+  coords,
+  gates,
+  length,
+} from './route/path.js';
 import { districts, shops } from './route/districts.js';
 import { people } from './route/people.js';
 import { dialogue } from './route/speech.js';
-import { economy, tolls } from './route/economy.js';
+import { fees, items, halls, economy, tolls } from './route/economy.js';
 
 function salvage(caches, root) {
   const transforms = [],
@@ -64,6 +71,7 @@ registerSystem({
     ctx.scene.add(root);
     const speech = dialogue(ctx);
     state.voices = speech;
+    info.jobs = money.jobs;
     let seen = false,
       last = '';
     function reset() {
@@ -98,7 +106,30 @@ registerSystem({
       const { s, lateral } = coords(p.pos);
       if (s < 0 || s > length + 1) return null;
       const shop = shops.find((k) => Math.abs(k.s - s) < 1.6 && lateral < -3.9);
-      if (shop) return { shop, text: shop.prompt.toUpperCase() };
+      const j = depots.findIndex(
+        (c) => Math.abs(c - s) < 1.75 && lateral > 9.65,
+      );
+      if (j >= 0 && money.jobs[j] < 2)
+        return {
+          pickup: j,
+          text:
+            'COLLECT ' +
+            items[j].toUpperCase() +
+            ' · ' +
+            shops[j].name.toUpperCase(),
+        };
+      if (shop) {
+        const n = shops.indexOf(shop);
+        return {
+          shop,
+          text:
+            money.jobs[n] === 2
+              ? 'DELIVER ' + items[n].toUpperCase() + ' · +' + fees[n] + ' CR'
+              : money.jobs[n] < 2
+                ? 'ASK ABOUT WORK · ' + fees[n] + ' CR'
+                : shop.prompt.toUpperCase(),
+        };
+      }
       const i = money.paid;
       if (i < 4 && Math.abs(gates[i] - s) < 2.9)
         return { gate: i, text: 'PAY TOLL · ' + tolls[i] + ' CR' };
@@ -113,7 +144,15 @@ registerSystem({
     this.onInteract = () => {
       const a = nearby();
       if (!a) return false;
-      if (a.c) {
+      if (a.pickup != null) {
+        const j = a.pickup;
+        if (!money.collect(j)) return false;
+        ctx.sound.burst(870, 6, 0.09, 0.15);
+        hud.toast(
+          'Collected ' + items[j] + ' · Return to ' + shops[j].name,
+          3100,
+        );
+      } else if (a.c) {
         if (money.take(a.c, state)) {
           refresh();
           ctx.sound.burst(980, 8, 0.07, 0.15);
@@ -133,10 +172,12 @@ registerSystem({
             2200,
           );
       } else if (a.shop) {
-        const vendor = 'v' + (5 - shops.indexOf(a.shop));
+        const j = shops.indexOf(a.shop),
+          result = money.visit(j, state);
+        const vendor = result + (5 - j);
         speech.speak({ vendor, position: point(a.shop.s, -6) });
         hud.toast(
-          a.shop.name +
+          (result === 'd' ? '+' + fees[j] + ' CR' : a.shop.name) +
             ' · ' +
             (speech.lines[vendor] || 'Keep moving towards the Lens.'),
           3800,
@@ -150,11 +191,11 @@ registerSystem({
       road.update();
       const { s, lateral } = coords(p.pos);
       const active =
-        p.pos.y >= 62.5 && p.pos.y < 66 && s > -0.25 && Math.abs(lateral) < 8;
+        p.pos.y >= 62.5 && p.pos.y < 66 && s > -0.25 && Math.abs(lateral) < 13;
       p.routeSprint = active && s > 15 && Math.abs(lateral) < 4 ? 9 : 0;
       speech.update();
       info.s = s;
-      district(s);
+      district(s, money.jobs);
       crowd.update(dt, time);
       const roof =
         p.pos.y >= 62.55 && p.pos.y < 66 && p.pos.x >= -0.3 && p.pos.x < 14;
@@ -185,6 +226,36 @@ registerSystem({
           : i < 4
             ? 'TOLL ' + fare + ' CR  ·  ' + dist + ' M'
             : 'LENS  ·  ' + Math.max(0, dist) + ' M';
+      const j = depots.findIndex(
+        (c, n) => n <= money.paid && Math.abs(s - c) < 48,
+      );
+      const work =
+        j < 0
+          ? ''
+          : money.jobs[j] === 2
+            ? 'RETURN ' +
+              items[j].toUpperCase() +
+              ' · ' +
+              shops[j].name.toUpperCase() +
+              ' · ' +
+              Math.ceil(Math.hypot(s - shops[j].s, lateral + 5)) +
+              ' M'
+            : money.jobs[j] === 1
+              ? 'COLLECT ' +
+                items[j].toUpperCase() +
+                ' · ' +
+                halls[j].toUpperCase() +
+                ' · ' +
+                Math.ceil(Math.hypot(s - depots[j], lateral - 11)) +
+                ' M'
+              : money.jobs[j] === 0
+                ? shops[j].name.toUpperCase() +
+                  ' · JOB ' +
+                  fees[j] +
+                  ' CR · ' +
+                  Math.ceil(Math.hypot(s - shops[j].s, lateral + 5)) +
+                  ' M'
+                : '';
       const label =
         'ZONE ' +
         state.zone +
@@ -194,7 +265,7 @@ registerSystem({
         '★'.repeat(state.wanted) +
         '☆'.repeat(5 - state.wanted) +
         '\n' +
-        guidance;
+        (work || guidance);
       if (last !== label) {
         panel.textContent = last = label;
       }
@@ -204,6 +275,7 @@ registerSystem({
       unpersist();
       off();
       panel.remove();
+      district.dispose();
       road.dispose();
       crowd.dispose();
       root.removeFromParent();

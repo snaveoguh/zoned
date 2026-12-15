@@ -10,7 +10,10 @@ axis.normalize();
 const side = new T.Vector3(axis.z, 0, -axis.x);
 export const gates = [2580, 2060, 1540, 1020].map((r) => distance - r);
 export const shopCentres = [94, ...gates].map((s) => s + 21);
-const joints = shopCentres.flatMap((s) => [s - 1.5, s + 1.5]);
+export const depots = shopCentres.map((s) => s + 13);
+const joints = [...shopCentres, ...depots]
+  .flatMap((s) => [s - 1.5, s + 1.5])
+  .sort((a, b) => a - b);
 export const length = distance - 160;
 export function point(s, lateral = 0) {
   return start.clone().addScaledVector(axis, s).addScaledVector(side, lateral);
@@ -52,6 +55,16 @@ function floor(builder) {
     box.min.y -= 0.38;
     boxes.push(builder.addCollider(box));
   }
+  for (const c of depots) {
+    const box = new T.Box3().setFromPoints([
+      point(c - 3.5, 4),
+      point(c + 3.5, 4),
+      point(c - 3.5, 13),
+      point(c + 3.5, 13),
+    ]);
+    box.min.y -= 0.38;
+    boxes.push(builder.addCollider(box));
+  }
   return () => boxes.forEach((b) => builder.removeCollider(b));
 }
 
@@ -60,9 +73,14 @@ function floor(builder) {
 function constrain(ctx, open) {
   const p = ctx.player;
   let onDeck = false,
-    inside = null;
+    inside = null,
+    room = null,
+    inHall = false;
   return () => {
     const { s, lateral } = coords(p.pos);
+    const depot = depots.find(
+      (c) => Math.abs(c - s) <= (lateral > 6.4 ? 2.50001 : 1.20001),
+    );
     const shop = shopCentres.find((c) => Math.abs(c - s) <= 1.20001);
     if (
       p.pos.y < start.y - 0.12 ||
@@ -70,9 +88,11 @@ function constrain(ctx, open) {
       s < -0.6 ||
       (!onDeck &&
         ((Math.abs(lateral) > width(s) + 0.35 &&
+          !(depot && lateral > 0 && lateral <= 12.6) &&
           !(shop && lateral < 0 && lateral >= -7.5)) ||
           s > length + 1))
     ) {
+      room = null;
       onDeck = false;
       inside = null;
       return;
@@ -91,15 +111,44 @@ function constrain(ctx, open) {
         T.MathUtils.clamp(along, inside - 1.2, inside + 1.2),
       );
     // A narrow west exit. Slide back through the opening without a one-way lip.
-    const limit = width(along) - 0.31;
-    const across = T.MathUtils.clamp(lateral, inside ? -7.15 : -limit, limit);
+    if (lateral <= 3.69) {
+      room = null;
+      inHall = false;
+    } else if (
+      !room &&
+      depot &&
+      depot < stop &&
+      (lateral > 6.4 || Math.abs(s - depot) <= 1.20001)
+    ) {
+      room = depot;
+      inHall = lateral > 6.4;
+    }
+    let limit = width(along) - 0.31;
+    if (room) {
+      // Keep the player in the room when they push against the inner wall beside the door.
+      if (lateral > 6.4) inHall = true;
+      else if (Math.abs(s - room) <= 1.20001) inHall = false;
+      const foyer = !inHall;
+      const reach = foyer ? 1.2 : 2.5;
+      along = T.MathUtils.clamp(along, room - reach, room + reach);
+      limit = 11.65;
+    }
+    const across = T.MathUtils.clamp(
+      lateral,
+      room && Math.abs(along - room) > 1.20001
+        ? 6.401
+        : inside
+          ? -7.15
+          : -limit,
+      limit,
+    );
     if (across === lateral && along === s) return;
     const delta = point(along, across).sub(p.pos).setY(0);
     p.pos.add(delta);
     if (ctx.camera) ctx.camera.position.add(delta);
     if ((s - along) * p.vel.dot(axis) > 0)
       p.vel.addScaledVector(axis, -p.vel.dot(axis));
-    if (across !== lateral && p.vel.dot(side) * lateral > 0)
+    if (across !== lateral && p.vel.dot(side) * (lateral - across) > 0)
       p.vel.addScaledVector(side, -p.vel.dot(side));
     p.speed = Math.hypot(p.vel.x, p.vel.z);
   };
@@ -139,8 +188,8 @@ export function buildPath(ctx, root) {
     const flare = (width(end) - width(s)) / d;
     box(plates, 0, -0.21, mid, width(end) * 2, 0.42, d, districts[n]);
     for (const k of [-1, 1]) {
-      if (k < 0 && shopCentres.some((c) => Math.abs(c - mid) < 1.5)) {
-        box(iron, -4.02, -0.1, mid, 0.042, 0.2, d, zinc);
+      if ((k < 0 ? shopCentres : depots).some((c) => Math.abs(c - mid) < 1.5)) {
+        box(iron, k * 4.02, -0.1, mid, 0.042, 0.2, d, zinc);
         continue;
       }
       const yaw = k * Math.atan(flare);
@@ -182,7 +231,8 @@ export function buildPath(ctx, root) {
     box(iron, 0, -32, s, 2.8, 61.8, 2.45, districts[n]);
     box(iron, 0, -0.93, s, 7.85, 1.14, 2.9, dark);
     const k = s % 96 < 48 ? 1 : -1;
-    if (k < 0 && shopCentres.some((c) => Math.abs(c - s) < 2)) continue;
+    if ((k < 0 ? shopCentres : depots).some((c) => Math.abs(c - s) < 2))
+      continue;
     box(iron, k * 3.94, 2.07, s, 0.16, 4.17, 0.16, paint[n]);
     box(iron, k * 3.17, 4.17, s, 1.72, 0.15, 0.24, dark);
     box(lights, k * 3.1, 4.08, s, 1.32, 0.063, 0.17, n > 1 ? ice : amber);
