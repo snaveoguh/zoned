@@ -20,18 +20,30 @@ module.exports = async ({ page, frames, expect, setView }) => {
   expect(
     await page.evaluate(() => {
       const { geometry, skeleton } = __z1.scene.getObjectByName('Canvas');
-      const { position, skinIndex } = geometry.attributes;
-      const hem = [1, 1];
+      const { position, skinIndex, color } = geometry.attributes;
+      const sleeves = new Set();
+      const hem = new Set();
       for (let i = 0; i < position.count; i++) {
-        if (position.getZ(i) > -0.18) continue;
         const name = skeleton.bones[skinIndex.getX(i)].name;
-        if (name !== 'LHip' && name !== 'RHip') continue;
-        const side = name === 'LHip' ? 0 : 1;
-        hem[side] = Math.min(hem[side], position.getY(i));
+        const x = position.getX(i);
+        const y = position.getY(i);
+        if (
+          name === 'Spine' &&
+          y < 0.895 &&
+          Math.abs(x) > 0.16 &&
+          color.getY(i) > color.getX(i) * 1.3
+        )
+          hem.add(Math.sign(x));
+        if (
+          (name === 'LElbow' || name === 'RElbow') &&
+          y < 1.1 &&
+          color.getY(i) > 0.16
+        )
+          sleeves.add(name);
       }
-      return Math.max(...hem) < 0.49 && Math.abs(hem[0] - hem[1]) > 0.03;
+      return hem.size === 2 && sleeves.size === 2;
     }),
-    'The unequal coat tails follow separate hips below the knee',
+    'A loose petrol overshirt covers both hips and light undersleeves follow both elbows',
   );
   await page.keyboard.press('KeyV');
   await setView(1.05, 0, 1.65, 1.57, -0.5);

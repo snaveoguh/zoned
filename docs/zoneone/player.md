@@ -1,5 +1,7 @@
 # The maintenance worker
 
+This page records an earlier model. See the [current runner](runner2.md) for the updated appearance, asset sources and rebuild instructions.
+
 V toggles the engine's two views. WASD drives the gait, Shift runs and C crouches. Look at the sink and press E to scoop water and drink. Maya's pet event also triggers a reaching gesture. Disable this system with `?off=player` to use the original mannequin.
 
 The worker is an original procedural adult, 1.83 m tall, with a 15-joint rig and 24,120 triangles. The model streams after the initial GI bake. It uses three skinned surfaces for workwear, hands, and the head with hood. Only the last one hides in bodycam. Vertex colours and a shader in bind coordinates add grime and short fabric threads. The engine's standard material patch supplies the SH grid and reflection probe. All meshes cast and receive shadows on the dynamic layer. The engine keeps camera placement, collision and input.
