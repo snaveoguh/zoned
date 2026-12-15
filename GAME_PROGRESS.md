@@ -1,6 +1,10 @@
 # ZONE ONE · floor 21C
 
-Use the tip of the stacked drafts, feature/runner2. Main is separate. Serve with `python3 -m http.server 8080 --directory public` and open [/zoneone/?gi=fast&wake=0](http://localhost:8080/zoneone/?gi=fast&wake=0). Rain is the current default. Try &city=golden or &city=night. V changes perspective, K cues Maya, E interacts. Run with Shift, slide with C, vault with W + Space. Use E below the ceiling opening by the mattress and at its window-side lip to return. The roof bridge now reaches Zone 1. Use E for amber salvage, conversations, tolls and the winch below the west wall. Q shoves. A street at water level is still pending.
+Use the tip of the stacked drafts, feature/driving. Main is separate. Serve with `python3 -m http.server 8080 --directory public` and open [/zoneone/?gi=fast&wake=0](http://localhost:8080/zoneone/?gi=fast&wake=0). Rain is the current default. Try &city=golden or &city=night. V changes perspective, K cues Maya, E interacts. Run with Shift, slide with C, vault with W + Space. Use E below the ceiling opening by the mattress and at its window-side lip to return. The roof bridge now reaches Zone 1. Use E for amber salvage, conversations, patrol demands and the winch below the west wall. Q shoves. A street at water level is still pending.
+
+## Market streets and cameras
+
+Start in the apartment. Use E below the opening for Maya and the climb. Take the first left on the crossing to find a [driveable coupe](docs/zoneone/driving.md). Press T on foot beside it. Stop on the main road and press O to see the skyline. At the Lens, park and use E at the gold lift, then read the archive.
 
 ## The runner and Rain Gardens
 

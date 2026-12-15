@@ -130,10 +130,19 @@ registerSystem({
       },
     });
     const here = () => p.enabled && Math.abs(p.pos.y - 62.75) < 1.75;
+    const demand = i => money.hasFavour(state)
+      ? 'CALL IN A FAVOUR · CROSS FREE'
+      : 'BRIBE PATROL · ' + tolls[i] + ' CR';
     function nearby() {
       if (!here()) return null;
       const { s, lateral } = coords(p.pos);
       if (s < 0 || s > length + 1) return null;
+      if (p.vehicle) {
+        const i = money.paid;
+        return i < 4 && Math.abs(gates[i] - s) < 2.9
+          ? { gate: i, text: demand(i) }
+          : null;
+      }
       const shop = shops.find((k) => Math.abs(k.s - s) < 1.6 && lateral < -3.9);
       const j = depots.findIndex(
         (c) => Math.abs(c - s) < 1.75 && lateral > 9.65,
@@ -161,7 +170,7 @@ registerSystem({
       }
       const i = money.paid;
       if (i < 4 && Math.abs(gates[i] - s) < 2.9)
-        return { gate: i, text: 'PAY TOLL · ' + tolls[i] + ' CR' };
+        return { gate: i, text: demand(i) };
       const c = money.caches.find(
         (k) => !k.taken && Math.hypot(k.s - s, k.lane - lateral) < 2.35,
       );
@@ -197,7 +206,7 @@ registerSystem({
           hud.toast(
             'Short ' +
               (tolls[a.gate] - state.money) +
-              ' CR · Check the amber crates behind you',
+              ' CR · Help a neighbour to cross free',
             2200,
           );
       } else if (a.shop) {
@@ -262,6 +271,7 @@ registerSystem({
       state.zone = money.zone(s);
       const i = money.paid;
       const fare = tolls[i] || 0;
+      info.favour = money.hasFavour(state);
       const shop = shops.find((k) => Math.abs(k.s - s) < 12);
       const dist = Math.ceil((gates[i] ?? length) - s);
       if (s >= length - 5 && !info.arrived) {
@@ -274,7 +284,7 @@ registerSystem({
         : shop
           ? shop.name + '  ·  SIDE SHOP'
           : i < 4
-            ? 'TOLL ' + fare + ' CR  ·  ' + dist + ' M'
+            ? (info.favour ? 'FAVOUR · FREE' : 'BRIBE ' + fare + ' CR') + '  ·  ' + dist + ' M'
             : 'LENS  ·  ' + Math.max(0, dist) + ' M';
       const j = depots.findIndex(
         (c, n) => n <= money.paid && Math.abs(s - c) < 48,
@@ -309,7 +319,7 @@ registerSystem({
       const label =
         'ZONE ' +
         state.zone +
-        (s >= 5 ? '   B · BIKE' : '') +
+        (p.vehicle ? '   T · EXIT' : s >= 5 ? '   B · BIKE' : '') +
         '   ' +
         state.money +
         ' CR   ' +

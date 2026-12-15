@@ -54,6 +54,10 @@ export class Player {
     this.camOff = new THREE.Vector3();
     this.compression = 0;
     this.bank = 0;
+    this.viewPan = 1;
+    this.panOffset = new THREE.Vector3();
+    this.lastMode = this.mode;
+    this.reducePan = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     addEventListener('keydown', (e) => { this.keys[e.code] = true; });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
     addEventListener('mousemove', (e) => {
@@ -101,6 +105,7 @@ export class Player {
 
   update(dt, gp) {
     const k = this.keys;
+    if (this.vehicle) { this.vehicle.tick(dt,gp); return; }
     if (this.bicycle) {
       this.bicycle.tick(dt, gp);
       this.animate(dt);
@@ -194,6 +199,11 @@ export class Player {
     this.lookLag.multiplyScalar(Math.exp(-dt * 7));
     const head = new THREE.Vector3(this.pos.x, this.pos.y + eye + by, this.pos.z);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3 + this.bank, 'YXZ'));
+    if (this.lastMode !== this.mode) {
+      this.lastMode=this.mode;
+      this.viewPan=this.reducePan?1:0;
+      this.panOffset.copy(this.cam.position).sub(head);
+    }
     if (this.mode === 'fp') {
       if (this.bicycle) {
         head.x -= Math.sin(this.bicycle.heading)*(.22 + .09 * (this.bicycle.stand || 0));
@@ -213,6 +223,18 @@ export class Player {
       this.camOff.clampLength(0, limit);
       this.cam.position.copy(shoulder).add(this.camOff);
       this.cam.quaternion.copy(q);
+    }
+    if (this.viewPan < 1) {
+      this.viewPan=Math.min(1,this.viewPan+dt/.44);
+      const t=THREE.MathUtils.smoothstep(this.viewPan,0,1);
+      const offset=this.cam.position.sub(head).lerp(this.panOffset,1-t);
+      const len=offset.length();
+      if(len>.08) {
+        offset.normalize();
+        const clear=Math.max(.06,this.rayDist(head,offset,len+.11)-.11);
+        offset.multiplyScalar(Math.min(len,clear));
+      }
+      offset.add(head);
     }
     if (this.swimming) this.cam.position.y = Math.max(1.52, this.cam.position.y);
     // torch rides on the chest cam

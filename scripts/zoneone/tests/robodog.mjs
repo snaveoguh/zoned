@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { patrol, foot, bend, LINK, SCALE, CYCLE } from '../../../public/zoneone/js/features/robodog/gait.js';
 
-test('servo feet plant and stay within reach around the skylight', () => {
+test('servo feet plant and stay within reach clear of the landing', () => {
   for (const side of [-1, 1])
     for (const end of [-1, 1]) {
       const start = side === end ? CYCLE / 2 : 0;
@@ -19,6 +19,7 @@ test('servo feet plant and stay within reach around the skylight', () => {
             const x = a.x + SCALE * (sideOffset * c + along * h);
             const z = a.z + SCALE * (along * c - sideOffset * h);
             assert.ok(x > 0 && x < 13 && z > 0 && z < 9);
+            assert.ok(x > 4.5, "keep Maya and the roof exit clear");
             assert.ok(x < 2.4 || x > 3.9 || z < 5.9 || z > 7.3);
           }
         const d = Math.hypot(

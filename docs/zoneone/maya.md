@@ -130,3 +130,7 @@ Run them with the `bpy` venv above (`env/bin/python <script> -- <file.blend> [ou
 - `glbinfo.py file.glb …` (plain python3): nodes (with `-v` or a single file) and every animation's channels per path.
 
 See the [combined demo review](demo-review.md) for measured frame times and test conditions.
+
+## Roof and vehicle handoff
+
+The opening interaction stages a lift and places Maya on the roof before the player climbs. The return uses the reverse handoff. The poses share a timed path, so fingers can still slide relative to the coat. The roof patrol now circles the eastern half to clear the landing. The driving system hides Maya during travel and places her beside the player at exit. These changes use the existing rig and original code.

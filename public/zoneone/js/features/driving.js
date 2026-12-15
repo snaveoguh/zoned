@@ -1,0 +1,248 @@
+import * as T from 'three';
+import { registerSystem } from '../systems.js';
+import { point, coords, gates, length, width, quarters } from './route/path.js';
+import { advance } from './driving/drive.js';
+const axis = point(1).sub(point(0));
+const roadYaw = Math.atan2(axis.x, axis.z);
+const clamp = T.MathUtils.clamp;
+const ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+const decks = quarters.map((q) => [q + 24, q + 46, q + 70]);
+// Car centres fit inside the cross streets. The narrower shop doors and
+// traffic barriers are pedestrian-only. Constrain in short simulation steps.
+export function roadPoint(s, x, stop) {
+  s = clamp(s, 8, stop);
+  const lane = Math.min(3, width(s) - 1);
+  let result = { s, x: clamp(x, -lane, lane) },
+    best = (result.x - x) ** 2;
+  if (!best) return result;
+  for (const roads of decks) {
+    if (s < roads[0] - 2 || s > roads[2] + 2) continue;
+    function option(a, b, c, d) {
+      const z = clamp(s, a, b),
+        l = clamp(x, c, d);
+      const err = (z - s) ** 2 + (x - l) ** 2;
+      if (err < best) {
+        best = err;
+        result = { s: z, x: l };
+      }
+    }
+    for (const z of roads) option(z - 1.2, z + 1.2, -28.5, 28.5);
+    for (const l of [-28, -14, 14, 28])
+      option(roads[0] - 1, roads[2] + 1, l - 1, l + 1);
+  }
+  return result;
+}
+registerSystem({
+  id: 'driving',
+  keys: ['KeyT'],
+  init(ctx) {
+    const { player: p, scene, camera, hud, state } = ctx;
+    const status = (state.driving = { active: false, speed: 0 });
+    const motors = () => ctx.systems.get('motors');
+    let car,
+      mesh,
+      index = -1,
+      rideYaw,
+      view = 0,
+      unpack = 0;
+    const eye = new T.Vector3(),
+      forward = new T.Vector3(),
+      target = new T.Vector3();
+    const dash = hud.addPanel(document.createElement('div'), { slot: 'bl' });
+    dash.hidden = true;
+    const reduced =
+      typeof matchMedia !== 'undefined' &&
+      matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const candidates = () => {
+      if (
+        !p.enabled ||
+        !p.grounded ||
+        p.bicycle ||
+        state.lobby?.inside ||
+        state.parkour?.move
+      )
+        return -1;
+      if (mesh && mesh.position.distanceTo(p.pos) < 3.25) return index;
+      for (let i = 0; i < 3; i++) {
+        const parked = motors()?.vehicle?.(i);
+        if (parked?.visible && parked.position.distanceTo(p.pos) < 3.2)
+          return i;
+      }
+      return -1;
+    };
+    function leave(reset = false) {
+      if (status.active) {
+        status.active = false;
+        delete p.vehicle;
+        p.vel.set(0, 0, 0);
+        p.speed = status.speed = 0;
+        car.steer = car.slip = car.speed = 0;
+        p.lastMode = p.mode;
+        p.viewPan = 1;
+        if (!reset) {
+          const out = roadPoint(
+            car.s - 1.42 * Math.sin(car.yaw),
+            car.x + 1.42 * Math.cos(car.yaw),
+            length - 2,
+          );
+          p.pos.copy(point(out.s, out.x));
+          p.yaw = roadYaw + car.yaw - Math.PI;
+          p.pitch = -0.14;
+          hud.toast('On foot · T to drive', 1600);
+        }
+        dash.hidden = true;
+        const worker = scene.getObjectByName('Worker');
+        if (worker) worker.visible = true;
+        const dog = scene.getObjectByName('Maya');
+        if (dog) {
+          dog.visible = true;
+          if (!reset) dog.position.copy(p.pos).addScaledVector(axis, -0.8);
+        }
+      }
+      if (reset && mesh) {
+        mesh.removeFromParent();
+        motors()?.parked?.(index, true);
+        mesh = null;
+        index = -1;
+      }
+    }
+    const reset = ctx.events.on('run:started', () => leave(true));
+    const end = ctx.events.on('run:ended', () => leave(true));
+    function tick(dt, gp) {
+      const k = p.keys;
+      const input = {
+        gas:
+          Number(!!(k.KeyW || k.ArrowUp || gp?.mz > 0.3)) -
+          Number(!!(k.KeyS || k.ArrowDown || gp?.mz < -0.3)),
+        turn:
+          Number(!!(k.KeyA || k.ArrowLeft)) -
+          Number(!!(k.KeyD || k.ArrowRight)) -
+          (gp?.mx || 0),
+        sprint: k.ShiftLeft || k.ShiftRight || gp?.run,
+        brake: k.Space || gp?.jump,
+      };
+      const stop = (gates[state.route.paid] ?? length) - 2.08;
+      if (p.enabled) advance(car, input, dt, (s, x) => roadPoint(s, x, stop));
+      p.pos.copy(point(car.s, car.x));
+      const yaw = roadYaw + car.yaw;
+      p.yaw = yaw - Math.PI;
+      p.pitch = -0.13;
+      forward.set(Math.sin(yaw), 0, Math.cos(yaw));
+      p.vel.copy(forward).multiplyScalar(car.speed);
+      p.speed = status.speed = Math.abs(car.speed);
+      p.grounded = true;
+      mesh.position.copy(p.pos);
+      mesh.rotation.set(
+        -0.012 * Number(!!input.brake),
+        yaw,
+        car.slip * 0.17,
+        'YXZ',
+      );
+      const u = mesh.material.uniforms;
+      u.spin.value = car.roll;
+      u.steer.value = car.steer;
+      u.brake.value = Number(!!(input.brake || input.gas < 0));
+      rideYaw = ease(rideYaw, yaw, 7.8, dt);
+      view = reduced
+        ? Number(p.mode === 'tp')
+        : ease(view, Number(p.mode === 'tp'), 9, dt);
+      unpack = Math.min(1, unpack + dt * 1.55);
+      const sweep = reduced
+        ? 0
+        : (1 - T.MathUtils.smoothstep(unpack, 0, 1)) * 0.51;
+      const angle = rideYaw + sweep;
+      const distance = 1.27 - view * (6.2 + Math.min(1, p.speed / 34));
+      eye.copy(p.pos);
+      eye.y += 1.18 + view * 1.36;
+      eye.x += Math.sin(angle) * distance;
+      eye.z += Math.cos(angle) * distance;
+      target.copy(p.pos).addScaledVector(forward, 4.5 + view * 0.7);
+      target.y += 0.82;
+      // Retract before the camera swings through a building on a tight turn.
+      if (distance < 0) {
+        const focus = eye.clone().set(p.pos.x, eye.y, p.pos.z);
+        const back = eye.clone().sub(focus).normalize();
+        for (let i = 0.25; i < -distance; i += 0.25) {
+          const { s, lateral } = coords(focus.clone().addScaledVector(back, i));
+          const bounds = roadPoint(s, lateral, stop + 3);
+          if (Math.hypot(bounds.s - s, bounds.x - lateral) > 0.95) {
+            eye.copy(focus).addScaledVector(back, i - 0.22);
+            break;
+          }
+        }
+      }
+      camera.position.copy(eye);
+      camera.lookAt(target);
+      dash.textContent =
+        Math.round(status.speed * 3.6) + ' KM/H · SPACE BRAKE · T EXIT';
+    }
+    this.onKey = (_, e) => {
+      if (status.active && ['KeyB', 'KeyR', 'KeyQ'].includes(e.code))
+        return true;
+      if (e.code !== 'KeyT' || e.repeat || !ctx.run.active || !p.enabled)
+        return false;
+      if (status.active) {
+        if (status.speed > 1.3)
+          hud.toast('Brake with Space before getting out', 1500);
+        else leave();
+        return true;
+      }
+      const i = candidates();
+      if (i < 0) {
+        hud.toast('Approach a parked car on foot', 1700);
+        return true;
+      }
+      const reenter =
+        mesh && i === index && mesh.position.distanceTo(p.pos) < 3.25;
+      if (!reenter) {
+        leave(true);
+        index = i;
+        mesh = motors().createCar(i);
+        motors().parked(i, false);
+        scene.add(mesh);
+        const { s, lateral } = coords(mesh.position);
+        car = {
+          s,
+          x: Math.sign(lateral) * 28,
+          yaw: (-Math.sign(lateral) * Math.PI) / 2,
+          speed: 0,
+          steer: 0,
+          slip: 0,
+          roll: 0,
+        };
+      }
+      rideYaw = roadYaw + car.yaw;
+      view = reduced ? Number(p.mode === 'tp') : 1;
+      unpack = 0;
+
+      p.vehicle = { tick };
+      status.active = true;
+      dash.hidden = false;
+      p.vel.set(0, 0, 0);
+      p.crouch = 0;
+      const dog = scene.getObjectByName('Maya');
+      if (dog) dog.visible = false;
+      const worker = scene.getObjectByName('Worker');
+      if (worker) worker.visible = false;
+      hud.toast(
+        'Maya aboard · W drive · A/D turn · S reverse · Shift boost · V view',
+        3700,
+      );
+      tick(0);
+      return true;
+    };
+    this.update = () => {
+      if (status.active) return;
+      if (candidates() >= 0 && !dash.hidden) return;
+      dash.hidden = candidates() < 0;
+      if (!dash.hidden) dash.textContent = 'T · DRIVE';
+    };
+    this.dispose = () => {
+      leave(true);
+      reset();
+      end();
+      dash.remove();
+      delete state.driving;
+    };
+  },
+});

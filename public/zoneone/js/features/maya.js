@@ -223,6 +223,11 @@ registerSystem({
     };
     this.update = (_, dt, time) => {
       if (!mixer) return;
+      if (ctx.player.vehicle) {
+        trail.length=0;
+        state.roof=true;
+        return;
+      }
       if (!!ctx.state.lobby?.inside !== inArchive) {
         inArchive=!!ctx.state.lobby?.inside;
         regroup();

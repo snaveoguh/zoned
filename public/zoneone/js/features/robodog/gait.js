@@ -1,11 +1,11 @@
-// Centreline loops around the living-room skylight. Forward is local +Z.
+// Centreline keeps the skylight landing clear. Forward is local +Z.
 export const SCALE = 1.72,
   LINK = 0.38 * SCALE,
   CYCLE = 0.82;
 export function patrol(t) {
   const a = t * 0.43;
   return {
-    x: 3.15 - 2.05 * Math.cos(a),
+    x: 8.0 - 2.05 * Math.cos(a),
     z: 6.49 + 1.57 * Math.sin(a),
     yaw: Math.atan2(2.05 * Math.sin(a), 1.57 * Math.cos(a)),
   };

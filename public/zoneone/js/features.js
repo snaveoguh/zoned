@@ -13,6 +13,7 @@
 
 // a
 // b
+import './features/driving.js';
 import './features/bicycle.js';
 import './features/billboards.js';
 // c
@@ -37,6 +38,7 @@ import './features/motors.js';
 // n
 import './features/neighbours.js';
 // o
+import './features/outlook.js';
 // p
 import './features/parkour.js';
 import './features/player.js';

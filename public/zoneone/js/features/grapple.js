@@ -177,7 +177,7 @@ registerSystem({
         !p.enabled ||
         !p.grounded ||
         p.swimming ||
-        p.bicycle ||
+        p.vehicle || p.bicycle ||
         state.parkour?.move ||
         !ctx.run.active ||
         ctx.run.dying

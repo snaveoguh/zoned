@@ -1,7 +1,7 @@
 module.exports = async ({ page, expect }) => {
   const out = await page.evaluate(async () => {
     const { ctx, player: p } = __z1;
-    const { point } = await import('./js/features/route/path.js');
+    const { point, gates } = await import('./js/features/route/path.js');
     const system = ctx.systems.get('neighbours'),
       route = ctx.systems.get('route');
     const controls = [];
@@ -24,7 +24,12 @@ module.exports = async ({ page, expect }) => {
     go(24, -6.1);
     go(24, 7);
     const left = system.onKey(ctx, { code: 'KeyJ', repeat: false });
+    go(gates[0]-1, 0);
+    const free = route.prompt(ctx)?.includes('FREE') && route.onInteract(ctx) && ctx.state.route.paid === 1;
+    go(gates[1]-1, 0);
+    const spent = route.prompt(ctx)?.includes('BRIBE');
     return {
+      free, spent,
       controls,
       paid: ctx.state.money - initial,
       active: ctx.state.neighbours.active,
@@ -33,6 +38,7 @@ module.exports = async ({ page, expect }) => {
     };
   });
   expect(
+    out.free && out.spent &&
     out.controls[0] === null &&
       out.controls[1]?.includes('EDDA') &&
       out.controls[4]?.includes('CLAIM') &&

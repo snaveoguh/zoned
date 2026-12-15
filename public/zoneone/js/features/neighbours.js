@@ -62,7 +62,7 @@ registerSystem({
     const onDeck = () =>
       p.enabled && run.active && !run.dying && Math.abs(p.pos.y - floor) < 1.24;
     function nearby() {
-      if (!onDeck() || p.bicycle) return null;
+      if (!onDeck() || p.bicycle || p.vehicle) return null;
       const { s, lateral: l } = coords(p.pos);
       const j = work.active();
       if (j)
@@ -95,7 +95,7 @@ registerSystem({
         line = work.use(n);
         ctx.sound.burst(info.ready ? 1050 : 520, 5, 0.15, 0.13);
       } else if (work.finish(j, state)) {
-        line = '+' + j.pay + ' CR · ' + j.thanks;
+        line = '+' + j.pay + ' CR · ' + j.thanks + (state.route?.paid < 4 ? ' · One free crossing' : '');
         ctx.sound.burst(840, 7, 0.16, 0.15);
         events.emit('neighbours:paid', { id: j.id, pay: j.pay });
       } else if (info.done.includes(j.id)) line = j.thanks;
@@ -126,7 +126,7 @@ registerSystem({
       if (run.active && work.tick(dt))
         hud.toast('Time ran out · Ask for another run', 2400);
       panel.hidden = true;
-      if (!onDeck() || p.bicycle) return;
+      if (!onDeck() || p.bicycle || p.vehicle) return;
       let text = '';
       const j = work.active();
       if (j) text = guide(j, info, p, s, l);
