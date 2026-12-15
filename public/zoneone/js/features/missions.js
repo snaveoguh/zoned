@@ -13,6 +13,11 @@ const districts = [
 export function guidance(ctx) {
   const { state, player: p, O } = ctx,
     { s, lateral } = coords(p.pos);
+  if (state.driving?.highway)
+    return [
+      'HALO · ORBITAL EXPRESSWAY',
+      'Shift to boost · A/D steer · Y return to the street',
+    ];
   const run = state.route;
   if (state.lobby?.inside)
     return [
@@ -50,7 +55,8 @@ export function guidance(ctx) {
           ? districts[z]
           : 'WEST CROSSING';
   const where = 'ZONE ' + z + ' · ' + place;
-  if (p.vehicle && s >= length - 5) return [where, "Stop and press T to approach the lift on foot."];
+  if (p.vehicle && s >= length - 5)
+    return [where, 'Stop and press T to approach the lift on foot.'];
   if (s >= length - 5)
     return [
       where,
@@ -61,7 +67,8 @@ export function guidance(ctx) {
   if (state.neighbours?.active) return [where, ''];
   if (run?.hostiles?.some((a) => a.active))
     return [where, 'Shake off the pursuit or stun your pursuer.'];
-  if (p.vehicle && isQuarter(s)) return [where, "Follow the main crossing to the Lens."];
+  if (p.vehicle && isQuarter(s))
+    return [where, 'Follow the main crossing to the Lens.'];
   if (s < 19)
     return [where, 'Take either side street for work. B unfolds the bike.'];
   if (isQuarter(s) && Math.abs(lateral) > 4)
@@ -71,10 +78,11 @@ export function guidance(ctx) {
     where,
     !fare
       ? 'Reach the Lens.'
-      : run?.favour ? 'Use E at the patrol gate to call in a favour.'
-      : state.money < fare
-        ? 'Help a neighbour to cross free or collect amber salvage.'
-        : 'Bribe the patrol or earn a favour in a side street.',
+      : run?.favour
+        ? 'Use E at the patrol gate to call in a favour.'
+        : state.money < fare
+          ? 'Help a neighbour to cross free or collect amber salvage.'
+          : 'Bribe the patrol or earn a favour in a side street.',
   ];
 }
 registerSystem({

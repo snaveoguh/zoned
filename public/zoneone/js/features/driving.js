@@ -1,3 +1,5 @@
+import { frame, lap, edge } from './driving/orbit.js';
+import { skyway } from './driving/skyway.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import {
@@ -42,12 +44,20 @@ export function roadPoint(s, x, stop) {
 }
 registerSystem({
   id: 'driving',
-  keys: ['KeyT'],
+  keys: ['KeyT', 'KeyY'],
   init(ctx) {
     const { player: p, scene, camera, hud, state } = ctx;
-    const status = (state.driving = { active: false, speed: 0 });
+    const status = (state.driving = {
+      active: false,
+      speed: 0,
+      highway: false,
+      metres: 0,
+      laps: 0,
+    });
     const motors = () => ctx.systems.get('motors');
-    let car,
+    let track,
+      town,
+      car,
       mesh,
       index = -1,
       rideYaw,
@@ -79,6 +89,12 @@ registerSystem({
       return -1;
     };
     function leave(reset = false) {
+      if (status.highway) {
+        status.highway = false;
+        track.group.visible = false;
+        car = town;
+        delete status.returnPoint;
+      }
       if (status.active) {
         status.active = false;
         delete p.vehicle;
@@ -119,6 +135,7 @@ registerSystem({
     function tick(dt, gp) {
       const k = p.keys;
       const input = {
+        highway: status.highway,
         gas:
           Number(!!(k.KeyW || k.ArrowUp || gp?.mz > 0.3)) -
           Number(!!(k.KeyS || k.ArrowDown || gp?.mz < -0.3)),
@@ -130,9 +147,21 @@ registerSystem({
         brake: k.Space || gp?.jump,
       };
       const stop = (gates[state.route.paid] ?? length) - 2.08;
-      if (p.enabled) advance(car, input, dt, (s, x) => roadPoint(s, x, stop));
-      p.pos.copy(point(car.s, car.x));
-      const yaw = roadYaw + car.yaw;
+      if (p.enabled)
+        advance(
+          car,
+          input,
+          dt,
+          status.highway ? edge : (s, x) => roadPoint(s, x, stop),
+        );
+      const ring = status.highway ? frame(car.s, car.x) : null;
+      if (ring) {
+        track.update(car.s);
+        status.metres = car.s;
+        status.laps = Math.max(0, Math.floor(car.s / lap));
+      }
+      p.pos.copy(ring || point(car.s, car.x));
+      const yaw = (ring?.yaw ?? roadYaw) + car.yaw;
       p.yaw = yaw - Math.PI;
       p.pitch = -0.13;
       forward.set(Math.sin(yaw), 0, Math.cos(yaw));
@@ -141,7 +170,9 @@ registerSystem({
       p.grounded = true;
       mesh.position.copy(p.pos);
       mesh.rotation.set(
-        grade(car.s, car.x, Math.cos(car.yaw), Math.sin(car.yaw), 1.14) -
+        (ring
+          ? ring.pitch * Math.cos(car.yaw)
+          : grade(car.s, car.x, Math.cos(car.yaw), Math.sin(car.yaw), 1.14)) -
           0.012 * Number(!!input.brake),
         yaw,
         car.slip * 0.17,
@@ -168,7 +199,7 @@ registerSystem({
       target.copy(p.pos).addScaledVector(forward, 4.5 + view * 0.7);
       target.y += 0.82 - Math.sin(mesh.rotation.x) * (3.6 - view);
       // Retract before the camera swings through a building on a tight turn.
-      if (distance < 0) {
+      if (distance < 0 && !ring) {
         const focus = eye.clone().set(p.pos.x, eye.y, p.pos.z);
         const back = eye.clone().sub(focus).normalize();
         for (let i = 0.25; i < -distance; i += 0.25) {
@@ -183,9 +214,43 @@ registerSystem({
       camera.position.copy(eye);
       camera.lookAt(target);
       dash.textContent =
-        Math.round(status.speed * 3.6) + ' KM/H · SPACE BRAKE · T EXIT';
+        Math.round(status.speed * 3.6) +
+        (ring
+          ? ' KM/H · LAP ' + (1 + status.laps) + ' · Y RETURN'
+          : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
     }
     this.onKey = (_, e) => {
+      if (
+        status.active &&
+        e.code === 'KeyY' &&
+        !e.repeat &&
+        p.enabled &&
+        ctx.run.active
+      ) {
+        if (status.highway) {
+          track.group.visible = false;
+          status.highway = false;
+          car = town;
+          rideYaw = roadYaw + car.yaw;
+          delete status.returnPoint;
+          hud.toast('Back on the crossing', 1500);
+        } else {
+          track ??= skyway(ctx);
+          town = { ...car, speed: 0, slip: 0, steer: 0 };
+          status.returnPoint = point(town.s, town.x);
+          car = { s: 0, x: -2, yaw: 0, speed: 0, roll: 0, steer: 0, slip: 0 };
+          track.group.visible = status.highway = true;
+          rideYaw = frame(0).yaw;
+          hud.toast('HALO · 14.4 KM · SHIFT boost · Y return', 3200);
+        }
+        unpack = 1;
+        tick(0);
+        return true;
+      }
+      if (status.highway && e.code === 'KeyT') {
+        hud.toast('Y to return to the street before parking', 1800);
+        return true;
+      }
       if (status.active && ['KeyB', 'KeyR', 'KeyQ'].includes(e.code))
         return true;
       if (e.code !== 'KeyT' || e.repeat || !ctx.run.active || !p.enabled)
@@ -234,13 +299,25 @@ registerSystem({
       const worker = scene.getObjectByName('Worker');
       if (worker) worker.visible = false;
       hud.toast(
-        'Maya aboard · W drive · A/D turn · S reverse · Shift boost · V view',
+        'Maya aboard · Y highway · W drive · A/D turn · Shift boost · V view',
         3700,
       );
       tick(0);
       return true;
     };
+    // An isolated unsaved test drive. Never relocate a normal run or a resume.
+    let preview = ctx.params?.get('tour') === 'halo' && ctx.params.get('save') === '0';
     this.update = () => {
+      if (preview && p.enabled && ctx.run.active && state.awake && state.route && motors()?.vehicle) {
+        preview = false;
+        const bay = point(24, 28.5).sub(ctx.O);
+        ctx.run._main.place({x:bay.x,y:bay.y,z:bay.z,mode:'tp'});
+        p.grounded=true;
+        if(state.maya) state.maya.roof=true;
+        motors().update(ctx,0,ctx.time);
+        this.onKey(ctx,{code:'KeyT'});
+        if(status.active) this.onKey(ctx,{code:'KeyY'});
+      }
       if (status.active) return;
       if (candidates() >= 0 && !dash.hidden) return;
       dash.hidden = candidates() < 0;
@@ -248,6 +325,7 @@ registerSystem({
     };
     this.dispose = () => {
       leave(true);
+      track?.dispose();
       reset();
       end();
       dash.remove();

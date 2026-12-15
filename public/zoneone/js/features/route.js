@@ -243,7 +243,7 @@ registerSystem({
         p.grounded = true;
         hud.toast('RAIN GARDENS · B to ride · V to change view', 4500);
       }
-      if (state.lobby?.inside) {
+      if (state.lobby?.inside || state.driving?.highway) {
         panel.hidden = true;
         return;
       }
