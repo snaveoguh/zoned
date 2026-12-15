@@ -1,4 +1,5 @@
 import { registerSystem } from '../systems.js';
+import { WATER_Y } from '../exterior.js';
 import { CEIL, FLAT, ROOF_HOLES } from '../build.js';
 import { crosses, ease, lowVault, vaultPoint } from './parkour/path.js';
 
@@ -14,6 +15,9 @@ registerSystem({
       Z = FLAT.z1;
     // Match the existing visual parapet, lift housing and water tank.
     const bounds = [
+      // Match the tower below the flat so steering back during a fall
+      // cannot put the player inside the shell.
+      [-0.3, WATER_Y - O.y, -0.3, X + 0.3, -0.3, Z + 0.3],
       // The west living-room sills are only 35 cm high. Without a backstop
       // a rejected vault becomes a regular jump out into the unloaded city.
       [-0.3, 0.35, 3.9, -0.3, 2.2, 6.15],
@@ -34,7 +38,44 @@ registerSystem({
       state.move = '';
       state.phase = 0;
     }
-    const off = ctx.events.on('run:started', reset);
+    function facingEdge() {
+      const x = p.pos.x - O.x,
+        z = p.pos.z - O.z;
+      const dx = -Math.sin(p.yaw),
+        dz = -Math.cos(p.yaw);
+      return (
+        Math.abs(p.pos.y - O.y - roof) < 0.08 &&
+        ((x < 1.6 && dx < -0.6) ||
+          (x > X - 1.6 && dx > 0.6) ||
+          (z < 1.6 && dz < -0.6) ||
+          (z > Z - 1.6 && dz > 0.6))
+      );
+    }
+    let falling = false,
+      warned = false;
+    const off = ctx.events.on('run:started', () => {
+      falling = warned = jumping = crouching = false;
+      reset();
+    });
+    // Let the ordinary motor integrate gravity, steering and landings. The
+    // flood is a rendered plane, so it needs its own contact test.
+    this.update = () => {
+      if (!ctx.run?.active) return;
+      if (!warned && p.enabled && p.grounded && facingEdge()) {
+        ctx.hud?.toast('FATAL DROP · DO NOT JUMP', 2400);
+        warned = true;
+      }
+      if (!falling && !p.grounded && p.vel.y < -10 && p.pos.y < O.y - 2) {
+        falling = true;
+        ctx.run.ending('fall');
+      }
+      if (p.pos.y > WATER_Y && !(falling && p.grounded)) return;
+      p.pos.y = Math.max(p.pos.y, WATER_Y);
+      p.vel.set(0, 0, 0);
+      p.speed = 0;
+      p.grounded = true;
+      ctx.run.end('fall', { text: 'You fell from the tower' });
+    };
     function opening() {
       if (!p.enabled || !p.grounded || active) return '';
       const x = p.pos.x - O.x,
@@ -80,6 +121,7 @@ registerSystem({
       return true;
     };
     p.traverse = (dt, gp) => {
+      if (ctx.run?.over && ctx.run.last?.cause === 'fall') return true;
       const jump = !!(p.keys.Space || gp?.jump),
         down = !!(p.keys.KeyC || p.keys.ControlLeft || gp?.crouch);
       p.jumpEdge = jump && !jumping;
@@ -92,7 +134,17 @@ registerSystem({
       }
       if (!active && p.grounded) {
         if (p.jumpEdge && opening() === 'climb') begin('climb', 1.42);
-        else if (p.jumpEdge && (p.keys.KeyW || gp?.mz > 0.5)) {
+        else if (p.jumpEdge && (p.keys.KeyW || p.keys.ArrowUp || gp?.mz > 0.5)) {
+          // An explicit outward jump within a stride of the roof edge
+          // gets enough lift to clear 95 cm of concrete even at 144 Hz.
+          if (facingEdge()) {
+            const dx = -Math.sin(p.yaw),
+              dz = -Math.cos(p.yaw);
+            const push = Math.max(3.8, p.speed);
+            p.vel.set(dx * push, 5.3, dz * push);
+            p.grounded = false;
+            return false;
+          }
           const v = lowVault(p.col, p.pos, -Math.sin(p.yaw), -Math.cos(p.yaw));
           if (v) begin('vault', 0.48 + 0.11 * v.length, v);
         } else if (
