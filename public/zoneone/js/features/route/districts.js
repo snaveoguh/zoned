@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { point, gates, length, shopCentres } from './path.js';
+import {stockroom} from './halls.js';
+import { depots, point, gates, length, shopCentres } from './path.js';
 
 const steel = 0x465255,
   tar = 0x1d2225,
@@ -42,6 +43,7 @@ function finish() {
     vertexShader: `
       varying vec3 paint, n, world, local;
       varying float decay;
+      varying vec3 roomPos;
       uniform float time;
       void main() {
         paint=instanceColor;
@@ -54,6 +56,7 @@ function finish() {
           if(motion<10.) p.x+=.047*wave;
           else p.z+=.085*wave*(.5-position.y);
         }
+        roomPos=p;
         n=normalize(mat3(instanceMatrix)*normal);
         world=(modelMatrix*vec4(p,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
@@ -61,6 +64,7 @@ function finish() {
     fragmentShader: `
       varying vec3 paint, n, world, local;
       varying float decay;
+      varying vec3 roomPos;
       uniform float light;
       float hash(vec2 p) {
         vec3 q=fract(p.xyx*vec3(.1031,.1137,.1379));
@@ -79,6 +83,12 @@ function finish() {
           vec3 viewDir=normalize(cameraPosition-world);
           float rim=pow(1.-max(0.,dot(viewDir,n)),4.);
           col=light*(col*sky*(1.-decay*dirt*.93)+rim*vec3(.13,.18,.23)*(1.-decay*.62));
+          vec3 q=roomPos;
+          float influence=max(0.,1.-abs(q.x)*.23)*smoothstep(.2,2.,q.z)*(1.-smoothstep(3.6,4.3,q.y));
+          vec3 lamp=vec3(.28,.86,1.1);
+          float stripe=exp(-8.*pow(abs(abs(q.x)-1.78),2.));
+          float pool=.24+.6*pow(abs(cos((q.z-2.48)*1.146)),4.);
+          col+=influence*lamp*(paint*(.43+pool)+.096*stripe*pool*max(0.,n.y));
           col*=.85+.15*local.y+.17*grain;
         }
         gl_FragColor=vec4(col,1.);
@@ -105,6 +115,7 @@ export function districts(ctx, root) {
   let seed = 7717;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pick = (a) => a[Math.floor(rand() * a.length)];
+  const rooms=[];
   const limits = [94, ...gates, length];
 
   function frontage(s, side, count, index) {
@@ -143,6 +154,9 @@ export function districts(ctx, root) {
     }
     const plate = (...args) => piece(frames, ...args);
     const bulb = (...args) => piece(rounds, ...args);
+    if(side===1 && s===depots[index]){
+      rooms[index]=stockroom(group,index,plate,bulb,wall,trim,ctx);
+    }else{
     const span = palace ? 10 : 7.2;
     const depth = walkIn ? 8.84 : 8.5;
     plate(0, -0.32, depth / 2, count * span, 0.64, depth, wall);
@@ -298,10 +312,12 @@ export function districts(ctx, root) {
       }
       recess = 0;
     }
+    }
     for (const [batch, geometry] of [
       [frames, box],
       [rounds, lathe],
     ]) {
+      if(!batch.length)continue;
       const mesh = new T.InstancedMesh(geometry, material, batch.length);
       batch.forEach(([m, c], i) => {
         mesh.setMatrixAt(i, m);
@@ -325,12 +341,14 @@ export function districts(ctx, root) {
         frontage(s, side, 2 + Math.floor(rand() * 2), i);
     }
   }
-  const update = (playerS) => {
+  const update = (playerS,jobs=[]) => {
+    rooms.forEach(({parcel},i)=>parcel.visible=!(jobs[i]>=2));
     material.uniforms.time.value = performance.now() * 0.001;
     const slot = ctx.state.city?.slot;
     material.uniforms.light.value = slot === 'golden' ? 1.28 : slot === 'night' ? 0.22 : 0.69;
     for (const { group, s } of blocks) group.visible = Math.abs(playerS - s) < 134;
   };
+  update.dispose=()=>rooms.forEach(({map})=>map.dispose());
   update(0);
   return update;
 }

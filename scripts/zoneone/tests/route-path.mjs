@@ -119,3 +119,34 @@ test('all five booths admit a pedestrian and restrain a sprint into each wall', 
   }
   path.dispose();
 });
+
+test('all five stockrooms have a supported floor, solid walls and a reversible door', () => {
+  const { player, path } = fixture();
+  for (const [i, base] of [94, ...gates].entries()) {
+    if (i) path.setGate(i - 1, true);
+    const s = base + 34;
+    function step(x, z) {
+      player.pos.copy(point(s + x, z));
+      path.update();
+      const a = coords(player.pos);
+      assert.ok(
+        Math.abs(
+          player.pos.y -
+            Player.prototype._ground.call(player, player.pos, player.pos.y),
+        ) < 0.001,
+      );
+      return a;
+    }
+    for (let z = 3; z < 11.6; z += 0.25)
+      assert.ok(Math.abs(step(0, z).lateral - z) < 0.01);
+    assert.ok(step(0, 12).lateral < 11.66);
+    for (const k of [-1, 1]) {
+      assert.ok(Math.abs(step(3 * k, 8).s - s) < 2.51);
+      assert.ok(step(k * 2, 6).lateral > 6.4);
+    }
+    for (let z = 7; z >= 3; z -= 0.25)
+      assert.ok(Math.abs(step(0, z).lateral - z) < 0.01);
+    assert.ok(step(2, 4).lateral < 3.7);
+  }
+  path.dispose();
+});

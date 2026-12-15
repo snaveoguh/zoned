@@ -131,6 +131,7 @@ test('every causeway actor has subtitled speech, including alert reactions', asy
     const id = (actor.guard ? 'g' : 'c') + i;
     return [id, 'a' + id];
   });
+  for (let i = 1; i <= 5; i++) expected.push('j' + i, 'd' + i);
   expected.push('v5', 'v4', 'v3', 'v2', 'v1');
   assert.deepEqual(Object.keys(lines).sort(), expected.sort());
   const hashes = new Set();
