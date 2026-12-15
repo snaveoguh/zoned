@@ -23,3 +23,19 @@ The [coupe](motors.md), motion integrator, controls and camera code are original
 The car uses 120 Hz or smaller steps, constrained to the road network and the last unlocked gate. The vehicle moves out of the bay when claimed. The opening camera arc smooths the change. The car and Maya have no visible occupants or boarding animation. The camera retracts at tight turns. Car boundaries approximate the chassis as a point with a margin. Corners can clip, and there is no vehicle collision simulation with pedestrians or traffic. One claimed car remains where you leave it until you take another or reset. Vehicle state is temporary.
 
 Run the browser checks for driving and outlook and the Node driving tests at 20, 60 and 144 Hz. Screenshot comparisons are in shots/driving, with the earlier route in [causeway](shots/causeway/after.png). The [bike clip](shots/courier/motion.mp4) predates the last wrist and street lighting edits.
+
+## Verification
+
+The preview uses ordinary ES modules. All 25 browser checks passed across separate runs after an interrupted smoke test. The final batches printed ALL PASS. The camera clip is a 20 fps fixed-step capture of the live game switching from shoulder to bodycam and back. The bicycle becomes visible once the camera has cleared it. The panorama stills show the same point before the sweep and partway through.
+
+The table uses the same apartment view in Chromium SwiftShader at 320 × 180 with gi=fast, wake=0, save=0, perf=1, dpr=1 and q=low. Each run warmed for 11 frames then averaged 13 frame intervals. Historical runs substituted the corresponding JS tree while leaving assets and the HTML shell fixed. These short samples are noisy and measure software rendering. They do not establish desktop or phone frame rates.
+
+| JS version | ms/frame |
+| --- | ---: |
+| 44af0dd before the markets | 263.1 |
+| eecb04f with the markets | 642.1 |
+| 34390b5 with driving and camera pans | 732.5 |
+| Experimental per-block draws | 491.5 |
+| Experimental single batch with distance culling | 751.5 |
+
+The preview retains 34390b5. Per-block draws broke the draw budget check. The single batch experiment passed the browser and unit checks but failed to improve the measured frame time and introduced a risk of distant housing appearing abruptly. Both experiments were discarded. The flat remains significantly slower than the earlier baseline. The apartment measurement excludes active driving and an actual GPU performance pass is still needed.
