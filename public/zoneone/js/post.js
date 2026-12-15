@@ -94,9 +94,17 @@ void main() { vec4 c = texture(t, vUv) * 0.2270270;
   c += (texture(t, vUv + dir * 3.2307692) + texture(t, vUv - dir * 3.2307692)) * 0.0702702;
   o = c; }`;
 
-const DOWN_FS = /* glsl */`
+// One invalid HDR texel can otherwise reach an entire bloom pyramid and
+// poison auto-exposure across subsequent frames on floating-point hardware.
+const FINITE = /* glsl */`
+vec3 finiteLight(vec3 c) {
+  if (any(isnan(c)) || any(isinf(c))) return vec3(0.);
+  return clamp(c, vec3(0.), vec3(60000.));
+}
+`;
+const DOWN_FS = FINITE + /* glsl */`
 uniform sampler2D t; uniform vec2 px; uniform float first;
-vec3 s(vec2 uv) { vec3 c = texture(t, uv).rgb; return first > .5 ? min(c, vec3(400.)) : c; }
+vec3 s(vec2 uv) { vec3 c = texture(t, uv).rgb; return first > .5 ? min(finiteLight(c), vec3(400.)) : c; }
 void main() {
   vec3 c = s(vUv) * 4.0 + s(vUv + vec2(-px.x, -px.y)) + s(vUv + vec2(px.x, -px.y)) + s(vUv + vec2(-px.x, px.y)) + s(vUv + px);
   o = vec4(c / 8.0, 1.); }`;
@@ -109,12 +117,12 @@ void main() {
          + texture(t, vUv + vec2(px.x, -px.y)).rgb + texture(t, vUv - px).rgb) * 2.0;
   o = vec4(c / 12.0 + texture(prev, vUv).rgb, 1.); }`;
 
-const LUM_FS = /* glsl */`
+const LUM_FS = FINITE + /* glsl */`
 uniform sampler2D t; uniform sampler2D fog; uniform float first;
 void main() {
   if (first > .5) { // 64x64 log luminance of the fogged frame, centre weighted (bodycam metering)
     vec3 c = texture(t, vUv).rgb; vec4 f = texture(fog, vUv); c = c * f.a + f.rgb;
-    float l = dot(c, vec3(.2126, .7152, .0722));
+    float l = dot(finiteLight(c), vec3(.2126, .7152, .0722));
     float w = 1.0 - smoothstep(0.15, 0.75, length(vUv - .5));
     o = vec4(log(max(l, 1e-4)) * (0.3 + w), 0.3 + w, 0., 1.);
   } else {
@@ -131,10 +139,10 @@ void main() {
   float lum = exp(a.x / max(a.y, 1e-4));
   float target = clamp(0.16 / lum * exp2(ev), 0.0002, 60.0);
   float p = texture(prev, vec2(.5)).x;
-  float e = init > .5 ? target : exp(mix(log(p), log(target), 1.0 - exp(-dt * speed)));
+  float e = init > .5 || isnan(p) || isinf(p) || p <= 0. ? target : exp(mix(log(p), log(target), 1.0 - exp(-dt * speed)));
   o = vec4(e, lum, 0., 1.); }`;
 
-const FINAL_FS = /* glsl */`
+const FINAL_FS = FINITE + /* glsl */`
 uniform sampler2D tHdr, tFog, tBloom, tExp; uniform float bloomK, time, grain, distort, ca, vig, fade, thirst, hit;
 uniform vec2 res;
 vec3 agx(vec3 c) {
@@ -175,7 +183,7 @@ void main() {
   vec3 c = scene(uv);
 #endif
   float e = texture(tExp, vec2(.5)).x;
-  c *= e;
+  c = finiteLight(c) * e;
   // sensor: slight lift in shadows, cooler blacks (cheap CMOS)
   c = agx(c);
   c = mix(c, c * vec3(0.96, 1.0, 1.04), 0.4);

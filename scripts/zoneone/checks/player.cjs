@@ -3,6 +3,45 @@ module.exports = async ({ page, frames, expect, setView }) => {
   await page.waitForFunction(() => __z1.ctx.state.worker?.ready, null, {
     timeout: 90000,
   });
+  // Inject invalid HDR channels into the live downsampler. Check that
+  // the bad sample cannot poison a wider bloom level.
+  expect(
+    await page.evaluate(async () => {
+      const T = await import('three');
+      const { post, renderer } = __z1;
+      const src = new T.DataTexture(
+        new Float32Array([NaN, Infinity, -Infinity, 1]),
+        1,
+        1,
+        T.RGBAFormat,
+        T.FloatType,
+      );
+      src.needsUpdate = true;
+      const target = new T.WebGLRenderTarget(1, 1, {
+        type: T.HalfFloatType,
+        depthBuffer: false,
+      });
+      const u = post.down.u;
+      const prev = [u.t.value, u.first.value, renderer.getRenderTarget()];
+      const channels = new Uint16Array(4);
+      try {
+        u.t.value = src;
+        u.first.value = 1;
+        post._draw(post.down, target);
+        renderer.readRenderTargetPixels(target, 0, 0, 1, 1, channels);
+        return (
+          channels[3] === 0x3c00 && channels.slice(0, 3).every((x) => x === 0)
+        );
+      } finally {
+        u.t.value = prev[0];
+        u.first.value = prev[1];
+        renderer.setRenderTarget(prev[2]);
+        src.dispose();
+        target.dispose();
+      }
+    }),
+    'Invalid HDR samples stay out of the bloom pyramid',
+  );
   await page.keyboard.press('KeyV');
   await frames(3);
   expect(
@@ -55,8 +94,13 @@ module.exports = async ({ page, frames, expect, setView }) => {
       const row = new Uint8Array(16 * 4);
       return [0, gl.drawingBufferHeight - 1].every((y) => {
         gl.readPixels(
-          Math.floor(gl.drawingBufferWidth / 2) - 8, y, 16, 1,
-          gl.RGBA, gl.UNSIGNED_BYTE, row,
+          Math.floor(gl.drawingBufferWidth / 2) - 8,
+          y,
+          16,
+          1,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          row,
         );
         return row.some((v, i) => i % 4 !== 3 && v > 0);
       });

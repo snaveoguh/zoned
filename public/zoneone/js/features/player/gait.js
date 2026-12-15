@@ -17,12 +17,15 @@ export function gait() {
     lateral: 0,
     forward: 0,
     lean: 0,
+    brake: 0,
+    cut: 0,
     bank: 0,
     lift: 0,
     water: 0,
     crawl: 0,
     strokePhase: 0,
   };
+  const feet = [foot(), foot()];
   let x,
     z,
     angle,
@@ -34,6 +37,7 @@ export function gait() {
     x = undefined;
     speed = fallSpeed = impact = 0;
     airborne = false;
+    for (const ankle of feet) ankle.planted = false;
     for (const k in pose) pose[k] = 0;
   }
   function advance(p, dt, swimming = false) {
@@ -44,6 +48,8 @@ export function gait() {
       z = p.pos.z;
       angle = yaw;
     }
+    if (swimming || !p.grounded || p.bicycle)
+      for (const ankle of feet) ankle.planted = false;
     if (!dt) return pose;
     const dx = p.pos.x - x,
       dz = p.pos.z - z;
@@ -56,6 +62,17 @@ export function gait() {
     const f = Math.sin(yaw) * dx + Math.cos(yaw) * dz;
     const r = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
     const stride = Math.max(0.25 * dt, dist);
+    // Brace briefly when planting against a change of direction. A turn of
+    // the view alone should never trigger the braking response.
+    const reverse = -(pose.forward * f + pose.lateral * r) / stride;
+    const cross = (pose.forward * r - pose.lateral * f) / stride;
+    pose.brake = ease(
+      pose.brake,
+      Math.max(0, reverse * pose.move, -accel),
+      14,
+      dt,
+    );
+    pose.cut = ease(pose.cut, cross * pose.move, 9, dt);
     pose.lateral = ease(pose.lateral, r / stride, 14, dt);
     pose.forward = ease(pose.forward, f / stride, 14, dt);
     pose.move = ease(pose.move, Math.min(1, v / 1.25), v > 0.05 ? 14 : 10, dt);
@@ -102,7 +119,7 @@ export function gait() {
       tau;
     return pose;
   }
-  return { advance, reset };
+  return { advance, reset, feet };
 }
 
 // The stance half of a stride travels backwards at walking speed. The
@@ -119,4 +136,92 @@ export function cycle(phase, run) {
   }
   const u = ((a < 0 ? a + tau : a) - contact) / (tau - 2 * contact);
   return [-Math.cos(Math.PI * u), Math.sin(Math.PI * u) ** 2];
+}
+
+function foot() {
+  return {
+    planted: false,
+    heading: 0,
+    correction: 0,
+    x: 0,
+    z: 0,
+    width: 0,
+    reach: 0,
+    rise: 0,
+    pitch: 0,
+  };
+}
+
+// Hold the stance ankle in world space. Cap the correction on hard reversals,
+// then hand back to the swing arc before toe-off. Offsets refer to the hip
+// joint after the root translation, hip shift and pelvis turn have been applied.
+export function plant(foot, phase, run, lock, x, z, yaw, width, reach) {
+  const stance = Math.abs(wrap(phase)) / (Math.PI * (0.5 - 0.18 * run));
+  foot.correction = 0;
+  if (stance >= 1 || lock <= 0) {
+    foot.planted = false;
+  } else {
+    const sin = Math.sin(yaw),
+      cos = Math.cos(yaw);
+    if (!foot.planted) {
+      foot.heading = yaw;
+      foot.x = x + width * cos + reach * sin;
+      foot.z = z - width * sin + reach * cos;
+      foot.planted = true;
+    }
+    const dx = foot.x - x,
+      dz = foot.z - z;
+    const across = dx * cos - dz * sin - width;
+    const along = dx * sin + dz * cos - reach;
+    const end = Math.min(1, (1 - stance) / 0.26);
+    const amount =
+      lock *
+      end *
+      end *
+      (3 - 2 * end) *
+      Math.min(1, 0.085 / Math.max(1e-5, Math.hypot(across, along)));
+    foot.correction = clamp(wrap(foot.heading - yaw), 0.21) * amount;
+    width += across * amount;
+    reach += along * amount;
+  }
+  foot.width = width;
+  foot.reach = reach;
+}
+
+// Upper arms lead the wrists and flex at the elbow on the drive forwards.
+// At rest, the weight changes sides much more slowly than the breathing cycle.
+export function armSwing(phase, sign, move, run, forward) {
+  const drive = move * (0.19 + 0.81 * forward);
+  const beat = phase - 0.14;
+  const swing = -sign * (Math.sin(beat) - 0.074 * Math.sin(3 * beat)) * drive;
+  const lag = -sign * Math.sin(beat - 0.49) * drive;
+  return {
+    shoulder:
+      swing * (0.38 + 0.33 * run) + 0.054 * move * Math.cos(2 * beat - 0.35),
+    elbow:
+      (0.135 + 0.12 * run) * lag - 0.054 * move * Math.cos(phase * 2 - 0.73),
+    wrist: 0.104 * sign * move * Math.sin(beat - 0.82),
+  };
+}
+
+// The GLB's knee sits 10 mm ahead of the hip and 15 mm ahead of the
+// ankle in bind pose. Solve between those pivots, then undo their angles.
+const thigh = Math.hypot(0.43, 0.01),
+  calf = Math.hypot(0.421, 0.015);
+const upperBind = Math.atan2(-0.01, 0.43),
+  lowerBind = Math.atan2(0.015, 0.421);
+export function solveLeg(drop, width, reach) {
+  const vertical = Math.hypot(drop, width);
+  const cosine =
+    (vertical ** 2 + reach ** 2 - thigh ** 2 - calf ** 2) / (2 * thigh * calf);
+  const hinge = Math.acos(clamp(cosine));
+  const hip =
+    -Math.atan2(reach, vertical) -
+    Math.atan2(calf * Math.sin(hinge), thigh + calf * Math.cos(hinge)) -
+    upperBind;
+  return {
+    hip,
+    knee: hinge + upperBind - lowerBind,
+    roll: Math.atan2(width, drop),
+  };
 }

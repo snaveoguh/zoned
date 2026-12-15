@@ -122,7 +122,7 @@ registerSystem({
       state.phase = 0;
     }
     this.opening = opening;
-    const maya = () => ctx.systems.live('maya') && ctx.systems.get('maya');
+    const maya = () => ctx.systems?.live?.('maya') && ctx.systems.get('maya');
     const together = () => maya() && !ctx.state.maya.roof;
     function carry(up) {
       const low = O.clone().add({ x: cx - 0.16, y: 0, z: cz });

@@ -2,7 +2,7 @@
 
 import json, struct, random
 import numpy as np
-from math import pi, cos, sin
+from math import pi, cos, sin, exp
 
 random.seed(573)
 rnd = random.random
@@ -144,9 +144,56 @@ def canvas(rows, x, color, bone, seed=0, power=1, amp=0.003, n=36):
         gather = sin(a * 9 + seed + y * 6 + sin(a * 3 - y * 12))
         crease = sin(y * 91 + seed + sin(a * 2 + y * 3) * 3.4 + sin(a * 6 + 0.6))
         delta = amp * (0.82 * gather + 0.58 * crease + 0.29 * sin(a * 16 - y * 20))
+        # Side seams gather against the hip. The shoulder blades tension the
+        # yoke above two diagonal folds. Shift the hem down at the back.
+        if bone == "Spine":
+            waist = exp(-(((y - 1.105) / 0.167) ** 2))
+            hip = exp(-(((y - 0.856) / 0.105) ** 2))
+            blade = exp(-(((y - 1.326) / 0.092) ** 2))
+            side = abs(cos(a))
+            pull = sin(46 * y + 9 * side + sin(a * 3) + seed)
+            dent = exp(-(((side - 0.67 + 0.12 * sin(11 * y)) / 0.095) ** 2))
+            p[0] *= 1 - 0.122 * waist + 0.023 * blade + 0.046 * hip
+            p[1] += 0.014 * hip * (sin(a) + 0.5 * sin(4 * a))
+            p[2] *= (
+                1
+                - 0.153 * waist
+                + 0.093 * hip
+                + blade * (0.091 - 0.14 * abs(sin(a)) ** 12)
+            )
+            delta += waist * (0.008 * pull - 0.012 * dent) + hip * (
+                0.007 * gather - 0.009 * dent
+            )
+            rgb *= (
+                1
+                + waist * (0.19 * pull - 0.28 * dent)
+                + 0.11 * hip * gather
+                - 0.12 * side
+            )
+        elif bone.endswith(("Hip", "Knee", "Elbow", "Shoulder")):
+            # Bias folds diagonally into the elbow, knee and stacked heel.
+            hinge = (
+                1.137
+                if y > 1
+                else (0.942 if bone.endswith("Elbow") else 0.495 if y > 0.29 else 0.15)
+            )
+            pinch = exp(-(((y - hinge) / 0.104) ** 2))
+            bend = sin(78 * y + seed + 4 * cos(a * 2 + y * 4) + 0.8 * sin(7 * a))
+            p[1] += (0.007 * pinch + 0.003) * sin(2 * a + seed + 4 * y)
+            delta += pinch * 0.003 * bend
+            rgb *= 1 + pinch * 0.22 * bend
+            if bone.endswith("Shoulder"):
+                cap = np.clip((y - 1.354) / 0.10, 0, 1)
+                p[0] -= np.sign(x) * 0.012 * cap
+                p[1] += cap * (0.012 - 0.014 * cos(a) * np.sign(x))
+                p[2] *= 1 + 0.10 * cap
+            if bone.endswith("Knee"):
+                p[0] += 0.008 * np.sign(x) * sin(y * 7)
+            if bone.endswith("Hip"):
+                p[0] += 0.006 * np.sign(x) * sin(y * 7)
         p[0] += cos(a) * delta
         p[2] += sin(a) * delta
-        p[1] += amp * 1.3 * sin(a * 3 + y * 18 + seed)
+        p[1] += amp * 1.1 * sin(a * 3 + y * 18 + seed)
         rgb *= 1 + 0.09 * gather + 0.1 * crease
     return lambda i, j: vertices[group][a0 + i * n + j % n][0]
 
@@ -160,8 +207,8 @@ canvas(
     [
         (0.826, 0, 0.161, 0.112, 0.68),
         (0.86, -0.004, 0.18, 0.133, 0.95),
-        (0.945, -0.002, 0.181, 0.127, 0.68),
-        (1.05, 0, 0.159, 0.12, 0.53),
+        (0.943, -0.002, 0.153, 0.105, 0.68),
+        (1.002, 0, 0.131, 0.09, 0.53),
     ],
     0,
     cloth,
@@ -172,8 +219,8 @@ canvas(
         (0.837, 0, 0.195, 0.147, 0.76),
         (0.849, 0, 0.202, 0.149, 0.93),
         (0.856, 0.001, 0.201, 0.145, 0.76),
-        (0.884, 0, 0.2, 0.149, 0.54),
-        (0.997, 0, 0.163, 0.121, 0.54),
+        (0.884, 0, 0.19, 0.136, 0.54),
+        (0.985, 0, 0.131, 0.09, 0.54),
     ],
     0,
     twill,
@@ -217,7 +264,7 @@ shirt = [
     (1.509, 0.008, 0.109, 0.088, 0.57),
     (1.513, 0.013, 0.079, 0.078, 0.42),
 ]
-body = canvas(shirt, 0, petrol, "Spine", 0.2, 0.92, 0.0046, 64)
+body = canvas(shirt, 0, petrol, "Spine", 0.2, 0.95, 0.006, 64)
 for i in (1, 25, 26):
     tube([body(i, j) for j in range(65)], 0.0015, "4b7472", "Spine")
 for j in (2, 30, 33, 63):
@@ -272,8 +319,8 @@ sweep(
 )
 sweep(
     [
-        (0, 1.467, 0.006, 0.129, 0.12),
-        (0, 1.477, 0.007, 0.127, 0.116),
+        (0, 1.467, 0.006, 0.119, 0.111),
+        (0, 1.477, 0.007, 0.116, 0.109),
         (0, 1.54, 0.011, 0.085, 0.084),
         (0, 1.541, 0.01, 0.076, 0.076),
     ],
@@ -282,7 +329,7 @@ sweep(
     36,
     0.015,
 )
-band(0, 1.478, 0.008, 0.129, 0.118, 0.004, "567479", "Spine")
+band(0, 1.478, 0.008, 0.117, 0.109, 0.004, "567479", "Spine")
 for s, l in [(-1, "L"), (1, "R")]:
     hip, knee, ankle = l + "Hip", l + "Knee", l + "Ankle"
     sh, el, wr = l + "Shoulder", l + "Elbow", l + "Wrist"
@@ -290,7 +337,7 @@ for s, l in [(-1, "L"), (1, "R")]:
     # Washed denim, bent open at the knee, compressed down over the heel.
     thigh = canvas(
         [
-            (0.451, 0.012, 0.07, 0.077, 0.58),
+            (0.448, 0.012, 0.057, 0.062, 0.58),
             (0.482, 0.009, 0.081, 0.091, 0.85),
             (0.51, 0.007, 0.084, 0.094, 0.89),
             (0.534, 0.005, 0.086, 0.086, 0.58),
@@ -302,9 +349,9 @@ for s, l in [(-1, "L"), (1, "R")]:
             (0.703, -0.003, 0.092, 0.116, 1.12),
             (0.753, -0.004, 0.095, 0.12, 1.00),
             (0.794, -0.004, 0.097, 0.13, 0.95),
-            (0.833, 0, 0.099, 0.137, 0.88),
-            (0.87, 0, 0.098, 0.132, 0.65),
-            (0.93, 0.004, 0.083, 0.105, 0.44),
+            (0.833, 0, 0.094, 0.13, 0.88),
+            (0.87, 0, 0.087, 0.115, 0.65),
+            (0.93, 0.004, 0.067, 0.09, 0.44),
         ],
         x,
         "34383c",
@@ -334,7 +381,7 @@ for s, l in [(-1, "L"), (1, "R")]:
             (0.478, 0.013, 0.086, 0.092, 1.18),
             (0.496, 0.011, 0.081, 0.089, 0.82),
             (0.512, 0.018, 0.079, 0.086, 0.73),
-            (0.528, 0.014, 0.073, 0.075, 0.55),
+            (0.535, 0.014, 0.055, 0.056, 0.55),
         ],
         x,
         "33373a",
@@ -347,21 +394,43 @@ for s, l in [(-1, "L"), (1, "R")]:
         j = (0 if s > 0 else 18) + stitch
         tube([thigh(k, j) for k in range(1, 13)], 0.0016, "515150", hip)
         tube([calf(k, j) for k in range(1, 18)], 0.0016, "515150", knee)
-    pad(x + s * 0.016, 0.782, -0.121, 0.060, 0.064, 0.014, "252830", hip)
+
+    # Back pocket mouths and chevron reinforcement follow the denim.
+    def seat_stitch(k, j):
+        return np.add(thigh(k, 27 + j), [0, 0, -0.0018])
+
     tube(
-        [
-            (x + s * 0.069, 0.783, -0.133),
-            (x, 0.741, -0.138),
-            (x - s * 0.032, 0.779, -0.136),
-        ],
-        0.0017,
-        "786849",
+        [seat_stitch(k, -4) for k in (12, 11, 10)]
+        + [seat_stitch(9, 0)]
+        + [seat_stitch(k, 4) for k in (10, 11, 12)],
+        0.002,
+        "454748",
         hip,
     )
-    pad(x + s * 0.085, 0.667, 0.003, 0.021, 0.077, 0.077, "26292d", hip)
-    pad(x + s * 0.092, 0.72, 0.003, 0.024, 0.023, 0.079, "343839", hip)
-    pad(x + s * 0.114, 0.72, -0.016, 0.004, 0.016, 0.012, trim, hip)
-    pad(x + s * 0.118, 0.721, -0.016, 0.003, 0.005, 0.007, metal, hip)
+    tube([seat_stitch(12, j) for j in range(-4, 5)], 0.004, "343639", hip)
+    tube(
+        [seat_stitch(11, -4), seat_stitch(10, 0), seat_stitch(11, 4)],
+        0.0015,
+        "796d5b",
+        hip,
+    )
+    # Angled patch pocket stitched into the outside seam, closing under a flap.
+    j = 0 if s > 0 else 18
+
+    def seam(k, t):
+        return np.add(thigh(k, j + t), [s * 0.002, 0, 0])
+
+    tube(
+        [seam(k, -4) for k in range(10, 6, -1)]
+        + [seam(7, t) for t in range(-3, 5)]
+        + [seam(k, 4) for k in range(8, 11)],
+        0.0017,
+        "565554",
+        hip,
+    )
+    for k in (9, 10):
+        tube([seam(k, t) for t in range(-4, 5)], 0.0036, "29292b", hip)
+    oval(*seam(9, 1), 0.005, 0.005, 0.005, metal, hip, 8, 4)
     # Low trail runners with gum soles, heel loops, laces and folded tongue.
     sweep(
         [
@@ -491,7 +560,7 @@ for s, l in [(-1, "L"), (1, "R")]:
                 (1.129, 0.067, 0.94),
                 (1.15, 0.067, 0.88),
                 (1.182, 0.065, 0.65),
-                (1.216, 0.058, 0.38),
+                (1.216, 0.047, 0.38),
             ]
         ],
         x,
@@ -607,11 +676,18 @@ for s, l in [(-1, "L"), (1, "R")]:
     local = (mesh * [s, 1, 1] - wrist) @ np.array([outward, axis, front]).T
     X, D, Z = local.T
     mask = (D > -0.64) & (abs(X) < 0.93) & (abs(Z) < 0.92) & (mesh[:, 0] * s > 3.8)
+    # Progressively curl each digit around the thumb side of the palm.
+    # Keeping the swept length constant preserves the finger silhouettes.
+    flex = np.clip(D - 1.005 + np.maximum(0, -Z) * 0.16, 0, 1.2)
+    angle = flex * (1.45 - 0.38 * Z)
     hand = np.array(
         [
-            s * (0.207 + 0.093 * X - 0.031 * np.maximum(0, D - 1.15) ** 2),
-            0.857 - D * 0.094,
-            Z * 0.093,
+            s * (0.207 + 0.092 * X * np.cos(angle) - 0.061 * (1 - np.cos(angle))),
+            0.857
+            - (D - flex) * 0.091
+            - 0.061 * np.sin(angle)
+            - 0.092 * X * np.sin(angle),
+            Z * (0.091 - 0.031 * flex),
         ]
     ).T
     surface(
@@ -626,35 +702,41 @@ group = 1
 
 # Tone gradients for lower beard, cropped hair, lips, temples and brows.
 def human(v):
-    return np.array(v) * [0.127, 0.118, 0.113] + [0, 1.817 - 0.118 * 9.766, -0.031]
+    return np.array(v) * [0.119, 0.118, 0.112] + [0, 1.817 - 0.118 * 9.766, -0.031]
 
 
 def headcolor(i):
     x, y, z = mesh[i]
     x = abs(x)
     tone = tint(skin)
-    if z > 1.42 and abs(y - 7.94) < 0.082 and x < 0.27:
-        tone = tint("824234")
+    if z > 1.4 and abs(y - 7.955) < 0.101 and x < 0.27:
+        tone = tint("854133" if y > 7.957 else "9f5947")
+        tone *= 1 - 0.69 * exp(-(((y - 7.963) / 0.019) ** 2))
+    if z > 1.43:
+        tone *= 1 - 0.86 * exp(
+            -(((x - 0.121) / 0.064) ** 2) - ((y - 8.185) / 0.037) ** 2
+        )
+        tone *= 1 - 0.38 * exp(-(((x - 0.19) / 0.06) ** 2) - ((y - 8.24) / 0.08) ** 2)
+        tone *= 1 + 0.23 * exp(-((x / 0.066) ** 2) - ((y - 8.406) / 0.25) ** 2)
+    if z > 1.24 and 0.11 < x < 0.48:
+        tone *= 1 - 0.83 * exp(-(((y - 8.686) / 0.022) ** 2))
+        tone *= 1 - 0.36 * exp(-(((y - 8.561) / 0.039) ** 2))
     if z > 1.15 and 8.42 < y < 8.91 and x < 0.56:
         tone *= 0.69
-    if (
-        z > 1.25
-        and x < 0.58
-        and x > 0.1
-        and abs(y - 8.835 - 0.058 * sin(x * 6)) < 0.057
-    ):
-        tone = tint("2b1b17")
+    if z > 1.25 and x < 0.58 and x > 0.1 and abs(y - 8.808 - 0.05 * sin(x * 6)) < 0.042:
+        tone = tint("34251d") * (0.86 + 0.42 * rnd())
     if y < 8.54 and z > 0.67 and x < 0.7:
-        beard = np.clip((7.99 + 0.62 * x - y) / 0.19, 0, 1)
+        beard = np.clip((8.021 + 0.68 * x - y) / 0.19, 0, 1)
         beard *= min(1, (0.7 - x) * 10, (z - 0.67) * 8)
-        tone *= 1 - beard * (0.58 - 0.17 * rnd())
+        tone *= 1 - beard * (0.79 - 0.15 * rnd())
         if x < 0.26 and z > 1.42 and y > 8.0:
-            tone *= 1 - 0.3 * max(0, 1 - abs(y - 8.09) * 13)
+            tone *= 1 - 0.64 * max(0, 1 - abs(y - 8.10) * 12)
     if z < 0.02 and y < 7.56:
         tone *= 0.64
     line = 8.12 + 0.62 * (z + 0.15) + 0.15 * x
-    if y > line - 0.1 and z < 1.55 and x < 0.756 and y > 8.1:
-        tone = tint("241e1b") * (0.62 + rnd())
+    if z < 1.55 and x < 0.773 and y > 7.94:
+        fade = np.clip((y - max(8.02, line) + 0.168) / 0.21, 0, 1)
+        tone = (1 - fade) * tone + fade * tint("201b19") * (0.52 + rnd())
     return tone * (0.90 + 0.18 * rnd())
 
 
@@ -668,8 +750,9 @@ skull[:, 1] -= 0.043 * weight
 surface(head_mask, skull, headcolor, "Skull")
 for s in (-1, 1):
     x, y, z = human(center("eye") * [s, 1, 1])
-    oval(x, y, z, 0.0188, 0.0175, 0.0187, "d0ba9c", "Skull", 22, 12)
-    oval(x, y, z + 0.0172, 0.0074, 0.0072, 0.002, "432d24", "Skull")
+    oval(x, y, z, 0.0184, 0.0175, 0.0184, "b9a48d", "Skull", 22, 12)
+    y -= 0.00285
+    oval(x, y, z + 0.0172, 0.0074, 0.0072, 0.002, "35241c", "Skull")
     oval(x, y, z + 0.0188, 0.0036, 0.0037, 0.0012, "171515", "Skull")
     oval(
         x - 0.0021,
@@ -690,27 +773,88 @@ for face in parts["body"]:
     if y < 8.1 or y < 8.12 + 0.62 * (z + 0.15) + 0.15 * abs(x) or abs(x) > 0.753:
         continue
     patch = skull[face]
+    # Use the vertex nearest the hairline so tufts stop at the fade.
+    if any(
+        v[1] < max(8.09, 8.12 + 0.62 * (v[2] + 0.15) + 0.15 * abs(v[0]))
+        for v in mesh[face]
+    ):
+        continue
     if patch[:, 1].min() < 1.616:
         continue
     direction = unit(np.cross(patch[1] - patch[0], patch[2] - patch[0]))
     area = np.linalg.norm(np.cross(patch[1] - patch[0], patch[2] - patch[0]))
-    for k in range(int(area * 10500)):
+    for k in range(int(area * 39700)):
         u, v = rnd(), rnd()
         pos = (patch[0] * (1 - u) + patch[1] * u) * (1 - v) + (
             patch[-1] * (1 - u) + patch[2] * u
         ) * v
-        h = 0.0042 + 0.0015 * rnd()
-        pos += direction * 0.0005
-        oval(
-            *pos,
-            h,
-            h * 1.18,
-            h,
-            random.choice(["282221", "211f19", "271f19"]),
-            "Skull",
-            5,
-            3
+        # A short tapered tuft following the normal instead of bead-shaped locks.
+        h = 0.0032 + 0.0012 * rnd()
+        color = tint(random.choice(["282221", "211f19", "271f19"]))
+        start = len(vertices[group])
+        u = unit(patch[1] - patch[0])
+        v = np.cross(direction, u)
+        for i in range(4):
+            r = i * pi / 2 + k
+            vertices[group].append(
+                (pos + h * (cos(r) * u + sin(r) * v), color, bones["Skull"])
+            )
+            indices[group].append((start + i, start + (i + 1) % 4, start + 4))
+        vertices[group].append(
+            (pos + h * (direction + 0.34 * u), color * 1.22, bones["Skull"])
         )
+
+
+def weights(positions, bindings):
+    """Preserve first-person surface IDs in slot zero and feather the joint seams."""
+    primary = np.asarray(bindings)
+    joints = np.zeros((len(primary), 4), dtype=np.uint8)
+    joints[:, 0] = primary
+    influence = np.zeros_like(joints, dtype=float)
+    influence[:, 0] = 1
+    x, y, z = positions.T
+
+    def smooth(lo, hi):
+        t = np.clip((y - lo) / (hi - lo), 0, 1)
+        return t * t * (3 - 2 * t)
+
+    def blend(source, target, mix):
+        mask = primary == bones[source]
+        joints[mask, 1] = bones[target]
+        influence[mask, 1] = mix[mask]
+        influence[mask, 0] = 1 - mix[mask]
+
+    blend("Spine", "Pelvis", 1 - smooth(0.872, 1.078))
+    # Split the front folds between the thighs. The hip creases lift on
+    # each pedal stroke while the centre seam remains shared.
+    hem = (1 - smooth(0.826, 1.046)) * np.clip((z + 0.044) / 0.131, 0, 1) * 0.68
+    hem *= primary == bones["Spine"]
+    influence[:, :2] *= 1 - hem[:, None]
+    for slot, side, d in [(2, "L", -1), (3, "R", 1)]:
+        mask = hem > 0
+        joints[mask, slot] = bones[side + "Hip"]
+        influence[mask, slot] = hem[mask] * np.clip(0.5 + d * x[mask] * 7, 0, 1)
+    blend("Skull", "Spine", 1 - smooth(1.51, 1.602))
+    for side in "LR":
+        bend = smooth(0.449, 0.548)
+        blend(side + "Hip", side + "Knee", 1 - bend)
+        blend(side + "Knee", side + "Hip", bend)
+        blend(
+            side + "Shoulder",
+            "Spine",
+            smooth(1.339, 1.481) * np.clip((0.303 - abs(x)) / 0.132, 0, 1),
+        )
+        blend(side + "Elbow", side + "Shoulder", smooth(1.069, 1.205))
+        blend(side + "Wrist", side + "Elbow", smooth(0.832, 0.873))
+        mask = primary == bones[side + "Hip"]
+        f = smooth(0.803, 0.958)[mask] * 0.60
+        joints[mask, 2] = bones["Pelvis"]
+        influence[mask, 2] = f
+        influence[mask, 0] -= f
+    assert np.min(influence) >= 0 and np.allclose(influence.sum(axis=1), 1)
+    return joints, influence
+
+
 # GLB serialization
 data = bytearray()
 views = []
@@ -758,12 +902,13 @@ for i, v in enumerate(vertices):
     # The elliptical sweeps converge at both poles. Drop collapsed caps and
     # zero-area pole triangles after computing smooth vertex normals.
     f = f[np.linalg.norm(normals, axis=1) > 1e-13]
+    skin_joints, skin_weights = weights(p, b)
     attr = dict(
         POSITION=buf(p, "VEC3", bounds=True),
         NORMAL=buf(norm, "VEC3"),
         COLOR_0=buf(c, "VEC3"),
-        JOINTS_0=buf([[n, 0, 0, 0] for n in b], "VEC4", "u1"),
-        WEIGHTS_0=buf([[1, 0, 0, 0]] * len(b), "VEC4"),
+        JOINTS_0=buf(skin_joints, "VEC4", "u1"),
+        WEIGHTS_0=buf(skin_weights, "VEC4"),
     )
     meshes.append(
         dict(
