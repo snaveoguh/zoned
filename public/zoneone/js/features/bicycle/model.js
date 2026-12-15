@@ -274,7 +274,7 @@ export function bicycleModel(ctx) {
         root.quaternion.copy(carry);
       } else {
         if (root.parent !== ctx.scene) ctx.scene.add(root);
-        root.rotation.set(0, b.heading + Math.PI, b.roll, 'YXZ');
+        root.rotation.set(b.pitch || 0, b.heading + Math.PI, b.roll, 'YXZ');
         heading.copy(root.quaternion);
         const arc = Math.sin(Math.PI * unpack);
         local.set(

@@ -1,6 +1,14 @@
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
-import { point, coords, gates, length, width, quarters } from './route/path.js';
+import {
+  point,
+  grade,
+  coords,
+  gates,
+  length,
+  width,
+  quarters,
+} from './route/path.js';
 import { advance } from './driving/drive.js';
 const axis = point(1).sub(point(0));
 const roadYaw = Math.atan2(axis.x, axis.z);
@@ -133,7 +141,8 @@ registerSystem({
       p.grounded = true;
       mesh.position.copy(p.pos);
       mesh.rotation.set(
-        -0.012 * Number(!!input.brake),
+        grade(car.s, car.x, Math.cos(car.yaw), Math.sin(car.yaw), 1.14) -
+          0.012 * Number(!!input.brake),
         yaw,
         car.slip * 0.17,
         'YXZ',
@@ -157,7 +166,7 @@ registerSystem({
       eye.x += Math.sin(angle) * distance;
       eye.z += Math.cos(angle) * distance;
       target.copy(p.pos).addScaledVector(forward, 4.5 + view * 0.7);
-      target.y += 0.82;
+      target.y += 0.82 - Math.sin(mesh.rotation.x) * (3.6 - view);
       // Retract before the camera swings through a building on a tight turn.
       if (distance < 0) {
         const focus = eye.clone().set(p.pos.x, eye.y, p.pos.z);

@@ -4,7 +4,7 @@ import {
   depots,
   isQuarter,
   buildPath,
-  point,
+  point, streetY,
   coords,
   gates,
   length,
@@ -129,7 +129,7 @@ registerSystem({
         refresh();
       },
     });
-    const here = () => p.enabled && Math.abs(p.pos.y - 62.75) < 1.75;
+    const here = () => p.enabled && Math.abs(p.pos.y - streetY(p.pos)) < 1.75;
     const demand = i => money.hasFavour(state)
       ? 'CALL IN A FAVOUR · CROSS FREE'
       : 'BRIBE PATROL · ' + tolls[i] + ' CR';

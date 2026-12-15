@@ -200,6 +200,12 @@ function streetMaterial(ctx) {
           float edge=smoothstep(.005,.024,gutter);
           float joint=smoothstep(.0,.022,abs(mod(v.z+1.3,2.6)-1.3));
           diffuse*=(.21+6.*slab)*(.55+.45*edge*joint);
+          vec2 cobble=v.xz*vec2(3.5,5.);
+          cobble.x+=.48*mod(floor(cobble.y),2.);
+          float cell=hash(floor(cobble));
+          float rim=length(max(abs(fract(cobble)-.5)-vec2(.39,.34),0.)*vec2(1.5,1.));
+          float face=1.-smoothstep(.125,.163,rim+.02*cell);
+          diffuse*=mix(1.,(.31+.82*face)*(.61+.72*cell),1.-smoothstep(9.,26.,length(viewRay)));
           // Contact darkening along every bank and inside the four rooms.
           float depth=z<46.?8.75:9.75;
           float ao=min(occlusion(vec2(x-8.,offset),vec2(4.04,depth)),
