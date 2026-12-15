@@ -5,7 +5,7 @@ export function crowd(ctx, group) {
   let seed = 8053;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pick = (a) => a[Math.floor(rand() * a.length)];
-  const coats = [0x34464b, 0x5e5946, 0xac602b, 0x1f2931, 0x6b3031, 0x897862, 0x273538, 0x334354];
+  const coats = [0x333937, 0x574936, 0x9f5420, 0x26272b, 0x642e28, 0x827157, 0x39392a, 0x313c42];
   const people = [];
   function add(x, z, yaw, speed, umbrella) {
     people.push({
@@ -22,6 +22,7 @@ export function crowd(ctx, group) {
       height: 0.91 + rand() * 0.18,
       hem: 0.65 + rand() * 0.27,
       phase: rand() * 6.28,
+      repair: people.length % 3 ? 0x40372d : 0x9f744a,
       width: 0.88 + rand() * 0.29,
     });
   }
@@ -64,7 +65,7 @@ export function crowd(ctx, group) {
     batches.push(mesh);
     return mesh;
   }
-  const fabric = ctx.patchMaterial(new T.MeshStandardMaterial({ roughness: 0.66 }));
+  const fabric = ctx.patchMaterial(new T.MeshStandardMaterial({ roughness: 0.94 }));
   const profile = [
     [0, -0.5],
     [0.43, -0.43],
@@ -76,8 +77,21 @@ export function crowd(ctx, group) {
   const rain = batch(
     new T.SphereGeometry(1, 12, 4, 0, Math.PI * 2, 0, 1.25),
     people.length,
-    ctx.patchMaterial(new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.36 })),
+    ctx.patchMaterial(
+      new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.78, vertexColors: true }),
+    ),
   );
+  // Faded replacement panels and a torn skirt on the canopy.
+  const verts = rain.geometry.attributes.position;
+  const dye = [];
+  for (let i = 0; i < verts.count; i++) {
+    const rib = i % 13;
+    const patched = rib === 3 || rib === 4 || rib === 10;
+    dye.push(...(patched ? [1.52, 1.08, 0.69] : [0.52, 0.56, 0.54]));
+    if (i >= 52 && (rib === 7 || rib === 3)) verts.setY(i, verts.getY(i) - 0.34);
+  }
+  rain.geometry.setAttribute('color', new T.Float32BufferAttribute(dye, 3));
+  rain.geometry.computeVertexNormals();
   // Transparent edge on a radial fan. No texture upload or secondary shadow camera.
   const disc = new T.CircleGeometry(1, 12).rotateX(-Math.PI / 2);
   const rgba = new Float32Array(disc.attributes.position.count * 4);
@@ -139,7 +153,7 @@ export function crowd(ctx, group) {
       const bounce = speed ? 0.024 * Math.cos(4 * Math.PI * cycle) : 0.006 * idle;
       const shoulder = 1.43 + bounce;
       const hip = 0.9 + bounce;
-      const lean = speed ? 0.055 : 0.02 * idle;
+      const lean = (speed ? 0.069 : 0.02 * idle) + (p.pack ? 0.049 : 0.017);
       part(shade, null, 0, 0.009, 0, 0.55, 1, 0.47);
       part(
         body,
@@ -152,7 +166,7 @@ export function crowd(ctx, group) {
         0.324,
         0.08,
       );
-      part(body, coat, 0, shoulder - 0.04, lean, 0.505 * p.width, 0.245, 0.32);
+      part(body, p.pack ? p.repair : coat, 0, shoulder - 0.04, lean, 0.505 * p.width, 0.245, 0.32);
       part(body, p.hood ? coat : 0x241e1d, 0, shoulder + 0.164, lean, p.hood ? 0.277 : 0.22, 0.326, 0.273);
       part(body, skin, 0, shoulder + 0.126, lean + 0.064, 0.192, 0.206, 0.194);
       if (p.pack) part(body, 0x242629, 0, shoulder - 0.161, lean - 0.205, 0.338, 0.478, 0.193, 0.07);
@@ -174,8 +188,21 @@ export function crowd(ctx, group) {
         const hand = holding ? 0.243 : 0.07 - foot * 0.71;
         const wrist = holding ? shoulder - 0.186 : shoulder - 0.51 + Math.abs(foot) * 0.2;
         segment(coat, arm, shoulder, lean, shoulder - 0.285, elbow, 0.144);
-        segment(coat, arm, shoulder - 0.285, elbow, wrist, hand, 0.125);
+        segment(
+          side === 1 && p.phase < 3 ? p.repair : coat,
+          arm,
+          shoulder - 0.285,
+          elbow,
+          wrist,
+          hand,
+          0.125,
+        );
         part(body, skin, arm, wrist - 0.041, hand, 0.092, 0.143, 0.103);
+        if (side === -1 && p.phase > 4 && !p.pack) {
+          // Patched shopping sack carried below the wrist.
+          part(body, p.repair, arm - 0.038, wrist - 0.269, hand, 0.196, 0.433, 0.325, -foot * 0.28);
+          part(body, 0x26221d, arm - 0.038, wrist - 0.19, hand, 0.204, 0.066, 0.333, -foot * 0.28);
+        }
         if (holding) {
           part(body, 0x272424, arm, shoulder + 0.092, hand, 0.025, 0.915, 0.025);
           part(rain, umbrella, arm, shoulder + 0.368, hand, 0.637, 0.256, 0.637, 0.072);

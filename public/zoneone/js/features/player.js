@@ -1,4 +1,5 @@
 // A skinned maintenance worker, driven by the existing motor and camera.
+import { swimRig } from './player/swim.js';
 import { runnerLight } from './player/skylight.js';
 import { gait, cycle } from './player/gait.js';
 import * as T from 'three';
@@ -15,7 +16,8 @@ function worn(ctx, canvas, hideChest) {
     { boxProj: true },
   );
   const patch = m.onBeforeCompile;
-  m.customProgramCacheKey = () => (canvas ? 'worker-cloth-sky1' : 'worker-skin-sky1');
+  m.customProgramCacheKey = () =>
+    canvas ? 'worker-cloth-bodycam2' : 'worker-skin-sky1';
   m.onBeforeCompile = (sh) => {
     patch(sh);
     sh.vertexShader =
@@ -29,10 +31,20 @@ function worn(ctx, canvas, hideChest) {
       // Keep the full shadow caster, even when the bodycam leans through it.
       sh.uniforms.workerChest = hideChest;
       sh.vertexShader =
-        'uniform float workerChest;\n' +
+        'varying float runnerTorso;\n' +
         sh.vertexShader.replace(
-          '#include <project_vertex>',
-          '#include <project_vertex>\nif(workerChest > .5 && skinIndex.x == 1.)gl_Position=vec4(2.,2.,2.,1.);',
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nrunnerTorso = skinIndex.x == 1. ? 1. : 0.;',
+        );
+      // Clipping a vertex to a fixed offscreen point can stretch mixed
+      // triangles across the view. Discard only cloth in the colour pass.
+      sh.fragmentShader =
+        'uniform float workerChest;\nvarying float runnerTorso;\n' +
+        sh.fragmentShader.replace(
+          '#include <clipping_planes_fragment>',
+          `#include <clipping_planes_fragment>
+          if (workerChest > .5 && (runnerTorso > .01 ||
+              dot(vViewPosition, vViewPosition) < .0324)) discard;`,
         );
     }
     sh.fragmentShader =
@@ -76,6 +88,7 @@ registerSystem({
   init(ctx) {
     const p = ctx.player;
     const travel = gait();
+    const swimmingPose = swimRig(T);
     const hideChest = { value: 0 };
     const state = (ctx.state.worker = { ready: false, action: 'idle' });
     let disposed = false,
@@ -130,6 +143,9 @@ registerSystem({
         sip = smoothstep(t, 0.64, 1.52) * smoothstep(drink, 0.2, 0.84);
       const pat = smoothstep(pet, 0, 0.35) * smoothstep(1.65 - pet, 0, 0.45);
       const c = p.crouch;
+      const route = ctx.state.parkour;
+      const swimming = !!route?.swimming;
+      const gaitPose = travel.advance(p, dt, swimming);
       const {
         move,
         run,
@@ -141,7 +157,10 @@ registerSystem({
         forward,
         lateral,
         lean,
-      } = travel.advance(p, dt);
+        bank,
+        lift: ascent,
+        water,
+      } = gaitPose;
       const stride =
         (0.34 + 0.195 * run - 0.075 * c - 0.065 * Math.abs(lateral)) *
         (1 - 0.36 * run);
@@ -153,8 +172,8 @@ registerSystem({
         0.47 * scoop +
         0.67 * pat +
         0.105 * lean +
-        0.11 * air +
-        compression;
+        (0.15 + 0.087 * ascent) * air +
+        1.36 * compression;
       state.action = !p.grounded
         ? 'jump'
         : drink
@@ -172,8 +191,8 @@ registerSystem({
       model.rotation.y = p.yaw + Math.PI;
       const fp = p.mode === 'fp';
       parts.Face.visible = !fp;
-      hideChest.value = Number(fp && (scoop > 0 || pat > 0));
-      if (fp) model.translateZ(-0.135 + 0.113 * scoop);
+      hideChest.value = Number(fp);
+      if (fp) model.translateZ((-0.135 + 0.113 * scoop) * (1 - water));
       const swivel = turn * (1 - scoop) * (1 - pat);
       const sin = Math.sin(swivel),
         cos = Math.cos(swivel);
@@ -184,29 +203,39 @@ registerSystem({
         0.069 * Math.sin(phase) ** 2 * locomotion +
         0.018 * run * Math.cos(phase * 2);
       const yaw = swivel + 0.089 * Math.sin(phase) * locomotion * ahead;
-      const sway = 0.028 * Math.cos(phase) * locomotion;
+      const sway =
+        (0.032 - 0.011 * run) * Math.cos(phase) * locomotion + 0.028 * bank;
+      const counter = Math.sin(phase - 0.18) * locomotion;
+      const spring = Math.cos(phase * 2 - 0.49) * locomotion;
       parts.Pelvis.position.set(
         sway,
         0.925 - 0.389 * c + bob - 0.116 * scoop - 0.16 * pat - compression,
         -0.071 * c,
       );
-      parts.Pelvis.rotation.y = yaw;
+      // Reset all axes, including those used by swimming.
+      parts.Pelvis.rotation.set(0, yaw, 0);
       parts.Spine.rotation.set(
-        0.016 + 0.009 * breath + bend,
-        -yaw * 0.81 - 0.084 * Math.sin(phase) * locomotion,
-        -0.047 * Math.cos(phase) * move - 0.069 * lateral * move - 0.042 * turn,
+        0.016 + 0.009 * breath + bend - (0.012 + 0.014 * run) * spring,
+        -yaw * 0.81 - (0.092 + 0.081 * run) * counter * ahead,
+        -0.052 * Math.cos(phase - 0.19) * locomotion -
+          0.069 * lateral * move -
+          (0.093 + 0.11 * run) * bank,
       );
       parts.Skull.rotation.set(
         -0.33 * p.pitch - 0.53 * bend,
         -0.32 * yaw + 0.032 * Math.sin(time * 0.7),
-        0.02 * turn,
+        0.074 * bank + 0.028 * Math.cos(phase - 0.19) * locomotion,
       );
       for (const l of ['L', 'R']) {
         const s = l === 'L' ? -1 : 1;
         const [sweep, lift] = cycle(phase + (s < 0 ? Math.PI : 0), run);
-        const swing = sweep * move * (0.3 + 0.7 * ahead);
+        // The upper arm follows the opposite hip with a small delay.
+        const swing =
+          -s * Math.sin(phase - 0.21) * locomotion * (0.23 + 0.77 * ahead);
         const reach =
-          stride * sweep * ahead * locomotion + 0.06 * c + s * air * 0.125;
+          stride * sweep * ahead * locomotion +
+          0.06 * c +
+          s * air * (0.139 + 0.069 * ascent);
         // Lateral reach is limited on the inner leg to keep the boots apart.
         const lateralStep = stride * sweep * side * locomotion;
         const width =
@@ -214,9 +243,14 @@ registerSystem({
             Math.max(-0.062, s * lateralStep + 0.046 * Math.abs(side) * move) +
           0.029 * c * s -
           sway;
+        const toeOff = smoothstep(-sweep * ahead, 0.63, 1);
+        const heelStrike = smoothstep(sweep * ahead, 0.7, 1);
+        const rollOut =
+          locomotion * ((0.13 + 0.095 * run) * toeOff - 0.086 * heelStrike);
         const rise =
+          (rollOut > 0 ? 0.176 : -0.067) * rollOut +
           lift * ((0.092 + 0.115 * run) * locomotion + 0.045 * pivot) +
-          air * (s < 0 ? 0.195 : 0.105);
+          air * (s < 0 ? 0.14 : 0.208) * (1 + 0.83 * Math.min(0, ascent));
         const drop = parts.Pelvis.position.y - 0.074 - rise;
         const vertical = Math.hypot(drop, width);
         const d = clamp(Math.hypot(vertical, reach), 0.11, 0.8509);
@@ -228,9 +262,13 @@ registerSystem({
           Math.atan2(0.421 * Math.sin(knee), 0.43 + 0.421 * Math.cos(knee));
         const roll = Math.atan2(width, drop);
         parts[l + 'Hip'].rotation.set(hip, 0, roll, 'ZXY');
-        parts[l + 'Knee'].rotation.x = knee;
+        parts[l + 'Knee'].rotation.set(knee, 0, 0);
         parts[l + 'Ankle'].rotation.set(
-          -knee - hip + lift * locomotion * (0.23 + 0.31 * run) + air * 0.24,
+          -knee -
+            hip +
+            rollOut +
+            lift * locomotion * (0.23 + 0.31 * run) +
+            air * (0.24 + 0.19 * ascent),
           s * 0.07,
           -roll,
           'XZY',
@@ -245,36 +283,47 @@ registerSystem({
               swing * (0.44 + 0.23 * run) -
               0.2 * c -
               0.16 * run -
-              0.29 * air,
+              (0.27 + 0.35 * ascent - s * 0.41) * air +
+              1.32 * compression,
             key(0, sip),
             scoop,
           ) -
             stroke * 1.39,
-          s * key(1, sip) * scoop,
+          s * key(1, sip) * scoop - 0.095 * counter * run * (1 - scoop),
           s *
             lerp(
               0.15 +
                 0.024 * breath +
-                0.19 * air +
+                (0.41 - 0.25 * ascent) * air +
+                0.15 * Math.abs(bank) +
                 0.085 * Math.abs(side) * move,
               key(2, sip),
               scoop,
             ),
         );
         el.rotation.set(
-          lerp(-0.19 - 0.27 * move - 0.78 * run, key(3, sip), scoop) -
+          lerp(
+            -0.19 - 0.27 * move - 0.78 * run + 0.18 * swing - 0.37 * air,
+            key(3, sip),
+            scoop,
+          ) -
             stroke * (0.41 + 0.16 * Math.sin(time * 11)),
           s * (key(4, sip) * scoop - 0.37 * stroke),
           s * (key(5, sip) * scoop - 0.24 * stroke),
         );
         hand.rotation.set(
-          lerp(-0.04, key(6, sip), scoop),
+          lerp(
+            -0.04 + 0.11 * s * locomotion * Math.sin(phase - 0.57),
+            key(6, sip),
+            scoop,
+          ),
           s * key(7, sip) * scoop,
           s * key(8, sip) * scoop,
         );
       }
-      const route = ctx.state.parkour;
-      if (route?.move) {
+      swimmingPose(parts, gaitPose, fp, p.pitch);
+      if (swimming) state.action = gaitPose.crawl > 0.36 ? 'swim' : 'float';
+      else if (route?.move) {
         state.action = route.move;
         const climb = route.move === 'climb' || route.move === 'descend';
         const slide = route.move === 'slide';

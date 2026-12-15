@@ -1,0 +1,282 @@
+import * as T from 'three';
+import { FLOOR_Y, CEIL } from '../../build.js';
+import { CITY_CENTRE } from '../../exterior.js';
+
+// Metres along the service causeway. +lateral points back towards the south wall.
+const start = new T.Vector3(-0.3, FLOOR_Y + CEIL + 0.3, 7);
+const axis = CITY_CENTRE.clone().sub(start).setY(0);
+const distance = axis.length();
+axis.normalize();
+const side = new T.Vector3(axis.z, 0, -axis.x);
+export const gates = [2580, 2060, 1540, 1020].map((r) => distance - r);
+export const shopCentres = [94, ...gates].map((s) => s + 21);
+const joints = shopCentres.flatMap((s) => [s - 1.5, s + 1.5]);
+export const length = distance - 160;
+export function point(s, lateral = 0) {
+  return start.clone().addScaledVector(axis, s).addScaledVector(side, lateral);
+}
+export function coords(pos) {
+  const x = pos.x - start.x,
+    z = pos.z - start.z;
+  return { s: x * axis.x + z * axis.z, lateral: x * side.x + z * side.z };
+}
+function width(s) {
+  return 1.19 + 2.81 * T.MathUtils.clamp((s - 15) / 8, 0, 1);
+}
+
+// Cover the diagonal with conservative slabs. Use shorter slabs at the
+// apartment end to keep the jump into the flood clear of the landing.
+function floor(builder) {
+  const boxes = [];
+  for (let s = -0.46; s < length;) {
+    const e = Math.min(length, s + (s < 24 ? 0.5 : 9));
+    const w = width(e);
+    const box = new T.Box3().setFromPoints([
+      point(s, -w),
+      point(s, w),
+      point(e, -w),
+      point(e, w),
+    ]);
+    box.min.y -= 0.38;
+    box.max.x = Math.min(box.max.x, start.x);
+    boxes.push(builder.addCollider(box));
+    s = e;
+  }
+  for (const centre of shopCentres) {
+    const box = new T.Box3().setFromPoints([
+      point(centre - 1.5, -4),
+      point(centre - 1.5, -7.5),
+      point(centre + 1.5, -4),
+      point(centre + 1.5, -7.5),
+    ]);
+    box.min.y -= 0.38;
+    boxes.push(builder.addCollider(box));
+  }
+  return () => boxes.forEach((b) => builder.removeCollider(b));
+}
+
+// Protect against both a corner cut at a join and a long frame across a gate.
+// This runs after the character motor. Shift the camera by the same correction.
+function constrain(ctx, open) {
+  const p = ctx.player;
+  let onDeck = false,
+    inside = null;
+  return () => {
+    const { s, lateral } = coords(p.pos);
+    const shop = shopCentres.find((c) => Math.abs(c - s) <= 1.20001);
+    if (
+      p.pos.y < start.y - 0.12 ||
+      p.pos.x >= start.x ||
+      s < -0.6 ||
+      (!onDeck &&
+        ((Math.abs(lateral) > width(s) + 0.35 &&
+          !(shop && lateral < 0 && lateral >= -7.5)) ||
+          s > length + 1))
+    ) {
+      onDeck = false;
+      inside = null;
+      return;
+    }
+    onDeck = true;
+    const closed = open.indexOf(false);
+    const stop = closed < 0 ? length - 0.4 : gates[closed] - 0.55;
+    let along = Math.min(s, stop);
+    // A returning sprint may reach a side wall in one tick. Keep the runner
+    // inside that same alcove until their capsule clears its opening.
+    if (lateral >= -3.69) inside = null;
+    else if (!inside && shop && shop < stop) inside = shop;
+    if (inside)
+      along = Math.min(
+        stop,
+        T.MathUtils.clamp(along, inside - 1.2, inside + 1.2),
+      );
+    // A narrow west exit. Slide back through the opening without a one-way lip.
+    const limit = width(along) - 0.31;
+    const across = T.MathUtils.clamp(lateral, inside ? -7.15 : -limit, limit);
+    if (across === lateral && along === s) return;
+    const delta = point(along, across).sub(p.pos).setY(0);
+    p.pos.add(delta);
+    if (ctx.camera) ctx.camera.position.add(delta);
+    if ((s - along) * p.vel.dot(axis) > 0)
+      p.vel.addScaledVector(axis, -p.vel.dot(axis));
+    if (across !== lateral && p.vel.dot(side) * lateral > 0)
+      p.vel.addScaledVector(side, -p.vel.dot(side));
+    p.speed = Math.hypot(p.vel.x, p.vel.z);
+  };
+}
+
+export function buildPath(ctx, root) {
+  const removeFloor = floor(ctx.builder);
+  const group = new T.Group();
+  group.name = 'Flood causeway';
+  group.position.copy(start);
+  group.rotation.y = Math.atan2(axis.x, axis.z);
+  root.add(group);
+  const plates = [],
+    iron = [],
+    lights = [];
+  const pose = new T.Object3D();
+  function box(list, x, y, z, w, h, d, c, ry = 0) {
+    pose.position.set(x, y, z);
+    pose.scale.set(w, h, d);
+    pose.rotation.set(0, ry, 0);
+    pose.updateMatrix();
+    list.push([pose.matrix.clone(), c.isColor ? c : new T.Color(c)]);
+  }
+  const dark = 0x2f383b,
+    zinc = 0x746e62,
+    amber = new T.Color(1.6, 0.47, 0.093),
+    ice = new T.Color(0.3, 0.9, 1.28);
+  const districts = [0x48433b, 0x475053, 0x596265, 0x777d7f, 0x939e9f];
+  const paint = [0x92422a, 0x9b682e, 0x286357, 0x385677, 0xb6c4c7];
+  for (let s = -0.46; s < length;) {
+    const e = Math.min(s < 15 ? 15 : s < 23 ? s + 0.5 : s + 16, length);
+    const end = Math.min(e, joints.find((j) => j > s) ?? length);
+    const mid = (s + end) * 0.5,
+      d = end - s,
+      w = width(mid),
+      n = gates.filter((g) => g < mid).length;
+    const flare = (width(end) - width(s)) / d;
+    box(plates, 0, -0.21, mid, width(end) * 2, 0.42, d, districts[n]);
+    for (const k of [-1, 1]) {
+      if (k < 0 && shopCentres.some((c) => Math.abs(c - mid) < 1.5)) {
+        box(iron, -4.02, -0.1, mid, 0.042, 0.2, d, zinc);
+        continue;
+      }
+      const yaw = k * Math.atan(flare);
+      const full = Math.hypot(d, d * flare);
+      const x = k * (w - 0.07);
+      box(iron, x, -0.22, mid, 0.21, 0.73, full, paint[n], yaw);
+      box(iron, x, 0.63, mid, 0.073, 0.87, full, n > 2 ? 0x718187 : dark, yaw);
+      box(iron, x, 1.12, mid, 0.122, 0.085, full, zinc, yaw);
+      if (d > 1) {
+        for (let j = 0; j < 4; j++)
+          box(
+            iron,
+            x,
+            0.57,
+            s + (d * j) / 4,
+            0.14,
+            1.18,
+            0.125,
+            n > 1 ? zinc : dark,
+          );
+        box(
+          lights,
+          x - k * 0.05,
+          0.91,
+          mid,
+          0.041,
+          0.059,
+          1.13,
+          n > 1 ? ice : amber,
+        );
+      }
+    }
+    s = end;
+  }
+  box(iron, 0, 0.51, length, 8, 1.1, 0.16, zinc);
+  for (let s = 31; s < length; s += 48) {
+    const n = gates.filter((g) => g < s).length;
+    // Load-bearing piers, crossheads and staggered maintenance lamps.
+    box(iron, 0, -32, s, 2.8, 61.8, 2.45, districts[n]);
+    box(iron, 0, -0.93, s, 7.85, 1.14, 2.9, dark);
+    const k = s % 96 < 48 ? 1 : -1;
+    if (k < 0 && shopCentres.some((c) => Math.abs(c - s) < 2)) continue;
+    box(iron, k * 3.94, 2.07, s, 0.16, 4.17, 0.16, paint[n]);
+    box(iron, k * 3.17, 4.17, s, 1.72, 0.15, 0.24, dark);
+    box(lights, k * 3.1, 4.08, s, 1.32, 0.063, 0.17, n > 1 ? ice : amber);
+  }
+  const shutters = [];
+  for (const [i, s] of gates.entries()) {
+    for (const k of [-1, 1]) {
+      box(iron, k * 3.84, 3, s, 0.51, 6.1, 2.12, paint[i]);
+      box(iron, k * 3.84, 1.1, s - 1.17, 0.57, 2.2, 0.43, dark);
+      box(lights, k * 3.84, 3, s - 1.11, 0.14, 1.5, 0.14, amber);
+    }
+    box(iron, 0, 5.85, s, 8.36, 0.88, 2.32, dark);
+    box(lights, 0, 5.35, s - 1.07, 6, 0.066, 0.16, ice);
+    const list = [];
+    box(list, 0, 2.71, s, 7.56, 5.42, 0.37, dark);
+    for (let j = 0; j < 12; j++)
+      box(list, 0, 0.23 + j * 0.44, s, 7.56, 0.386, 0.42, paint[i]);
+    box(list, 0, 1.84, s, 7.52, 0.1, 0.45, new T.Color(2.7, 0.073, 0.018));
+    shutters.push(batch(list, new T.MeshBasicMaterial(), 'Toll ' + (i + 1)));
+  }
+
+  function batch(list, material, name) {
+    const mesh = new T.InstancedMesh(
+      new T.BoxGeometry(),
+      material,
+      list.length,
+    );
+    mesh.name = name;
+    list.forEach(([m, c], i) => {
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, c);
+    });
+    mesh.layers.set(ctx.layers.EXTERIOR);
+    group.add(mesh);
+    return mesh;
+  }
+  const deck = ctx.patchMaterial(
+    new T.MeshStandardMaterial({ roughness: 0.53, metalness: 0.16 }),
+    { boxProj: false },
+  );
+  const patch = deck.onBeforeCompile;
+  deck.customProgramCacheKey = () => 'causeway-1';
+  deck.onBeforeCompile = function (sh, renderer) {
+    patch.call(this, sh, renderer);
+    sh.vertexShader =
+      'varying vec2 road;\n' +
+      sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n road=(instanceMatrix*vec4(position,1.)).xz;',
+      );
+    sh.fragmentShader =
+      'varying vec2 road;\n' +
+      sh.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+    #include <color_fragment>
+    float lateral=abs(road.x);
+    float edge=1.19+2.81*clamp((road.y-15.)/8.,0.,1.)-lateral;
+    float detail=1.-smoothstep(35.,130.,length(vViewPosition));
+    float wear=fract(52.982*fract(dot(floor(road*19.),vec2(.06711,.005838))));
+    float patchiness=.5+.5*sin(road.y*1.7+sin(road.x*11.))*sin(road.x*4.2+road.y*.35);
+    float light=1.-.45*smoothstep(.005,.029,abs(fract(road.y*.25)-.5));
+    float drain=step(.22,edge)*step(edge,.34)*step(.2,fract(road.y*6.));
+    float paint=step(.425,edge)*step(edge,.515)+step(lateral,.043)*step(.56,fract(road.y/5.))*step(20.,road.y);
+    diffuseColor.rgb*=mix(1.,(.59+light*.43)*(.68+wear*.31+patchiness*.23)*(1.-drain*.78),detail);
+    diffuseColor.rgb=mix(diffuseColor.rgb, vec3(.62,.45,.16), detail*paint*step(.22,wear));
+    `,
+      );
+  };
+  batch(plates, deck, 'Drainage slabs');
+  batch(
+    iron,
+    ctx.patchMaterial(
+      new T.MeshStandardMaterial({ roughness: 0.59, metalness: 0.37 }),
+      { boxProj: false },
+    ),
+    'Rail and service piers',
+  );
+  batch(lights, new T.MeshBasicMaterial(), 'Wayfinding lamps');
+  const open = gates.map(() => false);
+  return {
+    update: constrain(ctx, open),
+    setGate(i, value) {
+      open[i] = !!value;
+      shutters[i].visible = !open[i];
+    },
+    dispose() {
+      removeFloor();
+      group.removeFromParent();
+      for (const m of group.children) {
+        m.material.dispose();
+        m.geometry.dispose();
+        m.dispose();
+      }
+    },
+  };
+}

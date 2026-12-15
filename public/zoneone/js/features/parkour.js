@@ -1,4 +1,5 @@
 import { registerSystem } from '../systems.js';
+import { swimming } from './parkour/swim.js';
 import { WATER_Y } from '../exterior.js';
 import { CEIL, FLAT, ROOF_HOLES } from '../build.js';
 import { crosses, ease, lowVault, vaultPoint } from './parkour/path.js';
@@ -29,7 +30,7 @@ registerSystem({
       [3.4, roof, -3.6, 6.7, CEIL + 3.4, 0.6],
       [7.5, CEIL + 1.6, 1, 10, CEIL + 3.2, 2.6],
     ].map((b) => B.addColliderLocal(...b));
-    const state = (ctx.state.parkour = { move: '', phase: 0 });
+    const state = (ctx.state.parkour = { move: '', phase: 0, swimming: false });
     let jumping = false,
       crouching = false,
       active = null;
@@ -51,30 +52,34 @@ registerSystem({
           (z > Z - 1.6 && dz > 0.6))
       );
     }
-    let falling = false,
-      warned = false;
-    const off = ctx.events.on('run:started', () => {
-      falling = warned = jumping = crouching = false;
+    p.swimming = false;
+    const swim = swimming(ctx, bounds);
+    let falling = false;
+    this.exitWater = () => {
+      p.swimming = state.swimming = falling = jumping = crouching = false;
       reset();
-    });
-    // Let the ordinary motor integrate gravity, steering and landings. The
-    // flood is a rendered plane, so it needs its own contact test.
+    };
+    const off = ctx.events.on('run:started', this.exitWater);
     this.update = () => {
       if (!ctx.run?.active) return;
-      if (!warned && p.enabled && p.grounded && facingEdge()) {
-        ctx.hud?.toast('FATAL DROP · DO NOT JUMP', 2400);
-        warned = true;
+      if (state.swimming) {
+        swim.camera();
+        return;
       }
-      if (!falling && !p.grounded && p.vel.y < -10 && p.pos.y < O.y - 2) {
-        falling = true;
-        ctx.run.ending('fall');
+      if (!p.grounded && p.vel.y < -10 && p.pos.y < O.y - 2) falling = true;
+      if (p.pos.y <= WATER_Y && !p.grounded) {
+        const speed = Math.max(0, -p.vel.y);
+        reset();
+        falling = false;
+        p.swimming = state.swimming = true;
+        swim.enter();
+        swim.camera();
+        ctx.events.emit('water:entry', { speed });
+      } else if (falling && p.grounded) {
+        p.vel.set(0, 0, 0);
+        p.speed = 0;
+        ctx.run.end('fall', { text: 'You fell from the tower' });
       }
-      if (p.pos.y > WATER_Y && !(falling && p.grounded)) return;
-      p.pos.y = Math.max(p.pos.y, WATER_Y);
-      p.vel.set(0, 0, 0);
-      p.speed = 0;
-      p.grounded = true;
-      ctx.run.end('fall', { text: 'You fell from the tower' });
     };
     function opening() {
       if (!p.enabled || !p.grounded || active) return '';
@@ -122,6 +127,10 @@ registerSystem({
     };
     p.traverse = (dt, gp) => {
       if (ctx.run?.over && ctx.run.last?.cause === 'fall') return true;
+      if (state.swimming) {
+        swim.move(dt, gp);
+        return true;
+      }
       const jump = !!(p.keys.Space || gp?.jump),
         down = !!(p.keys.KeyC || p.keys.ControlLeft || gp?.crouch);
       p.jumpEdge = jump && !jumping;
@@ -224,6 +233,7 @@ registerSystem({
     };
     this.dispose = () => {
       off();
+      this.exitWater();
       delete p.traverse;
       bounds.forEach((b) => B.removeCollider(b));
       reset();

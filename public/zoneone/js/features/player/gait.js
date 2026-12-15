@@ -17,20 +17,26 @@ export function gait() {
     lateral: 0,
     forward: 0,
     lean: 0,
+    bank: 0,
+    lift: 0,
+    water: 0,
+    crawl: 0,
+    strokePhase: 0,
   };
   let x,
     z,
     angle,
     speed = 0,
     airborne = false,
+    fallSpeed = 0,
     impact = 0;
   function reset() {
     x = undefined;
-    speed = impact = 0;
+    speed = fallSpeed = impact = 0;
     airborne = false;
     for (const k in pose) pose[k] = 0;
   }
-  function advance(p, dt) {
+  function advance(p, dt, swimming = false) {
     const yaw = p.yaw + Math.PI;
     if (x === undefined || Math.hypot(p.pos.x - x, p.pos.z - z) > 0.6) {
       reset();
@@ -61,9 +67,30 @@ export function gait() {
     pose.turn = wrap(angle - yaw) + pose.lateral * pose.move * 0.62;
     const pivot = Math.min(1, Math.abs(delta) * 2);
     pose.pivot = ease(pose.pivot, pivot, 13, dt);
-    pose.air = ease(pose.air, p.grounded ? 0 : 1, 14, dt);
-    if (airborne && p.grounded) impact = 0.105;
-    airborne = !p.grounded;
+    pose.bank = ease(pose.bank, clamp(delta * 2.4) * pose.move, 8, dt);
+    pose.water = ease(pose.water, swimming ? 1 : 0, swimming ? 11 : 13, dt);
+    // Sideways motion yaws the stroke. Back-pedalling stays upright, sculling.
+    const drive = clamp((pose.forward + 0.68) * 1.36);
+    pose.crawl = ease(
+      pose.crawl,
+      swimming ? Math.max(0, drive) * Math.min(1, speed / 0.97) : 0,
+      6.5,
+      dt,
+    );
+    if (swimming || pose.water > 0.0001)
+      pose.strokePhase =
+        (pose.strokePhase + dt * (2.35 + 2.16 * pose.crawl + 0.47 * speed)) %
+        tau;
+
+    const vy = p.vel?.y ?? 0;
+    const inFlight = !p.grounded && !swimming;
+    pose.air = ease(pose.air, inFlight ? 1 : 0, inFlight ? 14 : 21, dt);
+    pose.lift = ease(pose.lift, inFlight ? clamp(vy / 3.4) : 0, 18, dt);
+    if (inFlight) fallSpeed = Math.max(fallSpeed, -vy);
+    if (airborne && p.grounded && !swimming)
+      impact = p.vel ? 0.034 + 0.112 * Math.min(1, fallSpeed / 5) : 0.105;
+    if (!inFlight) fallSpeed = 0;
+    airborne = inFlight;
     pose.compression = ease(pose.compression, impact, 33, dt);
     impact *= Math.exp(-10 * dt);
     // 0.68 m walking step, shorter in crouch and on lateral steps.
@@ -83,7 +110,13 @@ export function gait() {
 export function cycle(phase, run) {
   const a = wrap(phase);
   const contact = Math.PI * (0.5 - 0.18 * run);
-  if (Math.abs(a) <= contact) return [-a / contact, 0];
+  // Roll over the toe before the swing. Ease the final 18 percent of
+  // contact to meet the swing's zero endpoint velocity without a pop.
+  const t = Math.abs(a) / contact;
+  if (t <= 1) {
+    const u = Math.max(0, (t - 0.82) / 0.18);
+    return [-Math.sign(a) * (t + 0.18 * u * u * (1 - u)), 0];
+  }
   const u = ((a < 0 ? a + tau : a) - contact) / (tau - 2 * contact);
   return [-Math.cos(Math.PI * u), Math.sin(Math.PI * u) ** 2];
 }
