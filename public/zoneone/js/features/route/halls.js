@@ -3,6 +3,7 @@ import { halls } from './economy.js';
 
 // Local +Z leads from the bridge through a narrow air lock to the stockroom.
 export function stockroom(group, index, plate, bulb, wall, trim, ctx) {
+  if (index === 3) foliage(group, ctx);
   const cold = [-0.32, 1.85, 2.36],
     amber = [-2.6, 0.82, 0.19],
     ivory = [-2.35, 1.86, 1.24];
@@ -89,65 +90,107 @@ export function stockroom(group, index, plate, bulb, wall, trim, ctx) {
       plate(dir * 2.97, 2.92, z, 0.14, 0.19, 1.5, black);
       plate(dir * 2.88, 2.93, z, 0.045, 0.052, 1.22, j === 1 ? light : ivory);
     }
-    for (let level = 0; level < 4; level++) {
-      const y = 0.16 + level * 0.74;
-      plate(dir * 3.34, y, 5.57, 0.8, 0.08, 6.6, steel);
-      for (let k = 0; k < 9; k++) {
-        const z = 2.69 + k * 0.71,
-          variant = (k * 7 + level * 3 + (dir + 1) * 2) % 5;
-        if (variant === 0) continue;
-        const x = dir * 3.34;
-        if (index === 1) {
-          bulb(x, y + 0.32, z, 0.56, 0.63, 0.56, variant % 2 ? brass : steel);
-          plate(x, y + 0.39, z, 0.56, 0.065, 0.56, black);
-        } else if (index === 3) {
-          plate(x, y + 0.13, z, 0.57, 0.21, 0.62, white);
-          for (let t = -2; t <= 2; t++)
-            bulb(
-              x + t * 0.095,
-              y + 0.36,
-              z + 0.092 * t,
-              0.2,
-              0.54,
-              0.2,
-              t % 2 ? 0x54752c : 0x23764d,
-              0,
-              t * 0.33,
-            );
-        } else {
-          const h = 0.25 + variant * 0.071;
+    if (index === 1) {
+      // Twin banks of water separators, inspection hatches and ribbed collars.
+      for (let i = 0; i < 4; i++) {
+        const z = 2.97 + i * 1.55,
+          x = dir * 3.45;
+        bulb(x, 1.75, z, 1.28, 3.52, 1.28, i % 2 ? 0x386865 : 0x6c5036);
+        for (const y of [0.48, 0.61, 2.74, 2.95])
+          bulb(x, y, z, 1.39, 0.117, 1.39, black);
+        for (let j = 0; j < 4; j++)
           plate(
-            x,
-            y + 0.04 + h * 0.5,
+            dir * 2.8,
+            1.95 + j * 0.114,
             z,
-            0.6,
-            h,
-            0.61,
-            index === 0 ? white : index === 2 ? 0x553e38 : brass,
+            0.05,
+            0.054,
+            0.58,
+            j % 2 ? brass : steel,
           );
-          plate(
-            dir * 3.028,
-            y + 0.17,
-            z,
-            0.03,
-            0.092,
-            0.32,
-            variant % 2 ? black : white,
-          );
-          for (let t = 0; t < 6; t++)
+        bulb(dir * 2.84, 1.36, z, 0.54, 0.21, 0.54, black, 0, Math.PI / 2);
+        bulb(dir * 2.72, 1.36, z, 0.424, 0.071, 0.424, white, 0, Math.PI / 2);
+        plate(dir * 2.669, 1.36, z, 0.024, 0.33, 0.035, black, -0.54 * i);
+        plate(dir * 2.68, 0.96, z, 0.05, 0.052, 0.22, i === 2 ? cold : amber);
+        bulb(x, 3.57, z, 0.45, 0.98, 0.45, brass);
+        bulb(dir * 2.92, 1.6, z + 0.68, 0.158, 3.25, 0.158, brass);
+      }
+      for (const y of [2.96, 3.29])
+        bulb(dir * 2.85, y, 5.36, 0.29, 6.84, 0.29, brass, Math.PI / 2);
+    } else if (index === 3) {
+      for (let level = 0; level < 3; level++) {
+        const y = 0.27 + 1.08 * level;
+        plate(dir * 3.33, y, 5.47, 0.86, 0.27, 6.53, white);
+        plate(dir * 3.33, y + 0.139, 5.47, 0.71, 0.02, 6.34, black);
+        plate(dir * 3.33, y - 0.146, 5.47, 0.52, 0.027, 6.41, light);
+      }
+      plate(dir * 1.92, 3.6, 5.17, 0.61, 0.16, 6.49, black);
+      plate(dir * 2.05, 0.18, 8.05, 1.43, 0.36, 0.68, steel);
+    } else
+      for (let level = 0; level < 4; level++) {
+        const y = 0.16 + level * 0.74;
+        plate(dir * 3.34, y, 5.57, 0.8, 0.08, 6.6, steel);
+        for (let k = 0; k < 9; k++) {
+          const z = 2.69 + k * 0.71,
+            variant = (k * 7 + level * 3 + (dir + 1) * 2) % 5;
+          if (variant === 0) continue;
+          const x = dir * 3.34;
+          if (index === 2) {
+            for (let j = -2; j <= 2; j++) {
+              const h = 0.41 + 0.042 * ((level + k + j + 5) % 4);
+              plate(
+                x,
+                y + 0.05 + h / 2,
+                z + j * 0.13,
+                0.57,
+                h,
+                0.117,
+                j % 2 ? 0x4c2924 : 0x29353c,
+              );
+              plate(
+                dir * 3.046,
+                y + 0.17,
+                z + j * 0.13,
+                0.027,
+                0.124,
+                0.082,
+                j === 1 ? light : white,
+              );
+            }
+          } else {
+            const h = 0.25 + variant * 0.071;
             plate(
-              dir * 3.004,
-              y + 0.17,
-              z - 0.132 + t * 0.039,
-              0.014,
-              0.061,
-              0.009 + (t % 3) * 0.006,
-              variant % 2 ? white : black,
+              x,
+              y + 0.04 + h * 0.5,
+              z,
+              0.6,
+              h,
+              0.61,
+              index === 0 ? white : index === 2 ? 0x553e38 : brass,
             );
-          plate(x, y + h, z, 0.62, 0.04, 0.63, trim);
+            plate(
+              dir * 3.028,
+              y + 0.17,
+              z,
+              0.03,
+              0.092,
+              0.32,
+              variant % 2 ? black : white,
+            );
+            for (let t = 0; t < 6; t++)
+              plate(
+                dir * 3.004,
+                y + 0.17,
+                z - 0.132 + t * 0.039,
+                0.014,
+                0.061,
+                0.009 + (t % 3) * 0.006,
+                variant % 2 ? white : black,
+              );
+            plate(x, y + h, z, 0.62, 0.04, 0.63, trim);
+          }
         }
       }
-    }
     for (let k = 0; k < 5; k++) {
       plate(dir * 2, 3.97, 2.48 + k * 1.37, 3.72, 0.14, 0.13, black);
       plate(
@@ -159,6 +202,24 @@ export function stockroom(group, index, plate, bulb, wall, trim, ctx) {
         0.093,
         k % 2 === 0 ? light : steel,
       );
+    }
+    if (index === 4) {
+      for (let j = 0; j < 11; j++)
+        plate(
+          dir * (1.42 + j * 0.155),
+          1.87,
+          8.32,
+          0.073,
+          3.73,
+          0.12,
+          j % 3 ? brass : ivory,
+        );
+      for (let j = 0; j < 4; j++) {
+        const z = 2.57 + j * 1.82;
+        plate(dir * 2.92, 1.7, z, 0.21, 3.41, 0.26, black);
+        plate(dir * 2.8, 1.7, z, 0.06, 3.27, 0.055, ivory);
+        plate(dir * 2.08, 3.32, z, 1.96, 0.23, 0.26, brass, 0, dir * 0.41);
+      }
     }
     plate(dir * 2.18, 1.65, 8.63, 1.7, 3.3, 0.33, black);
     for (let k = 0; k < 19; k++)
@@ -256,4 +317,90 @@ export function signboard(ctx, group, index, title, vendor = false) {
   sign.layers.set(ctx.layers.EXTERIOR);
   group.add(sign);
   return map;
+}
+
+// Folded blades share a single buffer. Vary the curl, angle and age for
+// each cutting and bake the shadow under the shelf into the lower vertices.
+function foliage(group, ctx) {
+  const pos = [],
+    color = [],
+    tri = [];
+  let seed = 2207;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  function sprout(x, y, z, scale, hanging) {
+    for (let i = 0; i < 12; i++) {
+      const turn = i * 2.4 + random() * 0.8,
+        dx = Math.cos(turn),
+        dz = Math.sin(turn),
+        spread = scale * (0.11 + random() * 0.36),
+        tall = scale * (0.17 + random() * 0.29),
+        sag = (hanging ? 1.35 : 0.17 + random() * 0.62) * spread,
+        breadth = (0.024 + random() * 0.043) * scale,
+        green = 0.45 + random() * 0.55,
+        olive = 0.1 + 0.44 * random();
+      for (let k = 0; k <= 7; k++) {
+        const t = k / 7,
+          w = breadth * Math.pow(Math.sin(Math.PI * t), 0.7),
+          r = spread * t,
+          h = tall * Math.sin(t * 1.78) - sag * t * t;
+        const a = pos.length / 3;
+        for (let j = -1; j <= 1; j++) {
+          pos.push(
+            x + dx * r - dz * j * w,
+            y + h - w * Math.abs(j) * 0.46,
+            z + dz * r + dx * j * w,
+          );
+          const l =
+            (0.23 + 0.77 * t) * green * (j === 0 ? 1.26 : j > 0 ? 0.72 : 0.93);
+          color.push(olive * l * 0.36, l * 0.56, l * 0.115);
+        }
+        if (k)
+          tri.push(
+            a - 3,
+            a - 2,
+            a,
+            a,
+            a - 2,
+            a + 1,
+            a - 2,
+            a - 1,
+            a + 1,
+            a + 1,
+            a - 1,
+            a + 2,
+          );
+      }
+    }
+  }
+  for (const dir of [-1, 1]) {
+    for (let i = 0; i < 9; i++)
+      for (let j = 0; j < 3; j++)
+        sprout(
+          dir * (3.12 + random() * 0.31),
+          0.42 + j * 1.08,
+          2.65 + 0.71 * i,
+          0.8 + random() * 0.53,
+          false,
+        );
+    for (let i = 0; i < 7; i++)
+      sprout(
+        dir * (1.7 + random() * 0.4),
+        3.57,
+        2.42 + i * 0.91,
+        1.34 + random() * 0.64,
+        true,
+      );
+    for (let i = 0; i < 8; i++)
+      sprout(dir * 2.1, 0.38, 8.02, 1.35 + random(), false);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(color, 3));
+  g.setIndex(tri);
+  const mesh = new T.Mesh(
+    g,
+    new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+  );
+  mesh.layers.set(ctx.layers.EXTERIOR);
+  group.add(mesh);
 }
