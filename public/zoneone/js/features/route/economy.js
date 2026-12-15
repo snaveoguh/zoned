@@ -54,7 +54,7 @@ export function economy(gates) {
         taken: caches.map((c) => c.taken),
       };
     },
-    restore(data, state) {
+    restore(data, state, earnings = 0) {
       if (
         !Array.isArray(data?.taken) ||
         data.taken.length !== caches.length ||
@@ -72,6 +72,7 @@ export function economy(gates) {
       )
         return false;
       const balance =
+        (Number.isSafeInteger(earnings) && earnings > 0 ? earnings : 0) +
         fees.reduce((sum, fare, i) => sum + (progress[i] === 3 ? fare : 0), 0) +
         caches.reduce(
           (n, c, i) => n + (data.taken[i] === true ? c.value : 0),

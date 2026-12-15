@@ -162,7 +162,7 @@ function populate(ctx, root, night) {
     root.add(m);
   }
   const district = estate().filter(([x,z,w,d,h]) =>
-    x>0 || h<37 || Math.abs((x+.3)*.346 + (z-7)*.938) > .5*(w*.346+d*.938)+15);
+    x>0 || h<37 || Math.abs((x+.3)*.346 + (z-7)*.938) > .5*(w*.346+d*.938)+39);
   works(root, district, night, clock);
   district.forEach(([x, z, w, d, h], i) => {
     add(blocks, x, h / 2, z, w, h, d);

@@ -1,16 +1,26 @@
-import { point, coords, length, gates, width } from '../route/path.js';
+import {
+  point,
+  coords,
+  length,
+  gates,
+  width,
+  isQuarter,
+  quarterClamp,
+} from '../route/path.js';
 
 const axis = point(1).sub(point(0)),
   side = point(0, 1).sub(point(0));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const deck = point(0).y,
-  lane = (s) => Math.min(2.88, width(s) - 0.46);
+  lane = (s) => (isQuarter(s) ? 32 : Math.min(2.88, width(s) - 0.46));
 
 export function drive(ctx) {
   const p = ctx.player;
   const stop = () => (gates[ctx.state.route?.paid ?? 0] ?? length) - 1.18;
   const b = {
+    progress: 0,
+    direction: 0,
     speed: 0,
     heading: 0,
     steer: 0,
@@ -18,8 +28,14 @@ export function drive(ctx) {
     spin: 0,
     phase: 0,
     brake: false,
+    stand: 0,
     canRide() {
       const { s, lateral } = coords(p.pos);
+      if (isQuarter(s)) {
+        const target = quarterClamp(s, lateral);
+        if (Math.hypot(s - target.s, lateral - target.lateral) > 0.01)
+          return false;
+      }
       return (
         ctx.run.active &&
         !ctx.run.dying &&
@@ -37,9 +53,12 @@ export function drive(ctx) {
     mount() {
       if (!this.canRide()) return false;
       p.bicycle = this;
+      this.progress = 0;
+      this.direction = 1;
       this.heading = p.yaw;
       this.speed = this.roll = this.steer = this.spin = this.phase = 0;
       this.brake = false;
+      this.stand = 0;
       p.crouch = p.compression = p.speed = 0;
       p.vel.set(0, 0, 0);
       return true;
@@ -47,6 +66,8 @@ export function drive(ctx) {
     dismount() {
       if (p.bicycle !== this) return;
       delete p.bicycle;
+      this.phase = this.spin = this.steer = this.roll = this.stand = 0;
+      this.progress = this.direction = 0;
       this.speed = p.speed = 0;
       p.vel.set(0, 0, 0);
     },
@@ -60,6 +81,22 @@ export function drive(ctx) {
         Math.abs(p.pos.y - deck) > 0.12
       ) {
         this.dismount();
+        return;
+      }
+      if (this.direction) {
+        this.speed = p.speed = this.roll = this.steer = 0;
+        this.stand *= Math.exp(-13 * dt);
+        p.vel.set(0, 0, 0);
+        this.progress = clamp(
+          this.progress + (this.direction * dt) / 1.8,
+          0,
+          1,
+        );
+        if (this.progress <= 1e-6 && this.direction < 0) this.dismount();
+        else if (this.progress >= 1 - 1e-6 && this.direction > 0) {
+          this.progress = 1;
+          this.direction = 0;
+        }
         return;
       }
       const input =
@@ -90,11 +127,13 @@ export function drive(ctx) {
         gp?.mz < -0.2 ||
         gp?.jump
       );
-      const max = k.ShiftLeft || gp?.run ? 11 : 7.4;
+      const sprint =
+        pedal && !this.brake && (k.ShiftLeft || k.ShiftRight || gp?.run);
+      const max = sprint ? 11 : 7.4;
       const accel = this.brake
         ? -10
         : pedal
-          ? clamp((max - this.speed) * 1.8, -2, 3.7)
+          ? clamp((max - this.speed) * 1.8, -2, 3.7 + this.stand * 1.5)
           : -0.54 - 0.013 * this.speed ** 2;
       this.speed = clamp(this.speed + dt * accel, 0, 11);
       const dx = -Math.sin(this.heading),
@@ -103,15 +142,23 @@ export function drive(ctx) {
         travel = this.speed * dt;
       const ds = dx * axis.x + dz * axis.z,
         dl = dx * side.x + dz * side.z;
-      const s = clamp(prev.s + ds * travel, 4.8, stop()),
+      let s = clamp(prev.s + ds * travel, 4.8, stop()),
         margin = lane(s),
         x = clamp(prev.lateral + dl * travel, -margin, margin);
+      if (isQuarter(s)) ({ s, lateral: x } = quarterClamp(s, x));
       const moved = Math.hypot(s - prev.s, x - prev.lateral);
       if (moved + 0.0001 < travel) this.speed = moved < 1e-6 ? 0 : moved / dt;
-      this.spin = (this.spin + moved / 0.349) % (2 * Math.PI);
+      const goal = sprint ? clamp(this.speed / 1.7, 0, 1) : 0;
+      this.stand += (goal - this.stand) * (1 - Math.exp(-dt * 8));
+      this.spin = (this.spin + moved / 0.213) % (2 * Math.PI);
       if (pedal && !this.brake)
         this.phase =
-          (this.phase + Math.min(moved * 1.02, 9.4 * dt)) % (2 * Math.PI);
+          (this.phase +
+            Math.min(
+              moved * (1.02 + 0.15 * this.stand),
+              (9.4 + 1.5 * this.stand) * dt,
+            )) %
+          (2 * Math.PI);
       p.pos.copy(point(s, x));
       p.speed = this.speed;
       p.vel.set(dx * p.speed, 0, dz * p.speed);

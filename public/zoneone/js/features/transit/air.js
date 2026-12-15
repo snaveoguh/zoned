@@ -207,7 +207,7 @@ export function air(ctx, group) {
       const a = Math.max(0, u - straight) / radius;
       pose.position.set(
         -22 - s * radius * Math.cos(a),
-        75 - s * 5 * Math.cos(a),
+        98 - s * 5 * Math.cos(a),
         3 + s * (Math.min(u, straight) - 71 + radius * Math.sin(a)),
       );
       pose.rotation.set(

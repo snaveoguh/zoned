@@ -1,3 +1,5 @@
+import { crossings, projectBlock, buildQuarters } from './quarter.js';
+import { offsetsFor } from './blocks.js';
 import * as T from 'three';
 import { FLOOR_Y, CEIL } from '../../build.js';
 import { CITY_CENTRE } from '../../exterior.js';
@@ -9,11 +11,23 @@ const distance = axis.length();
 axis.normalize();
 const side = new T.Vector3(axis.z, 0, -axis.x);
 export const gates = [2580, 2060, 1540, 1020].map((r) => distance - r);
+export const quarters = offsetsFor(gates);
+export const isQuarter = (s) =>
+  quarters.some((base) => s >= base + 18 && s <= base + 76);
 export const shopCentres = [94, ...gates].map((s) => s + 21);
 export const depots = shopCentres.map((s) => s + 13);
 export const parkStart = 1360,
   parkEnd = 1640;
+export function quarterClamp(s, lateral) {
+  const base = quarters.find((q) => s >= q + 18 && s <= q + 76);
+  if (base === undefined) return { s, lateral };
+  const r = projectBlock(s - base, lateral, width(s) - 0.31);
+  return { s: base + r.s, lateral: r.lateral };
+}
 const joints = [
+  ...quarters.flatMap((base) =>
+    crossings.flatMap((c) => [base + c - 2.25, base + c + 2.25]),
+  ),
   ...[...shopCentres, ...depots].flatMap((s) => [s - 1.5, s + 1.5]),
   ...Array.from({ length: 21 }, (_, i) => parkStart + i),
   ...Array.from({ length: 21 }, (_, i) => parkEnd - i),
@@ -30,7 +44,7 @@ export function coords(pos) {
 export function width(s) {
   if (s >= parkStart && s <= parkEnd)
     return 4 + 0.4 * Math.min(20, s - parkStart, parkEnd - s);
-  return 1.19 + 2.81 * T.MathUtils.clamp((s - 15) / 8, 0, 1);
+  return 1.19 + 2.81 * T.MathUtils.clamp((s - 1) / 10, 0, 1);
 }
 
 // Cover the diagonal with conservative slabs. Use shorter slabs at the
@@ -50,6 +64,16 @@ function floor(builder) {
     box.max.x = Math.min(box.max.x, start.x);
     boxes.push(builder.addCollider(box));
     s = e;
+  }
+  for (const base of quarters) {
+    const slab = new T.Box3().setFromPoints([
+      point(base + 21.75, -32),
+      point(base + 21.75, 32),
+      point(base + 72.25, -32),
+      point(base + 72.25, 32),
+    ]);
+    slab.min.y -= 0.52;
+    boxes.push(builder.addCollider(slab));
   }
   for (const centre of shopCentres) {
     const box = new T.Box3().setFromPoints([
@@ -83,6 +107,7 @@ function constrain(ctx, open) {
     room = null,
     inHall = false;
   return () => {
+    if (ctx.state?.lobby?.inside) { onDeck = false; return; }
     const { s, lateral } = coords(p.pos);
     const depot = depots.find(
       (c) => Math.abs(c - s) <= (lateral > 6.4 ? 2.50001 : 1.20001),
@@ -94,6 +119,7 @@ function constrain(ctx, open) {
       s < -0.6 ||
       (!onDeck &&
         ((Math.abs(lateral) > width(s) + 0.35 &&
+          !(isQuarter(s) && Math.abs(lateral) < 33) &&
           !(depot && lateral > 0 && lateral <= 12.6) &&
           !(shop && lateral < 0 && lateral >= -7.5)) ||
           s > length + 1))
@@ -139,7 +165,7 @@ function constrain(ctx, open) {
       along = T.MathUtils.clamp(along, room - reach, room + reach);
       limit = 11.65;
     }
-    const across = T.MathUtils.clamp(
+    let across = T.MathUtils.clamp(
       lateral,
       room && Math.abs(along - room) > 1.20001
         ? 6.401
@@ -148,6 +174,8 @@ function constrain(ctx, open) {
           : -limit,
       limit,
     );
+    if (isQuarter(along))
+      ({ s: along, lateral: across } = quarterClamp(along, lateral));
     if (across === lateral && along === s) return;
     const delta = point(along, across).sub(p.pos).setY(0);
     p.pos.add(delta);
@@ -185,7 +213,7 @@ export function buildPath(ctx, root) {
   const districts = [0x48433b, 0x475053, 0x596265, 0x777d7f, 0x939e9f];
   const paint = [0x92422a, 0x9b682e, 0x286357, 0x385677, 0xb6c4c7];
   for (let s = -0.46; s < length;) {
-    const e = Math.min(s < 15 ? 15 : s < 23 ? s + 0.5 : s + 16, length);
+    const e = Math.min(s < 1 ? 1 : s < 11 ? s + 0.5 : s + 16, length);
     const end = Math.min(e, joints.find((j) => j > s) ?? length);
     const mid = (s + end) * 0.5,
       d = end - s,
@@ -203,6 +231,12 @@ export function buildPath(ctx, root) {
       districts[n],
     );
     for (const k of [-1, 1]) {
+      if (
+        quarters.some((base) =>
+          crossings.some((c) => Math.abs(mid - base - c) < 2.25),
+        )
+      )
+        continue;
       if ((k < 0 ? shopCentres : depots).some((c) => Math.abs(c - mid) < 1.5)) {
         box(iron, k * 4.02, -0.1, mid, 0.042, 0.2, d, zinc);
         continue;
@@ -239,7 +273,7 @@ export function buildPath(ctx, root) {
     }
     s = end;
   }
-  box(iron, 0, 0.51, length, 8, 1.1, 0.16, zinc);
+  if (!ctx.state?.lobby) box(iron, 0, 0.51, length, 8, 1.1, 0.16, zinc);
   for (let s = 31; s < length; s += 48) {
     const n = gates.filter((g) => g < s).length;
     // Load-bearing piers, crossheads and staggered maintenance lamps.
@@ -333,13 +367,13 @@ export function buildPath(ctx, root) {
       diffuseColor.rgb *= 2.4;
     #endif
     float lateral=abs(road.x);
-    float edge=1.19+2.81*clamp((road.y-15.)/8.,0.,1.)-lateral;
+    float edge=1.19+2.81*clamp((road.y-1.)/10.,0.,1.)-lateral;
     float detail=1.-smoothstep(35.,130.,length(vViewPosition));
     float wear=fract(52.982*fract(dot(floor(road*19.),vec2(.06711,.005838))));
     float patchiness=.5+.5*sin(road.y*1.7+sin(road.x*11.))*sin(road.x*4.2+road.y*.35);
     float light=1.-.45*smoothstep(.005,.029,abs(fract(road.y*.25)-.5));
     float drain=step(.22,edge)*step(edge,.34)*step(.2,fract(road.y*6.));
-    float paint=step(.425,edge)*step(edge,.515)+step(lateral,.043)*step(.56,fract(road.y/5.))*step(20.,road.y);
+    float paint=step(.425,edge)*step(edge,.515)*step(740.,road.y);
     diffuseColor.rgb*=mix(1.,(.59+light*.43)*(.68+wear*.31+patchiness*.23)*(1.-drain*.78),detail);
     float rust=(1.-smoothstep(.2,1.1,edge+patchiness*.36))*(1.-smoothstep(350.,2140.,road.y));
     diffuseColor.rgb*=mix(vec3(1.), vec3(1.4,.53,.22),rust);
@@ -361,14 +395,20 @@ export function buildPath(ctx, root) {
     'Rail and service piers',
   );
   batch(lights, new T.MeshBasicMaterial(), 'Wayfinding lamps');
+  const market = buildQuarters(ctx, group, quarters, gates);
   const open = gates.map(() => false);
+  const correct = constrain(ctx, open);
   return {
-    update: constrain(ctx, open),
+    update() {
+      correct();
+      market.update(coords(ctx.player.pos).s);
+    },
     setGate(i, value) {
       open[i] = !!value;
       shutters[i].visible = !open[i];
     },
     dispose() {
+      market.dispose();
       removeFloor();
       group.removeFromParent();
       for (const m of group.children) {

@@ -1,9 +1,24 @@
 # Worker locomotion
 
-This revision changes the existing worker, with no new model or art dependencies. The rig and sources are in player.md. No controls changed. Press V for third person, then use A and D to sidestep, W and S for forward and reverse, Shift to run, C to crouch and Space to jump. Stop at a wall to check settling. Use the engine's existing `?off=player` to fall back to its placeholder.
+Press V for third person. Walk with W, reverse with S, sidestep with A and D, run with Shift, crouch with C and jump with Space. Walk into a wall and stop, then turn on the spot to see the weight transfer. The controls and speed remain unchanged.
 
-The motion controller measures actual movement after player collision instead of commanded velocity. It filters acceleration and local direction, shortens the step in a crouch, turns the hips towards sideways travel, and keeps the head closer to the look direction. The return foot follows an arc. Ground contact uses a linear stance segment and a two-link ankle solve with lateral reach. Jumping tucks the legs asymmetrically. Landing compresses and releases the pelvis. Doorway teleports and new runs reset the gait.
+## Stride and balance
 
-The foot solve assumes a flat local floor. Quick reversals and crossing a step can still produce visible sliding. The body turns independently of the gaze but the input and bodycam remain the engine's. The skinned worker still has stylized rigid clothing folds and the fingers retain their original pose.
+The rig uses the distance travelled after collision resolution. Full sprint at 4.4 m/s keeps the existing 1.36 m step and cadence of about 194 steps per minute. The hips rise over a planted leg during a walk. At a run they dip as that leg takes the load and rise during flight. The ribcage counters pelvic rotation, then the elbow and wrist follow the upper arm at different points in the stride. At rest the feet settle slightly apart fore and aft while breathing and a slower shift of weight move the torso and arms. Braking lowers the hips. A sideways cut leans the upper body into the change of direction. Pivoting in place transfers weight between feet.
 
-The matched images in shots/motion sample a sideways step in the living room. Both use 35 fixed motor updates at 60 Hz from (3.8, 0, 5.5) with D held after update nine, a camera at (2.78, 1.18, 3.47) in flat coordinates, fast GI, low preset and 1920×1080 output. The normal camera follows the player in play. The node tests exercise foot trajectory, blocking, yaw wrapping, resets and landing. The browser check covers the sideways pose and stopping.
+The stance ankle holds a world position and heading. Each frame the solver transforms that target back into the moving hip's frame, limits corrections to 8.5 cm and 0.21 radians and releases the target before the foot swings. Both hips can lower together when a step would pull a boot off the ground. The leg solve accounts for the knee sitting 10 mm forward of the hip and 15 mm forward of the ankle in the original bind pose.
+
+The floor is assumed level under each step. Sharp reversals, steps and fast pivots can exceed the correction limits and show some slip. The rig has no separate toe joints, so each boot rolls as a single piece. The current pass changes the pose of the existing worker from [player.md](player.md). No new assets or animation clips were added.
+
+## Checks
+
+The Node motion tests cover cadence at 20, 60 and 144 Hz, stationary pivots, world-space contact, reversal, resets, the leg solve, arm timing and phase wrap. Run `node --test scripts/zoneone/tests/{motion,player-pose,bicycle}.mjs` for the movement cases.
+
+A local comparison used the shipped GLB joint hierarchy in third person and six seconds of straight level travel sampled at 120 Hz. The first second was excluded. The figures below are mean horizontal speed of the right ankle in the middle of stance, where absolute wrapped stride phase is below 0.68 radians.
+
+| Travel | Earlier rig | Revised rig |
+| --- | ---: | ---: |
+| Walk at 1.6 m/s | 0.0676 m/s | <0.001 m/s |
+| Sprint at 4.4 m/s | 0.1792 m/s | <0.001 m/s |
+
+This measures ankle motion under steady travel. It does not measure toe contact during roll or visual quality in turns. The earlier images in `shots/motion` show the original sidestep comparison. They predate this revision.

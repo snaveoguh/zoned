@@ -143,7 +143,7 @@ export function buildExterior(scene, mats, envTex) {
       const h = (6 - ring) * 28 + rnd() * (6 - ring) * 45 + 12;
       const block = [x, z, 18 + rnd() * 40, 18 + rnd() * 40, h, rnd() * 3];
       if ((x-C.x)*outward.x+(z-C.z)*outward.z > 0 &&
-          Math.abs((x-C.x)*outward.z-(z-C.z)*outward.x) < 16 + Math.hypot(block[2],block[3])*.5) continue;
+          Math.abs((x-C.x)*outward.z-(z-C.z)*outward.x) < 39 + Math.hypot(block[2],block[3])*.5) continue;
       blocks.push(block);
     }
   }
@@ -160,7 +160,10 @@ export function buildExterior(scene, mats, envTex) {
   const core = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6), coreMat, 46);
   for (let i = 0; i < 46; i++) {
     const a = rnd() * 6.28, r = 60 + rnd() * 380, h = 220 + rnd() * 380, w = 22 + rnd() * 24;
-    d.position.set(C.x + Math.cos(a) * r, h / 2, C.z + Math.sin(a) * r); d.rotation.set(0, rnd(), 0); d.scale.set(w, h, w);
+    d.position.set(C.x + Math.cos(a) * r, h / 2, C.z + Math.sin(a) * r);
+    const across=(d.position.x-C.x)*outward.z-(d.position.z-C.z)*outward.x;
+    if(Math.abs(across)<40+w) d.position.addScaledVector(new THREE.Vector3(outward.z,0,-outward.x),Math.sign(across||1)*(40+w)-across);
+    d.rotation.set(0, rnd(), 0); d.scale.set(w, h, w);
     d.updateMatrix(); core.setMatrixAt(i, d.matrix);
   }
   root.add(core);

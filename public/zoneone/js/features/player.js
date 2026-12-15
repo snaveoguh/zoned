@@ -2,10 +2,10 @@
 import { rider } from './bicycle/pose.js';
 import { swimRig } from './player/swim.js';
 import { runnerLight } from './player/skylight.js';
-import { gait, cycle } from './player/gait.js';
+import { gait, cycle, plant, armSwing, solveLeg } from './player/gait.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
-const { smoothstep, lerp, clamp } = T.MathUtils;
+const { smoothstep, lerp } = T.MathUtils;
 
 function worn(ctx, canvas, hideChest) {
   const m = ctx.patchMaterial(
@@ -158,6 +158,8 @@ registerSystem({
         forward,
         lateral,
         lean,
+        brake,
+        cut,
         bank,
         lift: ascent,
         water,
@@ -166,13 +168,27 @@ registerSystem({
         (0.34 + 0.34 * run - 0.075 * c - 0.065 * Math.abs(lateral)) *
         (1 - 0.36 * run);
       const locomotion = move * (1 - 0.8 * air);
-      const breath = Math.sin(time * 1.83);
+      const breath = Math.sin(time * 1.83 + 0.19 * Math.sin(time * 0.58));
+      const rest =
+        (1 - move) *
+        (1 - air) *
+        (1 - pivot) *
+        (1 - scoop) *
+        (1 - pat) *
+        (1 - water);
+      const shift =
+        rest *
+        (0.74 * Math.sin(time * 0.79) + 0.26 * Math.sin(time * 1.11 + 0.4));
+      const shuffle =
+        pivot * (1 - move) * (1 - air) * (1 - water) * (1 - scoop) * (1 - pat);
+      const brace = brake * (1 - air);
       const bend =
         0.32 * c +
         0.2 * run +
         0.47 * scoop +
         0.67 * pat +
-        0.105 * lean +
+        0.083 * lean -
+        0.061 * brace +
         (0.15 + 0.087 * ascent) * air +
         1.36 * compression;
       state.action = !p.grounded
@@ -205,44 +221,77 @@ registerSystem({
         cos = Math.cos(swivel);
       const side = lateral * cos - forward * sin;
       const ahead = forward * cos + lateral * sin;
+      // A walker vaults over a straight leg. A runner absorbs weight on
+      // that same beat and reaches the highest point between contacts.
+      const flight = Math.sin(phase) ** 2;
       const bob =
-        -0.007 * move -
-        0.069 * Math.sin(phase) ** 2 * locomotion +
-        0.018 * run * Math.cos(phase * 2);
-      const yaw = swivel + 0.061 * Math.sin(phase) * locomotion * ahead;
+        locomotion *
+          lerp(-0.017 - 0.048 * flight, -0.087 + 0.053 * flight, run) -
+        0.041 * brace -
+        0.023 * shuffle -
+        rest * (0.012 - 0.0035 * breath);
+      const yaw =
+        swivel +
+        (0.076 + 0.036 * run) * Math.sin(phase - 0.08) * locomotion * ahead +
+        0.041 * shift;
       const sway =
-        (0.032 - 0.011 * run) * Math.cos(phase) * locomotion + 0.028 * bank;
+        ((0.038 - 0.015 * run) * locomotion + 0.03 * shuffle) *
+          Math.cos(phase - 0.12) +
+        0.028 * bank +
+        0.037 * shift +
+        0.023 * cut;
       const counter = Math.sin(phase - 0.18) * locomotion;
       const spring = Math.cos(phase * 2 - 0.49) * locomotion;
       parts.Pelvis.position.set(
         sway,
         0.925 - 0.389 * c + bob - 0.116 * scoop - 0.16 * pat - compression,
-        -0.071 * c,
+        -0.071 * c - 0.028 * brace,
       );
       // Reset all axes, including those used by swimming.
       parts.Pelvis.rotation.set(0, yaw, 0);
       parts.Spine.rotation.set(
-        0.016 + 0.009 * breath + bend - (0.012 + 0.014 * run) * spring,
-        -yaw * 0.81 - (0.092 + 0.081 * run) * counter * ahead,
+        0.016 + 0.015 * breath + bend - (0.012 + 0.014 * run) * spring,
+        -yaw * 0.81 - (0.092 + 0.081 * run) * counter * ahead - 0.072 * cut,
         -0.052 * Math.cos(phase - 0.19) * locomotion -
           0.069 * lateral * move -
-          (0.093 + 0.11 * run) * bank,
+          (0.093 + 0.11 * run) * bank -
+          0.064 * cut +
+          0.033 * shift,
       );
       parts.Skull.rotation.set(
         -0.33 * p.pitch - 0.53 * bend,
         -0.32 * yaw + 0.032 * Math.sin(time * 0.7),
-        0.074 * bank + 0.028 * Math.cos(phase - 0.19) * locomotion,
+        0.074 * bank +
+          0.028 * Math.cos(phase - 0.19) * locomotion +
+          0.041 * cut -
+          0.027 * shift,
       );
-      for (const l of ['L', 'R']) {
-        const s = l === 'L' ? -1 : 1;
-        const [sweep, lift] = cycle(phase + (s < 0 ? Math.PI : 0), run);
-        // The upper arm follows the opposite hip with a small delay.
-        const swing =
-          -s * Math.sin(phase - 0.21) * locomotion * (0.23 + 0.77 * ahead);
+      const rootYaw = model.rotation.y;
+      const pelvisYaw = rootYaw + yaw;
+      const hipX =
+        model.position.x +
+        sway * Math.cos(rootYaw) +
+        parts.Pelvis.position.z * Math.sin(rootYaw);
+      const hipZ =
+        model.position.z -
+        sway * Math.sin(rootYaw) +
+        parts.Pelvis.position.z * Math.cos(rootYaw);
+      const lock =
+        p.grounded && !route?.move && !swimming
+          ? smoothstep(Math.max(move, shuffle), 0.15, 0.79) *
+            (1 - air) *
+            (1 - scoop) *
+            (1 - pat)
+          : 0;
+      for (const s of [-1, 1]) {
+        const ankle = travel.feet[s < 0 ? 0 : 1];
+        const footPhase = phase + (s < 0 ? Math.PI : 0);
+        const [sweep, lift] = cycle(footPhase, run);
         const reach =
-          stride * sweep * ahead * locomotion +
+          (stride * sweep - 0.058 * run) * ahead * locomotion +
           0.06 * c +
-          s * air * (0.139 + 0.069 * ascent);
+          s * air * (0.139 + 0.069 * ascent) +
+          s * 0.042 * rest;
         // Lateral reach is limited on the inner leg to keep the boots apart.
         const lateralStep = stride * sweep * side * locomotion;
         const width =
@@ -253,30 +302,50 @@ registerSystem({
         const toeOff = smoothstep(-sweep * ahead, 0.63, 1);
         const heelStrike = smoothstep(sweep * ahead, 0.7, 1);
         const rollOut =
-          locomotion * ((0.13 + 0.095 * run) * toeOff - 0.086 * heelStrike);
+          locomotion * ((0.17 + 0.34 * run) * toeOff - 0.103 * heelStrike);
         const rise =
           (rollOut > 0 ? 0.176 : -0.067) * rollOut +
           lift * ((0.092 + 0.115 * run) * locomotion + 0.045 * pivot) +
           air * (s < 0 ? 0.14 : 0.208) * (1 + 0.83 * Math.min(0, ascent));
-        const drop = parts.Pelvis.position.y - 0.074 - rise;
-        const vertical = Math.hypot(drop, width);
-        const d = clamp(Math.hypot(vertical, reach), 0.11, 0.8509);
-        const knee = Math.acos(
-          clamp((d * d - 0.43 ** 2 - 0.421 ** 2) / (2 * 0.43 * 0.421), -1, 1),
+        plant(
+          ankle,
+          footPhase,
+          run,
+          lock,
+          hipX + s * 0.1 * Math.cos(pelvisYaw),
+          hipZ - s * 0.1 * Math.sin(pelvisYaw),
+          pelvisYaw,
+          width,
+          reach,
         );
-        const hip =
-          -Math.atan2(reach, vertical) -
-          Math.atan2(0.421 * Math.sin(knee), 0.43 + 0.421 * Math.cos(knee));
-        const roll = Math.atan2(width, drop);
+        ankle.width = s * Math.max(-0.065, s * ankle.width);
+        ankle.rise = rise;
+        ankle.pitch =
+          rollOut +
+          lift * locomotion * (0.23 + 0.31 * run) +
+          air * (0.24 + 0.19 * ascent);
+        // Lower both hips together when a long step would otherwise lift a
+        // planted boot. Keep a small bend in the knee at full extension.
+        const limit =
+          0.074 +
+          rise +
+          Math.sqrt(
+            Math.max(0, 0.848 ** 2 - ankle.width ** 2 - ankle.reach ** 2),
+          );
+        const gap = parts.Pelvis.position.y - limit;
+        parts.Pelvis.position.y -= 0.5 * (gap + Math.hypot(gap, 0.008));
+      }
+      for (const l of ['L', 'R']) {
+        const s = l === 'L' ? -1 : 1;
+        const { reach, width, rise, pitch, correction } =
+          travel.feet[s < 0 ? 0 : 1];
+        const drop = parts.Pelvis.position.y - 0.074 - rise;
+        const { hip, knee, roll } = solveLeg(drop, width, reach);
         parts[l + 'Hip'].rotation.set(hip, 0, roll, 'ZXY');
         parts[l + 'Knee'].rotation.set(knee, 0, 0);
         parts[l + 'Ankle'].rotation.set(
-          -knee -
-            hip +
-            rollOut +
-            lift * locomotion * (0.23 + 0.31 * run) +
-            air * (0.24 + 0.19 * ascent),
-          s * 0.07,
+          -knee - hip + pitch,
+          s * 0.07 + correction,
           -roll,
           'XZY',
         );
@@ -284,11 +353,14 @@ registerSystem({
           arm = parts[l + 'Shoulder'],
           el = parts[l + 'Elbow'];
         const stroke = l === 'L' ? pat : 0;
+        const swing = armSwing(phase, s, locomotion, run, ahead);
         arm.rotation.order = 'XYZ';
         arm.rotation.set(
           lerp(
             0.06 +
-              swing * (0.44 + 0.23 * run) -
+              swing.shoulder +
+              0.035 * s * shift +
+              0.022 * rest * Math.sin(time * 1.27 + s) -
               0.2 * c -
               0.16 * run -
               (0.27 + 0.35 * ascent - s * 0.41) * air +
@@ -301,7 +373,10 @@ registerSystem({
           s *
             lerp(
               0.15 +
-                0.024 * breath +
+                0.019 * breath +
+                0.024 * s * shift +
+                0.085 * brace +
+                0.073 * shuffle +
                 (0.41 - 0.25 * ascent) * air +
                 0.15 * Math.abs(bank) +
                 0.085 * Math.abs(side) * move,
@@ -311,7 +386,12 @@ registerSystem({
         );
         el.rotation.set(
           lerp(
-            -0.19 - 0.27 * move - 0.78 * run + 0.18 * swing - 0.37 * air,
+            -0.19 -
+              0.25 * move -
+              0.82 * run +
+              swing.elbow -
+              0.37 * air +
+              0.034 * rest * Math.sin(time * 1.39 + s * 0.74),
             key(3, sip),
             scoop,
           ) -
@@ -321,7 +401,7 @@ registerSystem({
         );
         hand.rotation.set(
           lerp(
-            -0.04 + 0.11 * s * locomotion * Math.sin(phase - 0.57),
+            -0.04 + swing.wrist + 0.027 * rest * Math.sin(time * 1.53 + s),
             key(6, sip),
             scoop,
           ),
@@ -331,7 +411,30 @@ registerSystem({
       }
       swimmingPose(parts, gaitPose, fp, p.pitch);
       if (swimming) state.action = gaitPose.crawl > 0.36 ? 'swim' : 'float';
-      else if (route?.move) {
+      else if (route?.move === 'boost' || route?.move === 'lower') {
+        state.action = route.move;
+        const f = route.lift || 0;
+        const weight =
+          smoothstep(route.phase, 0, 0.18) *
+          (1 - smoothstep(route.phase, 0.8, 1));
+        parts.Spine.rotation.x = lerp(
+          parts.Spine.rotation.x,
+          0.64 - 0.74 * f,
+          weight,
+        );
+        parts.Skull.rotation.x = lerp(
+          parts.Skull.rotation.x,
+          0.26 - 0.95 * f,
+          weight,
+        );
+        for (const side of ['L', 'R']) {
+          const arm = parts[side + 'Shoulder'].rotation;
+          arm.x = lerp(arm.x, -0.94 - 1.85 * smoothstep(f, 0, 0.7), weight);
+          arm.z = lerp(arm.z, side === 'L' ? -0.14 : 0.14, weight);
+          const elbow = parts[side + 'Elbow'].rotation;
+          elbow.x = lerp(elbow.x, -0.38 - 0.65 * Math.sin(f * Math.PI), weight);
+        }
+      } else if (route?.move) {
         state.action = route.move;
         const climb = route.move === 'climb' || route.move === 'descend';
         const slide = route.move === 'slide';

@@ -46,7 +46,10 @@ registerSystem({
       const dx = -Math.sin(p.yaw),
         dz = -Math.cos(p.yaw);
       return (
-        x >= 0 && x <= X && z >= 0 && z <= Z &&
+        x >= 0 &&
+        x <= X &&
+        z >= 0 &&
+        z <= Z &&
         Math.abs(p.pos.y - O.y - roof) < 0.08 &&
         ((x < 1.6 && (z < 5.8 || z > 8.4) && dx < -0.6) ||
           (x > X - 1.6 && dx > 0.6) ||
@@ -118,13 +121,33 @@ registerSystem({
       state.move = move;
       state.phase = 0;
     }
+    this.opening = opening;
+    const maya = () => ctx.systems?.live?.('maya') && ctx.systems.get('maya');
+    const together = () => maya() && !ctx.state.maya.roof;
+    function carry(up) {
+      const low = O.clone().add({ x: cx - 0.16, y: 0, z: cz });
+      const high = O.clone().add({ x: west - 0.91, y: roof, z: cz - 0.48 });
+      const path = maya().carry(up, low, high, roof);
+      begin(up ? 'boost' : 'lower', path.duration);
+      active.path = path;
+      active.pitch = p.pitch;
+      ctx.hud.toast(up ? 'MAYA FIRST' : 'EASY, MAYA', 1400);
+    }
+    function climb() {
+      if (together()) carry(true);
+      else begin('climb', 1.42);
+    }
     this.prompt = () =>
-      ({ climb: 'PULL UP TO ROOF', descend: 'DROP INTO FLAT' })[opening()] || null;
+      opening() === 'climb' && together()
+        ? 'LIFT MAYA & CLIMB'
+        : { climb: 'PULL UP TO ROOF', descend: 'DROP INTO FLAT' }[opening()] ||
+          null;
     this.onInteract = () => {
       if (active) return true;
       const action = opening();
       if (!action) return false;
-      begin(action, action === 'climb' ? 1.42 : 1.05);
+      if (action === 'climb') climb();
+      else begin(action, 1.05);
       return true;
     };
     p.traverse = (dt, gp) => {
@@ -144,8 +167,11 @@ registerSystem({
         return false;
       }
       if (!active && p.grounded) {
-        if (p.jumpEdge && opening() === 'climb') begin('climb', 1.42);
-        else if (p.jumpEdge && (p.keys.KeyW || p.keys.ArrowUp || gp?.mz > 0.5)) {
+        if (p.jumpEdge && opening() === 'climb') climb();
+        else if (
+          p.jumpEdge &&
+          (p.keys.KeyW || p.keys.ArrowUp || gp?.mz > 0.5)
+        ) {
           // An explicit outward jump within a stride of the roof edge
           // gets enough lift to clear 95 cm of concrete even at 144 Hz.
           if (facingEdge()) {
@@ -173,6 +199,27 @@ registerSystem({
       p.vel.set(0, 0, 0);
       p.speed = 0;
       p.grounded = move === 'slide';
+      if (move === 'boost' || move === 'lower') {
+        const up = move === 'boost';
+        active.elapsed = elapsed;
+        const f = (state.lift = active.path.place(t));
+        const turn = ease(t / 0.22);
+        const angle = Math.PI / 2 - yaw;
+        p.yaw = yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * turn;
+        p.pos.x = start.x + (O.x + cx + 0.39 - start.x) * turn;
+        p.pos.z = start.z + (O.z + cz - start.z) * turn;
+        p.crouch =
+          turn * (1 - ease(f / 0.49)) * (up ? 1 : 1 - ease((t - 0.8) / 0.2));
+        const look = -0.86 + 1.68 * ease(f / 0.72);
+        p.pitch = active.pitch + (look - active.pitch) * turn;
+        if (!up) p.pitch += (-0.08 - p.pitch) * ease((t - 0.8) / 0.2);
+        if (t >= 1) {
+          p.grounded = true;
+          reset();
+          if (up) begin('climb', 1.42);
+        }
+        return true;
+      }
       if (move === 'slide' || move === 'vault') {
         // Even a long frame must follow the arc over the lip, not its chord.
         const q = p.pos.clone();
@@ -191,7 +238,8 @@ registerSystem({
           const height = 1.75 - 0.6 * Math.min(p.crouch, crouch);
           if (
             crosses(p.col, p.pos, q, height) ||
-            ((slide || f === 1) && Math.abs(p._ground(q, start.y) - start.y) > 0.1)
+            ((slide || f === 1) &&
+              Math.abs(p._ground(q, start.y) - start.y) > 0.1)
           ) {
             // Consume this tick. Falling through to ordinary input would
             // reapply the same long frame and potentially trigger a jump.
@@ -204,6 +252,7 @@ registerSystem({
       } else {
         active.elapsed = elapsed;
         const up = move === 'climb';
+        if (up) p.pitch += (-0.08 - p.pitch) * (1 - Math.exp(-dt * 4));
         const f = up ? t : 1 - t;
         // Feet stay under the opening until they clear the lip.
         const near = 1 - ease(f / 0.19),
@@ -211,7 +260,8 @@ registerSystem({
         const lip = O.x + west - 0.43;
         const reach = O.x + west + 0.32;
         const angle = Math.PI / 2 - yaw;
-        p.yaw = yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * ease(t / 0.23);
+        p.yaw =
+          yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * ease(t / 0.23);
         p.pos.x =
           reach +
           (up ? start.x - reach : O.x + cx - reach) * near +
@@ -230,6 +280,7 @@ registerSystem({
           p.vel.set(dx * 2.7, 0, dz * 2.7);
         }
         reset();
+        if (move === 'descend' && maya() && ctx.state.maya.roof) carry(false);
       }
       return true;
     };

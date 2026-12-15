@@ -150,3 +150,72 @@ test('all five stockrooms have a supported floor, solid walls and a reversible d
   }
   path.dispose();
 });
+
+test('each market supports a round trip through both back streets and return through the shop doors', async () => {
+  const { quarters, quarterClamp, isQuarter, depots, parkStart, parkEnd } =
+    await import('../../../public/zoneone/js/features/route/path.js');
+  const { player, path, root } = fixture();
+  const cases = [];
+  for (let i = 0; i < 4; i++) path.setGate(i, true);
+  for (const base of quarters) {
+    assert.ok(isQuarter(base + 24));
+    assert.ok(base + 76 < length);
+    assert.ok(!depots.some((d) => base + 18 < d + 4 && base + 76 > d - 4));
+    assert.ok(base + 76 <= parkStart || base + 18 >= parkEnd);
+    for (const sign of [-1, 1]) {
+      const original = [24, 0],
+        cycle = [
+          original,
+          [24, 28],
+          [46, 28],
+          [46, 14],
+          [35, 14],
+          [35, 20],
+          [35, 14],
+          [58, 14],
+          [58, 20],
+          [58, 14],
+          [70, 14],
+          [70, 0],
+        ];
+      let last = original;
+      for (const p of cycle) {
+        const steps = Math.max(
+          1,
+          Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / 0.55),
+        );
+        for (let i = 1; i <= steps; i++) {
+          const along = base + last[0] + ((p[0] - last[0]) * i) / steps;
+          const across = sign * (last[1] + ((p[1] - last[1]) * i) / steps);
+          player.pos.copy(point(along, across));
+          path.update();
+          const out = coords(player.pos);
+          assert.ok(
+            Math.abs(out.lateral - across) + Math.abs(out.s - along) < 1e-5,
+          );
+          assert.equal(
+            Player.prototype._ground.call(player, player.pos, player.pos.y),
+            player.pos.y,
+          );
+        }
+        last = p;
+      }
+      assert.ok(Math.abs(quarterClamp(base + 31, sign * 4.3).lateral) < 3.7);
+      assert.ok(Math.abs(quarterClamp(base + 24, sign * 34).lateral) < 32);
+      for (const z of [24, 46, 70]) {
+        const parked = (z === 46 ? -1 : 1) === sign;
+        assert.equal(
+          quarterClamp(base + z, sign * 31.2).lateral,
+          sign * (parked ? 29.72 : 31.2),
+        );
+      }
+      assert.ok(Math.abs(quarterClamp(base + 35, sign * 21).lateral) < 20.3);
+      assert.ok(Math.abs(quarterClamp(base + 42, sign * 16.3).lateral) < 15.7);
+    }
+    const fits = root.getObjectByName('Market quarters').children;
+    assert.ok(fits.length <= 4 && fits.length >= 2);
+    cases.push(base);
+  }
+  assert.equal(cases.length, 21);
+  path.dispose();
+});

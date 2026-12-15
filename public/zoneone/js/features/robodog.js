@@ -2,7 +2,7 @@ import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { CEIL } from '../build.js';
 import { createThreat, visibility } from './guards/threat.js';
-import { patrol, foot, bend } from './robodog/gait.js';
+import { patrol, foot, bend, SCALE, CYCLE } from './robodog/gait.js';
 
 const V = T.Vector3;
 const down = new V(0, -1, 0);
@@ -45,13 +45,15 @@ function assemble(ctx, model) {
   const mat = enamel(ctx),
     legs = [];
   unit.add(body);
+  body.scale.setScalar(SCALE);
   body.add(head);
-  head.position.set(0, 0.277, 0.362);
+  head.position.set(0, 0.29, 0.4);
   for (const side of [-1, 1])
     for (const end of [-1, 1]) {
       const upper = model.getObjectByName('Femur').clone();
       const lower = model.getObjectByName('Tibia').clone();
       const sole = model.getObjectByName('Sole').clone();
+      for (const piece of [upper, lower, sole]) piece.scale.setScalar(SCALE);
       unit.add(upper, lower, sole);
       legs.push({ side, end, upper, lower, sole });
     }
@@ -63,7 +65,38 @@ function assemble(ctx, model) {
   });
   const glass = new T.MeshBasicMaterial({ color: new T.Color(22, 4, 0.21) });
   const eye = new T.Mesh(new T.CircleGeometry(0.042, 28), glass);
-  eye.position.set(-0.033, 0, 0.309);
+  eye.position.set(0, 0, 0.31);
+  const visor = new T.InstancedMesh(new T.BoxGeometry(), glass, 6);
+  const fixture = new T.Object3D();
+  function strip(i, x, y, z, w, h, d, angle) {
+    fixture.position.set(x, y, z);
+    fixture.scale.set(w, h, d);
+    fixture.rotation.z = angle;
+    fixture.updateMatrix();
+    visor.setMatrixAt(i, fixture.matrix);
+  }
+  for (const s of [-1, 1]) {
+    const i = s < 0 ? 0 : 3;
+    strip(i, s * 0.136, 0.041, 0.295, 0.105, 0.011, 0.01, s * 0.24);
+    strip(i + 1, s * 0.191, 0.04, 0.203, 0.01, 0.012, 0.124, 0);
+    strip(i + 2, s * 0.199, 0.263, -0.079, 0.051, 0.012, 0.068, s * 0.21);
+  }
+  head.add(visor);
+  const halo = new T.Mesh(
+    new T.PlaneGeometry(0.78, 0.49),
+    new T.ShaderMaterial({
+      uniforms: { tint: { value: glass.color } },
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexShader:
+        'varying vec2 p;void main(){p=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:
+        'uniform vec3 tint;varying vec2 p;void main(){float g=.063*exp(-51.*dot(p,p))+.057*exp(-23.*p.x*p.x-2100.*p.y*p.y);gl_FragColor=vec4(tint,g);}',
+    }),
+  );
+  halo.position.z = 0.038;
+  eye.add(halo);
   head.add(eye);
   const cone = new T.CylinderGeometry(0.023, 0.39, 1, 24, 1, true);
   cone.translate(0, -0.5, 0);
@@ -77,7 +110,7 @@ function assemble(ctx, model) {
       side: T.BackSide,
       blending: T.AdditiveBlending,
       vertexShader: `varying float strength;void main(){strength=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `uniform vec3 tint;varying float strength;void main(){gl_FragColor=vec4(tint,.009*strength*strength);}`,
+      fragmentShader: `uniform vec3 tint;varying float strength;void main(){gl_FragColor=vec4(tint,.018*strength*strength);}`,
     }),
   );
   eye.add(beam);
@@ -105,6 +138,7 @@ function clean(group) {
   const resources = new Set();
   group.traverse((o) => {
     if (o.isMesh) {
+      if (o.isInstancedMesh) resources.add(o);
       resources.add(o.geometry);
       resources.add(o.material);
     }
@@ -115,7 +149,9 @@ function clean(group) {
 registerSystem({
   id: 'robodog',
   init(ctx) {
-    const origin = new V(),
+    const source = new V(),
+      sensorMount = new V(0, 0.277, 0.362),
+      origin = new V(),
       ray = new V(),
       normal = new V(),
       axis = new V(),
@@ -160,15 +196,16 @@ registerSystem({
       const { unit, body, head, legs, eye, beam, spot, glass } = robot;
       if (ctx.state.awake) t += dt;
       const { x, z, yaw } = patrol(t),
-        phase = (t * Math.PI * 2) / 0.59;
-      body.position.set(x, 0.64 + 0.012 * Math.sin(phase * 2), z);
-      body.rotation.set(0.022 * Math.sin(phase), yaw, 0.026 * Math.sin(phase), 'YXZ');
+        phase = (t * Math.PI * 2) / CYCLE;
+      const reference = (t * Math.PI * 2) / 0.59;
+      body.position.set(x, 0.64 * SCALE + 0.038 * Math.sin(phase * 2), z);
+      body.rotation.set(0.046 * Math.sin(phase), yaw, 0.051 * Math.sin(phase), 'YXZ');
       for (const { side, end, upper, lower, sole } of legs) {
         const toe = foot(t, side, end);
         sole.position.copy(toe);
         sole.rotation.y = yaw;
         upper.position
-          .set(side * 0.245, 0, end * 0.32)
+          .set(side * 0.245 * SCALE, 0, end * 0.32 * SCALE)
           .applyQuaternion(body.quaternion)
           .add(body.position);
         axis.subVectors(sole.position, upper.position);
@@ -186,11 +223,22 @@ registerSystem({
       }
       const p = ctx.player;
       // Peer down through the opening from the southern and northern rims.
-      const peek = T.MathUtils.smoothstep(Math.abs(Math.sin(t * .43)), .90, .99);
-      const scan = T.MathUtils.lerp(.77 * Math.sin(1.9*t+.8),1.75,peek);
-      head.rotation.set(T.MathUtils.lerp(.36+.22*Math.sin(1.2*t),.65,peek),scan,0,'YXZ');
-      eye.getWorldPosition(guard.pos);
-      eye.getWorldDirection(guard.dir);
+      const peek = T.MathUtils.smoothstep(Math.abs(Math.sin(t * 0.43)), 0.9, 0.99);
+      const scan = T.MathUtils.lerp(0.77 * Math.sin(1.9 * t + 0.8), 1.75, peek);
+      head.rotation.set(T.MathUtils.lerp(0.36 + 0.22 * Math.sin(1.2 * t), 0.65, peek), scan, 0, 'YXZ');
+      // Preserve the gameplay sample at the original patrol height and cadence.
+      // The enlarged optics project the visible beam from their actual lens.
+      const rotation = YAW.setFromEuler(
+        referencePose.set(0.022 * Math.sin(reference), yaw, 0.026 * Math.sin(reference), 'YXZ'),
+      );
+      guard.pos
+        .set(-0.033, 0, 0.309)
+        .applyQuaternion(head.quaternion)
+        .add(sensorMount)
+        .applyQuaternion(rotation)
+        .add(unit.position)
+        .add(normal.set(x, 0.64 + 0.012 * Math.sin(reference * 2), z));
+      guard.dir.set(0, 0, 1).applyQuaternion(head.quaternion).applyQuaternion(rotation);
       const tg = threat.target;
       Object.assign(tg, p.pos, {
         present: ctx.state.awake,
@@ -200,14 +248,16 @@ registerSystem({
       });
       threat.step(ctx.state.awake ? dt : 0, time);
       status.alert = guard.stateName;
-      glass.color.setRGB(22, guard.state ? 0.22 : 4, 0.16);
-      const distance = ctx.builder.rayDist(guard.pos, guard.dir, 5);
-      beam.scale.set(distance * 0.27, distance * 0.27, distance);
-      spot.position.copy(guard.pos).addScaledVector(guard.dir, distance).sub(unit.position);
+      glass.color.setRGB(15 + 6 * Math.sin(t * (guard.state ? 10 : 3)), guard.state ? 0.09 : 1.52, 0.095);
+      eye.getWorldPosition(source);
+      eye.getWorldDirection(ray);
+      const distance = ctx.builder.rayDist(source, ray, 5);
+      beam.scale.set(distance * 0.31, distance * 0.31, distance).multiplyScalar(1 / SCALE);
+      spot.position.copy(source).addScaledVector(ray, distance).sub(unit.position);
       spot.visible = distance < 5 && Math.abs(spot.position.y) < 0.015;
       spot.position.y = 0.007;
       spot.rotation.y = yaw + scan;
-      spot.scale.set(distance * 0.24, (distance * 0.24) / Math.max(0.2, -guard.dir.y), 1);
+      spot.scale.set(distance * 0.24, (distance * 0.24) / Math.max(0.2, -ray.y), 1);
     };
     this.dispose = () => {
       off();
@@ -217,5 +267,6 @@ registerSystem({
     };
   },
 });
-const V_AXIS = new V(0, 1, 0),
+const referencePose = new T.Euler(),
+  V_AXIS = new V(0, 1, 0),
   YAW = new T.Quaternion();
