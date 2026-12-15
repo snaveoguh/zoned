@@ -51,3 +51,20 @@ test('jump bends the knees and landing compresses then recovers', () => {
   for (let i = 0; i < 20; i++) g.advance(p, 0.05);
   assert.ok(pose.compression < 0.001);
 });
+
+test('full sprint settles near 194 steps per minute at multiple frame rates', () => {
+  for (const hz of [20, 60, 144]) {
+    const p = player(),
+      g = gait();
+    let last = 0,
+      steps = 0;
+    for (let i = 0; i < 4 * hz; i++) {
+      p.pos.z += 4.4 / hz;
+      const { phase } = g.advance(p, 1 / hz);
+      if (i >= hz)
+        steps += ((phase - last + 2 * Math.PI) % (2 * Math.PI)) / Math.PI;
+      last = phase;
+    }
+    assert.ok(Math.abs(steps * 20 - 194) < 1);
+  }
+});

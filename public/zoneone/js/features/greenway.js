@@ -100,6 +100,7 @@ function garden(ctx, layout) {
   };
   const time = { value: 0 },
     sun = { value: 1 },
+    axle = { value: new T.Vector2() },
     foot = { value: new T.Vector3() };
   const [brush, shade] = sheet(256, 2048);
   textures.add(shade);
@@ -128,11 +129,12 @@ function garden(ctx, layout) {
         time,
         sun,
         foot,
+        axle,
       },
       vertexShader: `varying vec2 p;
  void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec2 p;uniform sampler2D stone,grass,stoneN,grassN,shade;
- uniform vec3 foot;uniform float time,sun;
+ uniform vec3 foot;uniform vec2 axle;uniform float time,sun;
  void main(){
  vec2 q=p*.32, r=p*.246;
  float d=abs(p.x);
@@ -145,6 +147,10 @@ function garden(ctx, layout) {
  float ao=texture2D(shade,(p+wind*wear)/vec2(24.,240.)+.5).r;
  vec2 delta=p-foot.xz;
  float contact=exp(-dot(delta,delta*vec2(7.,3.)))*.78*clamp(1.-foot.y,0.,1.);
+ if(dot(axle,axle)>.05){
+  vec2 tire=vec2(abs(dot(delta,normalize(axle)))-.55,dot(delta,normalize(vec2(axle.y,-axle.x))));
+  contact=max(contact,.93*exp(-dot(tire,tire*vec2(41.,135.))));
+ }
  float shimmer=pow(max(0.,norm.z),16.)*wear*(1.-field);
  gl_FragColor=vec4((colour*light+vec3(.13,.21,.29)*shimmer)*(.16+ao*.94)*(1.-contact)*sun,1.);
  }`,
@@ -176,8 +182,16 @@ function garden(ctx, layout) {
   }
   for (const { x, z, h } of layout.trees) {
     const base = new T.Vector3(x, 0, z),
-      fork = new T.Vector3(x + rand() * 0.6 - 0.3, h * 0.38, z + 0.15);
+      fork = new T.Vector3(
+        x + rand() * 0.6 - 0.3,
+        h * (0.27 + rand() * 0.12),
+        z + 0.36 * rand(),
+      );
     limb(base, fork, h * 0.029);
+    const spine = fork
+      .clone()
+      .add(new T.Vector3(rand() - 0.5, h * 0.39, rand() - 0.5));
+    limb(fork, spine, 0.017 * h);
     shadow(x, z, 1.65, 1.48, 0.91);
     for (let j = 0; j < 9; j++) {
       const a = 2.4 * j + rand() * 0.46,
@@ -187,16 +201,36 @@ function garden(ctx, layout) {
         h * (0.49 + j * 0.056 + rand() * 0.12),
         z + Math.sin(a) * spread,
       );
-      const elbow = fork.clone().lerp(end, 0.54);
-      elbow.y -= 0.24;
-      limb(fork, elbow, h * 0.012);
+      const joint = fork.clone().lerp(spine, j / 12 + rand() * 0.08);
+      const elbow = joint.clone().lerp(end, 0.54);
+      elbow.y -= 0.12 + rand() * 0.33;
+      elbow.x += rand() - 0.5;
+      elbow.z += rand() - 0.5;
+      limb(joint, elbow, h * 0.012);
+      const twig = elbow
+        .clone()
+        .lerp(end, 0.75)
+        .add(new T.Vector3(rand() - 0.5, -0.26, rand() - 0.5));
+      limb(elbow, twig, h * 0.005);
+      piece(
+        crowns,
+        twig.x,
+        twig.y,
+        twig.z,
+        1.4,
+        1.16,
+        1,
+        0x659041,
+        a + 0.4,
+        0.8,
+      );
       limb(elbow, end, h * 0.007);
       const size = 1.9 + rand() * 2;
       shadow(end.x - 1, end.z + 2, size * 0.81, size * 0.69, 0.49);
       for (let k = 0; k < 4; k++) {
         const tone = new T.Color().setHSL(
-          0.19 + rand() * 0.065,
-          0.28 + rand() * 0.33,
+          0.18 + rand() * 0.085,
+          0.23 + rand() * 0.29,
           0.13 + (0.26 * j) / 9 + rand() * 0.17,
         );
         piece(
@@ -336,6 +370,13 @@ function garden(ctx, layout) {
             ? 1.23
             : 0.8;
       const { s, lateral } = coords(p);
+      const bike = ctx.player.bicycle;
+      if (bike)
+        axle.value.set(
+          Math.sin(bike.heading + Math.PI - group.rotation.y),
+          Math.cos(bike.heading + Math.PI - group.rotation.y),
+        );
+      else axle.value.set(0, 0);
       foot.value.set(lateral, p.y - origin.y, s - mid);
     },
     dispose() {

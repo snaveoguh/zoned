@@ -163,7 +163,7 @@ registerSystem({
         water,
       } = gaitPose;
       const stride =
-        (0.34 + 0.195 * run - 0.075 * c - 0.065 * Math.abs(lateral)) *
+        (0.34 + 0.34 * run - 0.075 * c - 0.065 * Math.abs(lateral)) *
         (1 - 0.36 * run);
       const locomotion = move * (1 - 0.8 * air);
       const breath = Math.sin(time * 1.83);
@@ -209,7 +209,7 @@ registerSystem({
         -0.007 * move -
         0.069 * Math.sin(phase) ** 2 * locomotion +
         0.018 * run * Math.cos(phase * 2);
-      const yaw = swivel + 0.089 * Math.sin(phase) * locomotion * ahead;
+      const yaw = swivel + 0.061 * Math.sin(phase) * locomotion * ahead;
       const sway =
         (0.032 - 0.011 * run) * Math.cos(phase) * locomotion + 0.028 * bank;
       const counter = Math.sin(phase - 0.18) * locomotion;

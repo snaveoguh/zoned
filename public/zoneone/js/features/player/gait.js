@@ -95,7 +95,7 @@ export function gait() {
     impact *= Math.exp(-10 * dt);
     // 0.68 m walking step, shorter in crouch and on lateral steps.
     const step =
-      0.68 + 0.39 * pose.run - 0.15 * p.crouch - 0.13 * Math.abs(pose.lateral);
+      0.68 + 0.68 * pose.run - 0.15 * p.crouch - 0.13 * Math.abs(pose.lateral);
     pose.phase =
       (pose.phase +
         Math.PI * (dist / step + pivot * dt * 2) * (1 - 0.8 * pose.air)) %
