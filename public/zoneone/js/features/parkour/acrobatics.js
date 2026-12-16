@@ -138,7 +138,11 @@ export function acrobaticPose(parts, model, route) {
       : 0;
   const pelvis = parts.Pelvis;
   pelvis.rotation.set(
-    step || move === 'sideflip' ? 0 : spring ? twist : -twist,
+    step || move === 'sideflip'
+      ? 0
+      : spring || move === 'frontflip'
+        ? twist
+        : -twist,
     pelvis.rotation.y * (1 - weight),
     step ? tilt * weight : tilt,
     'YXZ',

@@ -43,10 +43,15 @@ registerSystem({
     ].map((b) => B.addColliderLocal(...b));
     const state = (ctx.state.parkour = { move: '', phase: 0, swimming: false });
     let cooldown = 0;
+    // Only a ground take-off earns an aerial impulse. Walking off an edge,
+    // packing a bicycle or finishing a scripted move cannot manufacture one.
+    let airReady = false;
     let jumping = false,
       crouching = false,
       active = null;
     function reset() {
+      airReady = false;
+      state.airFlip = false;
       active = null;
       state.stunt = false;
       state.timeScale = 1;
@@ -83,7 +88,12 @@ registerSystem({
       if (!ctx.run?.active) return;
       // The bicycle motor bypasses traverse(). Track the Space brake there
       // too, so packing the bike cannot turn a held brake into a fresh jump.
-      if (p.bicycle) jumping = !!p.keys.Space;
+      if (p.bicycle || p.vehicle || p.skate || ctx.state.hang?.active) {
+        jumping = !!(p.keys.Space || p.keys.Pad12);
+        airReady = false;
+        if (state.airFlip) reset();
+      }
+      if (p.grounded && state.airFlip) reset();
       if (state.swimming) {
         swim.camera();
         return;
@@ -126,6 +136,7 @@ registerSystem({
       return '';
     }
     function begin(move, duration, v) {
+      airReady = false;
       active = {
         start: p.pos.clone(),
         duration,
@@ -151,7 +162,7 @@ registerSystem({
         Math.abs(next.s - s) > 0.001 || Math.abs(next.lateral - lateral) > 0.001
       );
     }
-    ctx.hud?.addKeyHint?.('Z dash · Shift+Z trick');
+    ctx.hud?.addKeyHint?.('Space / ↑ pad twice · flip · Z dash · Shift+Z trick');
     this.onKey = (_, e) => {
       if (
         e.code !== 'KeyZ' ||
@@ -217,7 +228,7 @@ registerSystem({
         return true;
       }
       cooldown = Math.max(0, cooldown - dt);
-      const jump = !!(p.keys.Space || gp?.jump),
+      const jump = !!(p.keys.Space || p.keys.Pad12 || gp?.jump),
         down = !!(p.keys.KeyC || p.keys.ControlLeft || gp?.crouch);
       p.jumpEdge = jump && !jumping;
       const slide = down && !crouching;
@@ -227,7 +238,15 @@ registerSystem({
         reset();
         return false;
       }
+      if (ctx.state.hang?.active || ctx.state.grapple?.active) {
+        airReady = false;
+        p.jumpEdge = false;
+        if (state.airFlip) reset();
+        return false;
+      }
       if (!active && p.grounded) {
+        if (state.airFlip) reset();
+        airReady = p.jumpEdge;
         if (p.jumpEdge && opening() === 'climb') climb();
         else if (
           p.jumpEdge &&
@@ -251,6 +270,25 @@ registerSystem({
           p.vel.x * -Math.sin(p.yaw) - p.vel.z * Math.cos(p.yaw) > 2.5
         )
           begin('slide', 0.62);
+      }
+      if (!active && !p.grounded) {
+        if (airReady && p.jumpEdge && !falling && !ctx.state.hud?.paused) {
+          // The motor still owns gravity, horizontal steering and collisions.
+          // Leave room for the full arc under the nearest ceiling.
+          const clearance = p._ceiling(p.pos, p.pos.y) - p.pos.y - 1.75;
+          if (clearance >= 0.53) {
+            const reverse = p.keys.KeyS || p.keys.ArrowDown || gp?.mz < -0.25;
+            airReady = false;
+            state.move = reverse ? 'backflip' : 'frontflip';
+            state.stunt = state.airFlip = true;
+            state.side = state.phase = 0;
+            p.vel.y = Math.min(4.2, Math.sqrt(2 * 9.81 * clearance));
+          }
+        }
+        if (state.airFlip) {
+          state.phase = Math.min(1, state.phase + dt / 0.59);
+          if (state.phase >= 1) reset();
+        }
       }
       if (!active) return false;
       const { start, duration, dx, dz, v, yaw } = active;

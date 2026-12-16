@@ -113,3 +113,82 @@ test('market walls support a run while the open centre permits a handspring', as
     road.dispose();
   }
 });
+
+test('a fresh airborne jump spins once, keeps steering and the horizon, and recharges on landing', () => {
+  for (const hz of [20, 60, 144]) {
+    for (const reverse of [false, true]) {
+      const { p, state } = rig();
+      const key = reverse ? 'Pad12' : 'Space';
+      p.keys[key] = true;
+      p.keys[reverse ? 'KeyS' : 'KeyW'] = true;
+      const step = () => p.update(1 / hz);
+      for (let i = 0; i < Math.round(hz * 0.23); i++) step();
+      assert.equal(state.move, '');
+      p.keys[key] = false;
+      step();
+      const x = p.pos.x,
+        yaw = p.yaw,
+        pitch = p.pitch;
+      p.keys[key] = true;
+      step();
+      assert.equal(state.move, reverse ? 'backflip' : 'frontflip');
+      assert.ok(p.vel.y > 3.5);
+      p.keys[key] = false;
+      step();
+      const v = p.vel.y;
+      p.keys[key] = true;
+      step();
+      assert.ok(p.vel.y < v);
+      let peak = p.pos.y;
+      for (let i = 0; i < hz * 1.4; i++) {
+        step();
+        peak = Math.max(peak, p.pos.y);
+      }
+      assert.ok(peak > FLOOR_Y + 1);
+      assert.ok(p.grounded && !state.stunt && state.move === '');
+      assert.ok(reverse ? p.pos.x < x : p.pos.x > x);
+      assert.equal(p.yaw, yaw);
+      assert.equal(p.pitch, pitch);
+    }
+  }
+});
+
+test('no midair activation after stepping off a ledge or beneath a low ceiling', () => {
+  for (const ceiling of [false, true]) {
+    const { p, builder, state } = rig();
+    if (ceiling) {
+      builder.addColliderLocal(2, 2.4, 2, 6, 2.5, 7);
+      p.keys.Space = true;
+      p.update(0.05);
+      p.keys.Space = false;
+      p.update(0.05);
+    } else {
+      p.pos.y += 1;
+      p.grounded = false;
+    }
+    const vy = p.vel.y;
+    p.keys.Space = true;
+    p.update(0.05);
+    assert.ok(!state.move && p.vel.y < vy);
+  }
+});
+
+test('front and back tucks rotate in opposite directions and leave bodycam upright', async () => {
+  const { acrobaticPose } =
+    await import('../../../public/zoneone/js/features/parkour/acrobatics.js');
+  const model = new T.Group();
+  for (const move of ['frontflip', 'backflip']) {
+    for (const visible of [true, false]) {
+      const parts = { Face: { visible } };
+      for (const key of ['Pelvis', 'Spine', 'Skull'])
+        parts[key] = new T.Object3D();
+      for (const side of ['L', 'R'])
+        for (const joint of ['Hip', 'Knee', 'Ankle', 'Shoulder', 'Elbow'])
+          parts[side + joint] = new T.Object3D();
+      acrobaticPose(parts, model, { stunt: true, move, phase: 0.5, side: 0 });
+      const turn = visible ? (move === 'frontflip' ? Math.PI : -Math.PI) : 0;
+      assert.ok(Math.abs(parts.Pelvis.rotation.x - turn) < 1e-6);
+      assert.equal(parts.LKnee.rotation.x > 1.9, visible);
+    }
+  }
+});
