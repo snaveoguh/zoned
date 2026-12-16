@@ -14,3 +14,9 @@ Both pavements have working doors. Use E underneath the light strips, accept a j
 ## Art and materials
 
 Original in-code signs and diver illustration, building geometry, shaders and street fixtures. Paint and pavement reuse the project's wall and metal maps, including Poly Haven concrete_floor_worn_001 and rusty_metal_02. Cars derive from the in-game coupe. Animation uses the existing worker.glb, gait and commuter wardrobe. The reference images contributed no textures or geometry.
+
+## Checks and captures
+
+The Night Swim browser check enters from the Salt Quay ring, checks door names and identities for all 26 bays, then returns to the quay. The mirror test covers the horizontal flip, projection and renderer state recovery after an interrupted pass. Run the targeted gate with `ONLY=night node scripts/zoneone/smoke.cjs`.
+
+The comparison viewer is in `shots/night/index.html`. Serve the shots directory as `/shots/` alongside `/zoneone/`. The matched view uses street-local (1, 0, 1), yaw −1.56 and pitch 0.11. The comparison is rendered at 1920 × 1080 with the HUD hidden. The original icon in public/favicon.ico was drawn with a polygon and a circle. It avoids an implicit favicon request failing on a plain static server.
