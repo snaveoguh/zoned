@@ -207,7 +207,7 @@ export class Player {
     // bodycam: bob with the gait, lag a touch behind the head, roll into turns
     const s = this.grounded && !this.swimming && !this.bicycle ? Math.min(1, this.speed / 1.6) : 0;
     this.bob += dt * 6;
-    const by = Math.abs(Math.sin(this.stride * 1.2)) * 0.021 * s + Math.sin(this.bob * 0.21) * 0.004;
+    const by = Math.sin(this.stride * 1.2) ** 2 * (this.mode === 'fp' ? 0.01 : 0.004) * s + Math.sin(this.bob * 0.21) * 0.004;
     const bx = Math.sin(this.stride * 0.6) * 0.012 * s;
     this.lookLag.multiplyScalar(Math.exp(-dt * 7));
     const head = new THREE.Vector3(this.pos.x, this.pos.y + eye + by, this.pos.z);

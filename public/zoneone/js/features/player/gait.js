@@ -126,11 +126,21 @@ export function gait() {
   return { advance, reset, feet };
 }
 
+// A narrower contact arc lets the heel release before an overextended
+// leg forces the pelvis to dip. Keep the travel per step unchanged.
+export function contactArc(run) {
+  return 0.465 - 0.215 * run - 0.052 * run * (1 - run);
+}
+export function hipTravel(phase, run) {
+  const flight = Math.sin(phase) ** 2;
+  return (-0.031 - 0.032 * flight) * (1 - run) + (-0.074 + 0.028 * flight) * run;
+}
+
 // The stance half of a stride travels backwards at walking speed. The
 // returning ankle swings through smoothly, then settles at heel strike.
-export function cycle(phase, run) {
+export function cycle(phase, run, arc = 0.5 - 0.18 * run) {
   const a = wrap(phase);
-  const contact = Math.PI * (0.5 - 0.18 * run);
+  const contact = Math.PI * arc;
   // Roll over the toe before the swing. Ease the final 18 percent of
   // contact to meet the swing's zero endpoint velocity without a pop.
   const t = Math.abs(a) / contact;
@@ -159,8 +169,8 @@ function foot() {
 // Hold the stance ankle in world space. Cap the correction on hard reversals,
 // then hand back to the swing arc before toe-off. Offsets refer to the hip
 // joint after the root translation, hip shift and pelvis turn have been applied.
-export function plant(foot, phase, run, lock, x, z, yaw, width, reach) {
-  const stance = Math.abs(wrap(phase)) / (Math.PI * (0.5 - 0.18 * run));
+export function plant(foot, phase, run, lock, x, z, yaw, width, reach, arc = 0.5 - 0.18 * run) {
+  const stance = Math.abs(wrap(phase)) / (Math.PI * arc);
   foot.correction = 0;
   if (stance >= 1 || lock <= 0) {
     foot.planted = false;
@@ -236,10 +246,10 @@ export function stroll(phase, amount) {
   const load = Math.cos(phase - 0.32);
   const trail = Math.sin(phase - 0.46);
   return {
-    sway: amount * (0.013 * load + 0.004),
+    sway: amount * (0.009 * load + 0.004),
     turn: amount * 0.039 * trail,
-    shoulder: amount * (0.036 * load + 0.021),
-    nod: amount * (0.052 - 0.023 * Math.cos(2 * phase - 0.73)),
-    settle: amount * 0.012 * (1 + Math.sin(phase - 0.21)),
+    shoulder: amount * (0.024 * load + 0.016),
+    nod: amount * (0.038 - 0.009 * Math.cos(2 * phase - 0.73)),
+    settle: amount * 0.005 * (1 + Math.sin(phase - 0.21)),
   };
 }
