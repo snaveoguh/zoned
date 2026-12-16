@@ -2,14 +2,29 @@
 // Project stride and gusts onto a pair of damped cloth tails. The belt stays fixed.
 export function drape(mesh) {
   const { position, skinIndex } = mesh.geometry.attributes;
-  const hem = [];
+  const hem = [],
+    folds = [];
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i);
-    if (y >= 0.94 || mesh.skeleton.bones[skinIndex.getX(i)].name !== 'Spine')
-      continue;
+    const joint = mesh.skeleton.bones[skinIndex.getX(i)].name;
+    if (joint.endsWith('Elbow') || joint.endsWith('Knee')) {
+      // Pin cuffs, shoulder caps, waistbands and shoe tops. Offset the
+      // intermediate folds with phase lag along each continuous seam.
+      const arm = joint.endsWith('Elbow');
+      const distance = arm ? (y - 0.86) / 0.61 : (y - 0.104) / 0.79;
+      if (distance > 0 && distance < 1)
+        folds.push({
+          i,
+          y,
+          x: position.getX(i),
+          z: position.getZ(i),
+          weight: Math.sin(Math.PI * distance) * (arm ? 0.63 : 1),
+        });
+    }
+    if (y >= 0.94 || joint !== 'Spine') continue;
     const x = position.getX(i),
       z = position.getZ(i);
-    const length = Math.min(1, (0.94 - y) / 0.54);
+    const length = Math.min(1, (0.94 - y) / 0.37);
     hem.push({
       i,
       x,
@@ -68,7 +83,19 @@ export function drape(mesh) {
         z + loose * (front ? 1 : -1) * (trail + wave),
       );
     }
+    for (const { i, x, y, z, weight } of folds) {
+      const q = tails[x > 0 ? 1 : 0];
+      const wave = weight * (0.005 + 0.038 * Math.abs(q.lag));
+      const phase = time * 6 + y * 18 + x * 4 + z * 6;
+      position.setXYZ(
+        i,
+        x + wave * Math.sin(phase) + weight * 0.064 * q.spread,
+        y + wave * 0.66 * Math.cos(phase),
+        z - weight * 0.069 * q.lag + wave * 0.65 * Math.sin(phase + 0.6),
+      );
+    }
     position.needsUpdate = true;
+    if (folds.length) mesh.geometry.computeVertexNormals();
   }
   return { reset, update };
 }

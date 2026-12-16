@@ -55,3 +55,31 @@ test('wind moves the free hem while the belt and hands stay fixed', () => {
   assert.ok(updated.get(0)[2] < rest[2] - 0.06);
   assert.deepEqual([...updated.keys()], [0]);
 });
+
+test('Wind ripples sleeves and trouser folds without loosening cuffs or ankles', () => {
+  const updated = new Map();
+  const position = {
+    count: 4,
+    getY: (i) => [0.85, 1.13, 0.36, 0.101][i],
+    getX: () => 0.14,
+    getZ: () => -0.05,
+    setXYZ: (i, ...xyz) => updated.set(i, xyz),
+  };
+  let normals = 0;
+  const cloth = drape({
+    geometry: {
+      attributes: { position, skinIndex: { getX: (i) => i < 2 ? 0 : 1 } },
+      computeVertexNormals() { normals++; },
+    },
+    skeleton: { bones: [{ name: 'RElbow' }, { name: 'RKnee' }] },
+  });
+  cloth.update(1, 1/60, 0, 0, 0);
+  assert.deepEqual([...updated.keys()], [1, 2]);
+  const rest = new Map(updated);
+  for (let i=0; i<30; i++) cloth.update(1+i/60, 1/60, 6, .33, 0);
+  for (const [i, xyz] of updated) {
+    assert.notDeepEqual(xyz, rest.get(i));
+    assert.ok(xyz.every(Number.isFinite));
+  }
+  assert.equal(normals, 31);
+});

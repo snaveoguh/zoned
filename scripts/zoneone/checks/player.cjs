@@ -69,19 +69,19 @@ module.exports = async ({ page, frames, expect, setView }) => {
         if (
           name === 'Spine' &&
           y < 0.83 &&
-          Math.abs(x) > 0.20 &&
+          Math.abs(x) > 0.08 && position.getZ(i)<-.11 &&
           color.getY(i) < .12
         )
           hem.add(Math.sign(x));
         if (
-          (name === 'LShoulder' || name === 'RShoulder') &&
-          y < 1.135 && Math.abs(x) > .269
+          (name === 'LElbow' || name === 'RElbow') &&
+          y < .868 && Math.abs(x) > .214
         )
           sleeves.add(name);
       }
-      return hem.size === 2 && sleeves.size === 2;
+      return hem.size === 2 && sleeves.size === 2 && !!__z1.scene.getObjectByName('Five panel');
     }),
-    'The dropped charcoal hem covers both hips and both wide sleeves reach the elbow',
+    'Both shirt tails hang behind the hips, both sleeves reach the wrists and the cap is fitted',
   );
   await page.keyboard.press('KeyV');
   // A barrel crop used to paint the centre of each wide edge solid black.
