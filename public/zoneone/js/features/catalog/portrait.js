@@ -1,6 +1,6 @@
 // Offline portrait studio. Each call renders a single catalog identity.
 // All geometry is in the existing worker's bind space.
-import { tailor } from '../lens-lobby/commuters.js';
+import { tailor, streetMaterial } from '../lens-lobby/commuters.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -75,6 +75,7 @@ export async function portraits(T, renderer) {
   bg.frustumCulled = false;
   bg.renderOrder = -1;
   studio.add(bg);
+  const heroMaterial = streetMaterial({ patchMaterial: (m) => m });
   return function render(profile) {
     const { id, cloth, trim, hair, headwear } = profile;
     let seed = id * 907 + 191;
@@ -93,6 +94,22 @@ export async function portraits(T, renderer) {
       .lerp(binding, 0.34)
       .multiplyScalar(0.83)
       .addScalar(0.055);
+    if (id < 4) {
+      const { actor, parts } = tailor(worker, null, id, heroMaterial);
+      actor.scale.setScalar(1);
+      actor.rotation.y = [0.38, -0.34, 0.31, -0.5][id];
+      parts.Skull.rotation.y = -actor.rotation.y * 0.58;
+      studio.add(actor);
+      camera.position.set(0, 1.52, 2.36);
+      camera.lookAt(0, 1.513, 0);
+      renderer.render(studio, camera);
+      actor.removeFromParent();
+      actor.geometry.dispose();
+      actor.skeleton.dispose();
+      camera.position.set(0, 1.664, 1.42);
+      camera.lookAt(0, 1.616, 0);
+      return;
+    }
     const skin = T.MathUtils.clamp(new T.Color(profile.skin).r / 0.28, 0.4, 2);
     const { actor, parts } = tailor(worker, keep, id, material, {
       palette: [cloth, trim, profile.trousers, skin, hair],

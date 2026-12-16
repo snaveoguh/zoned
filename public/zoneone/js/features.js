@@ -48,7 +48,10 @@ import './features/port.js';
 import './features/pulse.js';
 // q
 // r
+import './features/railway.js';
+import './features/rebels.js';
 import './features/robodog.js';
+import './features/towns.js';
 import './features/route.js';
 import './features/run.js';
 // s

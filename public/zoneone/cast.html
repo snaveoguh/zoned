@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Salt Quay · Character studio</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #e6dfcd;
+        color: #211e26;
+        font: 600 13px/1.4 monospace;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        height: 100dvh;
+      }
+      header,
+      footer,
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      header,
+      footer {
+        padding: 16px 4vw;
+      }
+      header {
+        letter-spacing: 0.09em;
+        border-bottom: 1px solid #211e2633;
+      }
+      footer {
+        border-top: 1px solid #211e2633;
+      }
+      button,
+      a {
+        color: inherit;
+        font: inherit;
+        padding: 10px;
+        background: transparent;
+        border: 1px solid #211e2650;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button[aria-pressed='true'],
+      a:hover,
+      button:hover {
+        background: #211e26;
+        color: #fdf1e4;
+      }
+      main {
+        position: relative;
+        min-height: 0;
+      }
+      canvas {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      #status {
+        position: absolute;
+        top: 45%;
+        width: 100%;
+        text-align: center;
+        pointer-events: none;
+      }
+      @media (max-width: 620px) {
+        header,
+        footer {
+          padding: 8px;
+        }
+        button,
+        a {
+          padding: 7px;
+        }
+        nav {
+          gap: 3px;
+        }
+        body {
+          font-size: 11px;
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three.module.min.js",
+          "three/addons/": "./vendor/addons/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <span>ZONE ONE &nbsp; / &nbsp; SALT QUAY</span
+      ><a href="./catalog.html">District register ↗</a>
+    </header>
+    <main>
+      <canvas aria-label="Drag to turn the cast"></canvas>
+      <div id="status">Loading wardrobe…</div>
+    </main>
+    <footer>
+      <nav aria-label="Cast"></nav>
+      <nav>
+        <button id="walk">Walk</button><button id="spin">Rotate</button
+        ><a id="visit" href="./?tour=person&id=0&save=0&gi=fast&wake=0"
+          >Visit ↗</a
+        >
+      </nav>
+    </footer>
+    <script type="module" src="./js/cast.js"></script>
+  </body>
+</html>
