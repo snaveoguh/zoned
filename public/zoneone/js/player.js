@@ -84,6 +84,7 @@ export class Player {
     }
   }
   _ground(p, from) {
+    if (this.portGround) return this.portGround(p, from);
     let best = -1e9;
     for (const b of this.col) {
       if (b.max.y > from + STEP || b.max.y < from - 4) continue;
