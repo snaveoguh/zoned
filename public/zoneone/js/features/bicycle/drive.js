@@ -1,3 +1,4 @@
+import { bikeSpring } from './spring.js';
 import {
   point,
   streetY,
@@ -18,6 +19,7 @@ const lane = (s) => (isQuarter(s) ? 32 : Math.min(2.88, width(s) - 0.46));
 
 export function drive(ctx) {
   const p = ctx.player;
+  const suspension = bikeSpring();
   const stop = () => (gates[ctx.state.route?.paid ?? 0] ?? length) - 1.18;
   const b = {
     progress: 0,
@@ -53,6 +55,7 @@ export function drive(ctx) {
     mount() {
       if (!this.canRide()) return false;
       p.bicycle = this;
+      suspension.reset(this, p.keys.KeyJ);
       this.progress = 0;
       this.direction = 1;
       this.heading = p.yaw;
@@ -67,6 +70,7 @@ export function drive(ctx) {
     dismount() {
       if (p.bicycle !== this) return;
       delete p.bicycle;
+      suspension.reset(this);
       this.phase = this.spin = this.steer = this.roll = this.stand = 0;
       this.progress = this.direction = 0;
       this.speed = p.speed = 0;
@@ -86,6 +90,7 @@ export function drive(ctx) {
         return;
       }
       if (this.direction) {
+        suspension.reset(this, k.KeyJ);
         this.speed = p.speed = this.roll = this.steer = 0;
         this.stand *= Math.exp(-13 * dt);
         p.vel.set(0, 0, 0);
@@ -141,6 +146,7 @@ export function drive(ctx) {
       const dx = -Math.sin(this.heading),
         dz = -Math.cos(this.heading);
       const travel = this.speed * dt;
+      const previousHeight = p.pos.y;
       let moved = travel;
       if (open) {
         // Keep full world-space direction outside the crossing's lane network.
@@ -172,10 +178,12 @@ export function drive(ctx) {
               (9.4 + 1.5 * this.stand) * dt,
             )) %
           (2 * Math.PI);
+      suspension.tick(this, dt, moved, p.pos.y - previousHeight, k.KeyJ);
       p.speed = this.speed;
       p.vel.set(dx * p.speed, 0, dz * p.speed);
       p.grounded = true;
     },
   };
+  suspension.reset(b);
   return b;
 }
