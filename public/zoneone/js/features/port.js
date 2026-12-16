@@ -185,6 +185,8 @@ registerSystem({
       if (!p.grounded) return null;
       if (p.pos.distanceToSquared(home) < 12.25)
         return 'WATER TAXI · HOLLOWAY HEIGHTS';
+      // Board at the marked train doors even when a passer-by walks past.
+      if (ctx.systems.get('railway')?.prompt?.()) return null;
       return boat.prompt() || people.prompt();
     }
     this.prompt = action;

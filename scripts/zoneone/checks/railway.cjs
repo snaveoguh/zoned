@@ -10,6 +10,7 @@ module.exports = async ({ page, expect }) => {
     const names = [];
     for (let i = 0; i < 4; i++) {
       rail.update(ctx, 0.01);
+      if (port.prompt()) return "rail platform preempted";
       if (!rail.prompt() || !rail.onInteract(ctx) || p.enabled)
         return 'board ' + i;
       for (let j = 0; j < 125; j++) rail.update(ctx, 0.05);

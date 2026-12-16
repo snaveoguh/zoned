@@ -60,7 +60,9 @@ export function guidance(ctx) {
         ? 'Swim to the wall and press E to climb out.'
         : state.port.riding
           ? 'On the Kaskazi ferry.'
-          : 'Blue ring at 32 m · Ferry at 60 m · E to interact',
+          : state.railway
+            ? 'Train 17 m seaward · Blue ring 32 m · Ferry 60 m'
+            : 'Blue ring at 32 m · Ferry at 60 m · E to interact',
     ];
   if (state.lobby?.inside) {
     const { stage, complete, hidden, pursuit, blocked, direction } =
