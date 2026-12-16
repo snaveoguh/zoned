@@ -1,3 +1,4 @@
+import { worldChart } from './route/world-chart.js';
 import { atlas } from './route/atlas.js';
 import { valleyMap } from './outback/map.js';
 import { registerSystem } from '../systems.js';
@@ -53,14 +54,22 @@ registerSystem({
     let prev,
       map,
       draw,
-      zoom = 1;
+      zoom = 1,
+      roadZoom = 0;
     this.update = () => {
       const r = state.route;
       if (panel.hidden || !r) return;
+      const world =
+        !state.port?.inside && !state.driving?.highway && !state.lobby?.inside;
+      const valley =
+        world &&
+        state.outback?.active &&
+        !state.driving?.spine &&
+        roadZoom === 3;
       const chart =
-        state.port?.inside && !state.wilds?.interior && !state.outback?.active;
+        !valley && (world || (state.port?.inside && !state.wilds?.interior));
       panel.classList.toggle('chart', !!chart);
-      if (state.outback?.active) {
+      if (valley) {
         map ??= valleyMap(panel, state.outback.huts);
         map(ctx);
         prev = undefined;
@@ -71,6 +80,7 @@ registerSystem({
       const trip = state.driving;
       const key = [
         chart,
+        world,
         state.wilds?.inside,
         state.wilds?.interior?.name,
         state.zone,
@@ -84,7 +94,7 @@ registerSystem({
         state.lobby?.complete,
       ].join('/');
       if (key === prev) {
-        if (chart) draw(ctx, zoom);
+        if (chart) draw(ctx, world ? roadZoom : zoom);
         return;
       }
       prev = key;
@@ -125,22 +135,25 @@ registerSystem({
         : trip?.active
           ? 'Y joins the Halo. Brake with Space and park with T. Maya rides with you.'
           : 'E to help neighbours or sell amber salvage. B for the hoverboard. T beside a coupe. First car left of the roof crossing.';
-      const links =
-        '<div class="links">Kilima → Sun Gate → The Fold<br>Salt Quay → Holloway → West crossing</div>';
+      const links = world
+        ? '<div class="links">Kilima → Sun Gate → West crossing<br>Village coupe collects salvage and pays gates</div>'
+        : '<div class="links">Kilima → Sun Gate → The Fold<br>Salt Quay → Holloway → West crossing</div>';
       if (chart) {
         panel.innerHTML =
-          '<figure><small>05 &nbsp; / &nbsp; Live map &nbsp; · &nbsp; M close</small><h2></h2><canvas aria-label="Street map with live position, facing and nearby landmarks"></canvas><figcaption></figcaption></figure><article><small>Route to the Lens</small><b>' +
+          '<figure><small>Live map &nbsp; · &nbsp; M close</small><h2></h2><canvas aria-label="Street map with live position, facing and nearby landmarks"></canvas><figcaption></figcaption></figure><article><small>Route to the Lens</small><b>' +
           state.money +
           ' CR</b>' +
           links +
           rows +
           '<footer>' +
-          (state.wilds?.inside
-            ? '− twice for rail & district gates<br>Amber loop · Suggested drive<br>L on foot to return to your entry gate.'
-            : 'E at the rail platform for a night train. E at Holloway for the crossing.') +
+          (world
+            ? 'Mint · Open road &nbsp; / &nbsp; Amber · Transfers<br>Sun Gate for the Fold and rail towns.<br>Salt Quay for Night Swim.'
+            : state.wilds?.inside
+              ? '− twice for rail & district gates<br>Amber loop · Suggested drive<br>L on foot to return to your entry gate.'
+              : 'E at the rail platform for a night train. E at Holloway for the crossing.') +
           '</footer></article>';
-        draw = atlas(panel);
-        draw(ctx, zoom);
+        draw = world ? worldChart(panel) : atlas(panel);
+        draw(ctx, world ? roadZoom : zoom);
         return;
       }
       panel.innerHTML =
@@ -160,11 +173,19 @@ registerSystem({
     this.onKey = (_, e) => {
       if (
         !panel.hidden &&
-        panel.classList.contains('chart') &&
+        (map || panel.classList.contains('chart')) &&
         (e.code === 'Equal' || e.code === 'Minus') &&
         !e.ctrlKey &&
         !e.metaKey
       ) {
+        if (!state.port?.inside) {
+          roadZoom = Math.max(
+            0,
+            Math.min(3, roadZoom + (e.code === 'Equal' ? 1 : -1)),
+          );
+          this.update();
+          return true;
+        }
         zoom = Math.min(
           3,
           Math.max(
