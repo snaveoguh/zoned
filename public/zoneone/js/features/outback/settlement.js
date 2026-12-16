@@ -1,3 +1,4 @@
+import { tavern } from './tavern.js';
 import { stalls } from './market.js';
 import { well } from './well.js';
 // Limewashed salt sheds, pumping mills, drying cloth and marram along the trails.
@@ -193,6 +194,9 @@ export function settlement(ctx, root) {
       c+=vec3(.17,.079,.029)*raw*smoothstep(.29,.47,joint);
     }
   }
+  vec3 lampVec=vec3(abs(loc.x-9.)-1.36,loc.y-2.27,loc.z+24.19);
+  float glow=max(0.,1.-dot(lampVec,lampVec)*.14);
+  c+=glow*glow*(c+.07)*vec3(1.26,.49,.105);
   float f=1.-exp(-.004*max(0.,1./gl_FragCoord.w-15.));
   gl_FragColor=vec4(mix(c*ao*light,vec3(.52,.415,.308),f),1.);
  }`,
@@ -698,6 +702,7 @@ export function settlement(ctx, root) {
     }
   }
   stalls(add);
+  tavern(add);
   const turnWell = well(add);
   const meshes = batches.map((a, i) => {
     const m = new T.InstancedMesh(geo[i], mat, a.length);
@@ -711,6 +716,7 @@ export function settlement(ctx, root) {
     });
     geo[i].setAttribute('cottage', new T.InstancedBufferAttribute(roofs, 3));
     geo[i].setAttribute('kind', new T.InstancedBufferAttribute(kinds, 1));
+    m.castShadow = i === 0;
     m.layers.set(ctx.layers.DYNAMIC);
     group.add(m);
     return m;

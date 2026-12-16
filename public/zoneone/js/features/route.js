@@ -66,6 +66,7 @@ registerSystem({
     let portContact, roofContact;
     const combo = chain((beat, style) => {
       const roof = !!state.robodog?.onRoof?.();
+      if (state.outback?.active && !roof) return state.outback.strike(beat,style);
       if (beat === 1) roofContact = roof;
       else if (roof !== roofContact) return false;
       if (roof) return state.robodog.strike(beat, style);
@@ -241,7 +242,7 @@ registerSystem({
       } else return crowd.interact();
       return true;
     };
-    const free = () => ctx.run.active && !ctx.run.dying && ((state.port?.inside || state.robodog?.onRoof?.()) ? p.enabled : here()) &&
+    const free = () => ctx.run.active && !ctx.run.dying && !state.outback?.fall && ((state.outback?.active || state.port?.inside || state.robodog?.onRoof?.()) ? p.enabled : here()) &&
       p.grounded && !p.vehicle && !p.bicycle && !p.skate && !state.parkour?.move &&
       !state.lobby?.inside && !state.hud?.paused &&
       !['drink', 'pet'].includes(state.worker?.action);

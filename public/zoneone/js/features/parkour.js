@@ -164,6 +164,7 @@ registerSystem({
     }
     ctx.hud?.addKeyHint?.('Space / ↑ pad twice · flip · Z dash · Shift+Z trick');
     this.onKey = (_, e) => {
+      if (ctx.state.outback?.fall) return false;
       if (
         e.code !== 'KeyZ' ||
         e.repeat ||
@@ -222,6 +223,7 @@ registerSystem({
       return true;
     };
     p.traverse = (dt, gp) => {
+      if (ctx.state.outback?.fall) { p.vel.set(0,0,0); p.speed=0; return true; }
       if (ctx.run?.over && ctx.run.last?.cause === 'fall') return true;
       if (state.swimming) {
         swim.move(dt, gp);

@@ -181,7 +181,7 @@ function valley(ctx, group) {
       float shade=.61*(1.-smoothstep(-.16,1.04,awning));
       shade+=.49*(1.-smoothstep(.94,2.03,length(q+vec2(0.,125.))));
       vec2 lightQ=vec2(abs(q.x-5.)-3.48,q.y);
-      float post=min(min(abs(q.y+24.),abs(q.y+126.)),min(abs(q.y+144.),min(abs(q.y+238.),abs(q.y+254.))));
+      float post=min(min(abs(q.y+30.),abs(q.y+126.)),min(abs(q.y+144.),min(abs(q.y+238.),abs(q.y+254.))));
       shade+=.49*(1.-smoothstep(.045,.48,length(vec2(lightQ.x,post))));
       diffuseColor.rgb=mix(col,vec3(.23,.303,.316),mist*.56)*(1.-shade);
     `,
@@ -189,7 +189,7 @@ function valley(ctx, group) {
         .replace(
           '#include <opaque_fragment>',
           `
-        outgoingLight=mix(outgoingLight,vec3(.58,.57,.515),.44*mist);
+        outgoingLight=mix(outgoingLight+diffuseColor.rgb*vec3(.29,.305,.38),vec3(.58,.57,.515),.44*mist);
         #include <opaque_fragment>
       `,
         );
@@ -424,7 +424,7 @@ export function trail(ctx, root) {
         box(timber, a + j * 1.18 - 2.2, H + 0.67, -266, 0.18, 1.34, 0.18);
       box(timber, a, H + 1.14, -266, 6.35, 0.11, 0.19);
     }
-    for (const s of [24, 126, 144, 238, 254]) {
+    for (const s of [30, 126, 144, 238, 254]) {
       const a = 5 + sign * 3.48;
       add(
         'post',

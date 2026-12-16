@@ -1,3 +1,6 @@
+import { air } from './outback/air.js';
+import { hounds } from './outback/hounds.js';
+import { patrons } from './outback/patrons.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { trail } from './outback/trail.js';
@@ -8,6 +11,9 @@ registerSystem({
   id: 'outback',
   init(ctx) {
     const { player: p, scene, state, params, O } = ctx;
+    const reduced = globalThis.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
     const tour = params.get('tour');
     if ((tour && tour !== 'village') || params.get('start') === 'city') return;
     const root = new T.Group();
@@ -19,6 +25,25 @@ registerSystem({
       village = settlement(ctx, root);
     const trade = encounters(ctx, root);
     const area = (state.outback = { active: true, huts: village.huts });
+    const weather = air(ctx, root),
+      bar = patrons(ctx, root),
+      pack = hounds(ctx, root);
+    area.strike = pack.strike;
+    area.fall = 0;
+    let recovery = 0;
+    area.trip = () => {
+      if (
+        !area.active ||
+        !p.enabled ||
+        !p.grounded ||
+        state.parkour?.move ||
+        recovery > 0
+      )
+        return;
+      area.fall = 1.65;
+      recovery = 6;
+      p.vel.set(0, 0, 0);
+    };
     const ground = root.position.y;
     const box = (x, z, w, d, h, base = 0) =>
       new T.Box3(
@@ -34,6 +59,10 @@ registerSystem({
       box(1.3, -23.7, 3.3, 1.86, 2.9),
       box(1.3, -244, 3.3, 1.86, 2.9),
       box(0, -125, 2.35, 2.6, 2.4),
+      box(9, -24, 4, 0.65, 1.05),
+      box(9, -26.78, 4.4, 0.16, 3.1),
+      ...[6.95, 11.05].map((x) => box(x, -25.3, 0.16, 2.6, 2.4)),
+      ...[7.55, 10.45].map((x) => box(x, -23.2, 0.52, 0.52, 1.4)),
       ...village.huts.map(({ x, z, w, d }) => box(x, z, w, d, 3.1)),
     ];
     let original,
@@ -46,6 +75,8 @@ registerSystem({
         : ground;
     function activate(active) {
       root.visible = area.active = active;
+      recovery = area.fall = state.tipsy = 0;
+      if (!active) weather.home();
       if (!active && original) {
         p.col = original;
         p.streetY = street;
@@ -61,14 +92,15 @@ registerSystem({
     const gate = () =>
       p.enabled && p.grounded && Math.abs(p.pos.x - 5) < 5 && p.pos.z < -257;
     this.prompt = () =>
-      area.active
+      area.active && !area.fall
         ? gate()
           ? 'SUN GATE · ENTER THE FOLD'
-          : trade.prompt()
+          : bar.prompt() || trade.prompt()
         : null;
     this.onInteract = () => {
       if (!area.active) return false;
-      if (!gate()) return trade.interact();
+      if (area.fall) return true;
+      if (!gate()) return bar.interact() || trade.interact();
       const fold = ctx.systems.get('wilds');
       if (!fold?.arriveByRail) return false;
       activate(false);
@@ -112,11 +144,27 @@ registerSystem({
       valley.update(dt, time);
       village.update(dt, time);
       trade.update(dt, time);
+      weather.update(time);
+      bar.update(dt, time);
+      area.fall = Math.max(0, area.fall - dt);
+      recovery = Math.max(0, recovery - dt);
+      pack.update(dt, time);
+      if (state.tipsy > 0 && !area.fall) {
+        const power = Math.min(1, 15 - state.tipsy, state.tipsy / 3);
+        if (!reduced) {
+          ctx.camera.rotateZ(Math.sin(time * 2.3) * 0.035 * power);
+          ctx.camera.rotateY(Math.sin(time * 1.75) * 0.019 * power);
+        }
+        if (state.tipsy < 12 && state.tipsy > 6 && p.speed > 3.65) area.trip();
+      }
     };
     this.dispose = () => {
       activate(false);
       off();
       forget();
+      pack.dispose();
+      bar.dispose();
+      weather.dispose();
       trade.dispose();
       village.dispose();
       valley.dispose();

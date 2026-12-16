@@ -5,7 +5,7 @@ import * as T from 'three';
 const seats = [
   ['Rafi', 1, 7.55, -23.2, Math.PI - 0.55],
   ['Deka', 2, 10.45, -23.2, Math.PI + 0.62],
-  ['Pili', 0, 9, -24.64, 0],
+  ['Pili', 3, 9, -24.64, 0],
 ];
 const rumours = [
   'Rafi · The Night Loom ferry came in empty. Someone kept the passenger list.',
@@ -66,7 +66,7 @@ export function patrons(ctx, root) {
         actor.name = name + ' · Last call';
         actor.layers.set(layer);
         actor.rotation.y = yaw;
-        const seated = id !== 0;
+        const seated = name !== 'Pili';
         actor.position.set(x, seated ? 0.837 - 0.925 * actor.scale.y : 0, z);
         if (seated) {
           for (const s of [-1, 1]) {
