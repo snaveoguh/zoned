@@ -1,3 +1,4 @@
+import { lights } from './lanterns.js';
 import { surface } from '../surface.js';
 import { leaves } from './leaves.js';
 import * as T from 'three';
@@ -81,6 +82,7 @@ export function streets(ctx) {
  }`,
     fragmentShader: `
  varying vec3 v,n,col,local;varying vec2 st;flat varying float kind;
+ uniform float clock;
  uniform sampler2D wall,metal,signs,spray;
       ${surface}
  float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005838))));}
@@ -103,10 +105,42 @@ export function streets(ctx) {
  st.x+=.5*mod(floor(st.y),2.);
  vec2 seam=abs(fract(st)-.5);
  float crack=smoothstep(.46,.5,max(seam.x,seam.y));
- float wet=.6+.2*sin(g.x*4.+sin(g.y*3.))+.13*hash(floor(g*32.));
- c*=.75+.4*hash(floor(st))-.38*crack;
- c+=pow(1.-max(eye.y,0.),4.)*wet*vec3(.08,.14,.19);
- c+=col*(3.*exp(-abs(edge-2.4)*3.)+9.*(1.-smoothstep(.02,.064,abs(edge-2.4)))*step(.39,fract((g.x+g.y)*.33)));
+ // Broken rain sheen. Project light strips along the view ray, then
+ // split their reflections over grout, rough aggregate and puddles.
+ vec2 p = v.xz;
+ float chips = texture2D(metal,p*.41).r;
+ float rain = texture2D(wall,p*.117).g;
+ float wet = .23 + .77*smoothstep(.11,.44,rain+.31*chips);
+ float fres = pow(clamp(1.-eye.y,0.,1.),3.);
+ c*=.33+.48*hash(floor(st))+.41*chips-.24*crack;
+ c+=fres*wet*vec3(.058,.13,.18);
+ vec2 ray=g-3.6*eye.xz/max(.26,eye.y);
+ ray+=(chips-.31)*.68+.12*hash(floor(p*27.));
+ vec2 delta=abs(mod(ray+6.,12.)-6.);
+ float bands=min(delta.x,delta.y);
+ vec3 tint=max(vec3(0.),(col-.034)*18.);
+ vec3 neon=mix(tint,vec3(1.,.108,.28),step(delta.x,delta.y));
+ c+=neon*exp(-bands*3.)*(.05+.36*fres)*wet*(1.-crack)*(.41+chips);
+ float kerb=abs(edge-2.4);
+ c+=tint*(.09*exp(-kerb*3.)+.83*(1.-smoothstep(.02,.064,kerb))*step(.39,fract((g.x+g.y)*.33)));
+ }else if(kind==15.||kind==16.){
+   // Animated orbital adverts. Split sun and eclipse, with a ring of
+   // radial calibration marks and alternating diagonal print overdraw.
+   vec2 q=(st-.5)*vec2(1.,2.);
+   float radius=length(q);
+   float angle=atan(q.y,q.x+.00001);
+   float tick=step(.65,fract(angle*9.55+clock*.14));
+   float stripe=step(.47,fract(8.*q.y+q.x*4.-clock*.13));
+   float halo=exp(-abs(radius-.41)*48.);
+   float iris=1.-smoothstep(.31,.32,radius);
+   float shadow=length(q+vec2(.152*sin(clock*.53+kind),.127));
+   float disc=iris*step(.26,shadow);
+   float marks=tick*step(.345,radius)*step(radius,.388);
+   float cut=abs(q.y-.31*q.x);
+   c=vec3(.014,.009,.029)+col*(.14*stripe+halo+marks+disc);
+   c+=vec3(.63,.81,.91)*step(.52,cut)*step(cut,.62)*stripe;
+   c+=col*exp(-abs(cut-.76)*77.);
+   c*=.81+.15*sin(st.y*487.);
  }else if(kind==14.){
    vec4 leaf=texture2D(spray,st);
    if(leaf.a<.35)discard;
@@ -241,7 +275,20 @@ export function streets(ctx) {
       tone.map((v) => 0.034 + 0.055 * v),
     );
     const buildings = plots.map((_, i) => buildingAt(x, z, i, kind));
-    plots.forEach((plot, i) => buildPlot(buildings[i], plot, tone, near, add));
+    plots.forEach((plot, i) => {
+      buildPlot(buildings[i], plot, tone, near, (shape, a, y, b, ...args) => {
+        // Both entranceways need space through awnings and display racks.
+        if (
+          y < 2.5 &&
+          Math.abs(a - plot.x) < 1.1 &&
+          Math.abs(b - plot.z) >= plot.d / 2 &&
+          (shape === 'cloth' || shape === 'orb' || args[2] < 0.3)
+        )
+          return;
+        add(shape, a, y, b, ...args);
+      });
+    });
+    if (plots.length) lights(add, plots, tone, seed, near, buildings);
     if (forest || village) {
       rows.box[0][2] = 13;
       if (forest) grove(x, z, near, add);
