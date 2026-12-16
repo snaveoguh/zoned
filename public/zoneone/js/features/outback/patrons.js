@@ -13,6 +13,44 @@ const rumours = [
   'Pili · Watch your purse past the well. Rook always takes the middle road.',
 ];
 
+// The carbon copy was folded under the road-facing foot of the mill.
+function transferSlip(layer) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#ffe9ab';
+  g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#88280f';
+  g.fillRect(0, 0, 512, 55);
+  g.fillStyle = '#fff3d0';
+  g.font = 'bold 31px monospace';
+  g.fillText('MIDNIGHT TRANSIT   07', 20, 38);
+  g.fillStyle = '#241614';
+  g.font = 'bold 52px monospace';
+  g.fillText('NORA', 18, 119);
+  g.font = 'bold 28px monospace';
+  g.fillText('MIDWIFE  /  ZONE 1', 20, 159);
+  g.fillText('2140.10.13', 20, 213);
+  for (let j = 0; j < 22; j++)
+    g.fillRect(370 + j * 6, 73, 1 + ((j * 7) % 5), 158);
+  for (let j = 0; j < 16; j++) g.fillRect(353, 58 + j * 13, 2, 7);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  const paper = new T.PlaneGeometry(0.36, 0.18, 6, 1);
+  const v = paper.attributes.position;
+  for (let i = 0; i < v.count; i++) v.setZ(i, Math.abs(v.getX(i)) * 0.12);
+  const slip = new T.Mesh(
+    paper,
+    new T.MeshBasicMaterial({ map, side: T.DoubleSide }),
+  );
+  slip.layers.set(layer);
+  slip.position.set(-5.14, 0.032, -30.08);
+  slip.rotation.set(-Math.PI / 2, 0, -0.57);
+  slip.name = 'Night transit · carbon copy';
+  return slip;
+}
+
 export function patrons(ctx, root) {
   const { player, state, hud } = ctx;
   const group = new T.Group();
@@ -26,7 +64,18 @@ export function patrons(ctx, root) {
   let round = 0;
   const local = new T.Vector3(),
     people = [];
+  const slip = transferSlip(ctx.layers.DYNAMIC);
+  group.add(slip);
+  const setStub = (n) => {
+    state.outback.stub = n;
+    slip.visible = n === 1;
+  };
+  const forget = ctx.run.persist('outback-stub', {
+    get: () => state.outback.stub,
+    set: (n) => setStub(n === 1 || n === 2 ? n : 0),
+  });
   const reset = () => {
+    setStub(0);
     state.tipsy = 0;
     round = 0;
   };
@@ -181,7 +230,7 @@ export function patrons(ctx, root) {
       b.RElbow.rotation.x = -0.63 - 0.25 * Math.sin(u * 2.42);
     } else sip(b, raise, tilt);
   }
-  function near() {
+  function near(pump = false) {
     local.copy(player.pos).sub(root.position);
     return (
       root.visible &&
@@ -191,7 +240,10 @@ export function patrons(ctx, root) {
       !player.skate &&
       !player.vehicle &&
       ctx.run.active &&
-      Math.hypot(local.x - 9, local.y, local.z + 23.25) < 1.65
+      (pump
+        ? state.outback.stub === 1 &&
+          local.distanceToSquared(slip.position) < 6.25
+        : Math.hypot(local.x - 9, local.y, local.z + 23.25) < 1.65)
     );
   }
   return {
@@ -203,18 +255,46 @@ export function patrons(ctx, root) {
       local.copy(player.pos).sub(root.position);
       group.visible = Math.hypot(local.x - 9, local.z + 24) < 44;
       if (!group.visible) return;
+      if (slip.visible)
+        slip.material.color.setScalar(1.8 + 0.64 * Math.sin(t * 3));
       if (!loading)
         load().catch((e) => console.warn('Bar staff unavailable', e));
       people.forEach((a, i) => pose(a, i, t));
     },
     prompt() {
+      if (near(true)) return 'PICK UP TRANSIT STUB';
       if (!near()) return null;
+      if (state.outback.stub === 1 && !state.tipsy)
+        return 'ASK ABOUT THE WIND PUMP';
       return state.tipsy > 0
         ? 'LISTEN TO THE TABLE'
         : 'JOIN THE TABLE · HOUSE BREW';
     },
     interact() {
+      if (near(true)) {
+        setStub(2);
+        hud.toast(
+          'Night transit · NORA, MIDWIFE · Zone 1 · Last night. She was on that ferry.',
+          6800,
+        );
+        return true;
+      }
       if (!near()) return false;
+      if (!state.outback.stub && state.tipsy > 0) {
+        setStub(1);
+        hud.toast(
+          'Rafi · A midwife’s ferry stub blew under the wind pump across the road.',
+          7600,
+        );
+        return true;
+      }
+      if (state.outback.stub === 1 && !state.tipsy) {
+        hud.toast(
+          'Rafi · Across the road, under the first wind pump toward the gate.',
+          6200,
+        );
+        return true;
+      }
       if (state.tipsy > 0) hud.toast(rumours[round++ % rumours.length], 4700);
       else {
         state.tipsy = 15;
@@ -228,6 +308,10 @@ export function patrons(ctx, root) {
     dispose() {
       disposed = true;
       off();
+      forget();
+      slip.geometry.dispose();
+      slip.material.map.dispose();
+      slip.material.dispose();
       reset();
       group.removeFromParent();
       for (const { actor } of people) {
