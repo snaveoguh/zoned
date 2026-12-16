@@ -223,7 +223,7 @@ export function encounters(ctx, root) {
         active = rough && task(i);
       const thief = i === 3;
       const model = p.actor || p.stand;
-      const hot = dist < 8 && active;
+      const hot = !player.vehicle && dist < 8 && active;
       if (hot && !p.warned) {
         line(
           i === 1
@@ -235,6 +235,7 @@ export function encounters(ctx, root) {
       if (!hot) p.warned = false;
       if (
         thief &&
+        !player.vehicle &&
         dist < 3.2 &&
         trade.first === 2 &&
         trade.chase === 0 &&
@@ -261,12 +262,23 @@ export function encounters(ctx, root) {
         aim.copy(local);
         aim.y = 0;
       }
+      // Keep the doorway clear for a car passing either way. At the two
+      // narrow stalls the traders wait by the awning rather than inside it.
+      const yielding = player.vehicle && dist < 37 && i !== 4;
+      if (yielding) {
+        if (i === 0 || i === 5) {
+          aim.x = 2.24;
+          aim.z = i === 0 ? -21.45 : -241.8;
+        } else {
+          aim.x = paths(-aim.z)[1] + (i === 2 ? -3.16 : 3.32);
+        }
+      }
       const dx = aim.x - p.pos.x,
         dz = aim.z - p.pos.z,
         d = Math.hypot(dx, dz);
       const step = Math.min(
         Math.max(0, d - (hot ? 1.32 : 0)),
-        dt * (fleeing ? 3.5 : 2.1),
+        dt * (yielding ? 4.1 : fleeing ? 3.5 : 2.1),
       );
       if (step > 0) {
         p.pos.x += (step * dx) / d;

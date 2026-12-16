@@ -182,6 +182,7 @@ export function hounds(ctx, root) {
       ctx.run.active &&
       !ctx.run.dying &&
       ctx.player.enabled &&
+      !ctx.player.vehicle &&
       ctx.state.outback?.active &&
       Math.abs(local.y) < 1.25
     );
@@ -221,8 +222,12 @@ export function hounds(ctx, root) {
         if (a.s >= hi) a.dir = -1;
         a.s += ds * a.dir;
         const center = paths(a.s)[1];
-        const offset =
-          near && active && !grace
+        // Peel away from traffic well before a fast car reaches the dog.
+        // Hold at the lane edge while the driver takes the hairpin.
+        const yielding = ctx.player.vehicle && Math.abs(local.z + a.s) < 38;
+        const offset = yielding
+          ? (a.id ? -1 : 1) * (a.s < 32 || a.s > 234 ? 1.86 : 3.4)
+          : near && active && !grace
             ? T.MathUtils.clamp(local.x - center, -1.7, 1.7)
             : a.id
               ? -0.66

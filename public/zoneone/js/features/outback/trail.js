@@ -1,23 +1,15 @@
 import * as T from 'three';
 
-// Local metres. The two forks reunite at the old survey stones. Return
-// three coincident lanes on the common stretch so callers can retain lane IDs.
-export function paths(s) {
-  const t = s <= 130 ? (s - 30) / 100 : (s - 140) / 100;
-  if (t <= 0 || t >= 1) return [5, 5, 5];
-  const f = Math.sin(Math.PI * t) ** 2;
-  const drift = s <= 130 ? 1 : -1;
-  return [
-    5 - f * (39 + 4 * Math.sin(10 * t)),
-    5 + f * drift * (5 + 7 * Math.sin(8 * t)),
-    5 + f * (42 + 5 * Math.cos(11 * t)),
-  ];
-}
+import { passDistance } from './clearance.js';
+import { paths } from './paths.js';
+export { paths };
 
 const { sin, cos, PI } = Math;
 const rise = (v, a, b) => T.MathUtils.smoothstep(v, a, b);
 function slope(x, z) {
   const margin = Math.max(Math.abs(x - 5) - 75, Math.abs(z + 113) - 149);
+  if (margin <= 0) return 0;
+  const edge = rise(passDistance(x, z), 12, 54);
   const ridge =
     sin(x * 0.034 + z * 0.015) +
     0.58 * cos(z * 0.043 - x * 0.036) +
@@ -26,10 +18,15 @@ function slope(x, z) {
     0.051 * cos(0.24 * z + 0.213 * x);
   const folds =
     1.32 * cos(0.14 * x + 0.09 * z) + 0.73 * sin(0.21 * z - 0.23 * x);
+  // A gorge drops below the deck at the gate, with an unbroken shoulder
+  // on either side. Lower the first vertex row to avoid coplanar asphalt.
+  const cut = 0.08 + rise(margin, 0, 75) * 22;
   return (
-    rise(margin, 0, 48) * (16 + ridge * 6 + folds) +
-    rise(margin, 28, 135) * (39 + 14 * ridge + folds) +
-    rise(margin, 105, 161) * 27
+    -(1 - edge) * cut +
+    edge *
+      (rise(margin, 0, 48) * (16 + ridge * 6 + folds) +
+        rise(margin, 28, 135) * (39 + 14 * ridge + folds) +
+        rise(margin, 105, 161) * 27)
   );
 }
 // A seamless height-lit aggregate tile. Each stone is an oblique lens
@@ -456,8 +453,7 @@ export function trail(ctx, root) {
     const x = 5 + 389 * (random() - 0.5),
       z = -113 + 489 * (random() - 0.5);
     const distance = Math.max(Math.abs(x - 5) - 75, Math.abs(z + 113) - 149);
-    if (distance < 1 || distance > 71 || (z < -251 && Math.abs(x - 5) < 16))
-      continue;
+    if (distance < 1 || distance > 71 || passDistance(x, z) < 29) continue;
     if (distance < 47) pine(x, z, 6 + random() * 18);
     if (distance < 9) continue;
     const r = 4 + random() * 12;
@@ -478,7 +474,7 @@ export function trail(ctx, root) {
     const z = 34 - random() * 292,
       x = 5 + random() * 146 - 73;
     const road = Math.min(...paths(-z).map((v) => Math.abs(v - x)));
-    if (road < 2.3) continue;
+    if (road < 2.3 || Math.abs(paths(-z)[1] - x) < 3.58) continue;
     const h = 0.108 + random() * 0.37;
     add(
       'grass',
@@ -588,10 +584,12 @@ export function trail(ctx, root) {
   }
   box(iron, 5, 9.1, -266, 9.7, 2.38, 5.16);
   box(cream, 5, 10.31, -266, 10.1, 0.33, 5.82);
-  box(iron, 5, 4, -271, 8.4, 8.4, 0.5);
+  // Retracted portcullis. Keep its timber slats and amber brasswork on
+  // the reverse of the lintel so the city approach has its own silhouette.
+  box(iron, 5, 10, -269, 8.4, 4.2, 0.5);
   for (let i = -9; i <= 9; i++)
-    box(timber, 5 + i * 0.421, 4.16, -270.65, 0.36, 8.37, 0.37);
-  for (const h of [1, 4.8, 6.97]) box(iron, 5, h, -270.39, 8, 0.29, 0.32);
+    box(timber, 5 + i * 0.421, 9.9, -269.35, 0.36, 4.12, 0.37);
+  for (const h of [8.32, 11.38]) box(iron, 5, h, -269.6, 8, 0.29, 0.32);
   add('ring', brass, 5, 11.93, -262.81, 3.23, 3.23, 3.23);
   add('ring', 0xf2c075, 5, 11.93, -262.62, 2.79, 2.79, 2.79);
   for (let i = 0; i < 24; i++) {
@@ -762,20 +760,20 @@ export function trail(ctx, root) {
         add('flag', 0x9f3019, a, 4.3, -262.77, 1.25, 4.91, 1);
       }
     }
-    for (const h of [1.46, 3.94, 6.74]) {
-      box(brass, 5 + side * 2.16, h, -270.09, 3.11, 0.17, 0.18);
+    for (const h of [8.75, 9.77, 10.79]) {
+      box(brass, 5 + side * 2.16, h, -269.63, 3.11, 0.17, 0.18);
       for (let j = 0; j < 6; j++)
         box(
           cream,
           5 + side * (0.85 + j * 0.5),
           h,
-          -269.98,
+          -269.75,
           0.069,
           0.075,
           0.067,
         );
     }
-    add('ring', gilt, 5 + side * 0.62, 2.37, -269.89, 0.363, 0.363, 0.36);
+    add('ring', gilt, 5 + side * 0.62, 9.25, -269.91, 0.363, 0.363, 0.36);
   }
   const gears = [];
   const time = { value: 0 };
