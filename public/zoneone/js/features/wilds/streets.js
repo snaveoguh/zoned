@@ -1,5 +1,12 @@
 import * as T from 'three';
 import { size, parcel } from './plan.js';
+import { reed } from '../billboards/script.js';
+import {
+  buildings as catalogue,
+  buildingAt,
+  buildPlot,
+  grove,
+} from '../catalog/buildings.js';
 import { relic } from './relics.js';
 const tints = [
   [0.05, 0.61, 0.91],
@@ -8,32 +15,69 @@ const tints = [
   [1, 0.31, 0.04],
   [0.57, 0.13, 1],
 ];
+function placards() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 2000;
+  canvas.height = 512;
+  const pen = canvas.getContext('2d');
+  for (const spec of catalogue) {
+    if (spec.cap || spec.shop) continue;
+    reed(
+      pen,
+      spec.name,
+      400 * (spec.index % 5) + 18,
+      102 * Math.floor(spec.index / 5) + 7,
+      364,
+      88,
+      'white',
+    );
+  }
+  return new T.CanvasTexture(canvas);
+}
 export function streets(ctx) {
+  const signs = placards();
   const root = new T.Group(),
     tiles = new Map();
   root.name = 'The Fold';
   ctx.scene.add(root);
   const geo = {
     box: new T.BoxGeometry(),
+    drum: new T.CylinderGeometry(0.31, 0.5, 1, 9),
+    cloth: new T.PlaneGeometry(1, 1, 6, 3),
     orb: new T.IcosahedronGeometry(0.5, 1),
     ring: new T.TorusGeometry(0.5, 0.018, 6, 40),
   };
   const mat = new T.ShaderMaterial({
-    uniforms: { clock: { value: 0 } },
+    side: T.DoubleSide,
+    uniforms: {
+      signs: { value: signs },
+      clock: { value: 0 },
+      wall: { value: ctx.mats?.wallPaint?.map },
+      metal: { value: ctx.mats?.rust?.map },
+    },
     vertexShader: `
- varying vec3 v,n,col,local; uniform float clock;
+ attribute float style;
+ varying vec3 v,n,col,local; varying vec2 st; flat varying float kind; uniform float clock;
  void main(){
  vec4 p=instanceMatrix*vec4(position,1.);
  col=instanceColor;
  n=normalize(mat3(instanceMatrix)*normal);
- local=p.xyz;
- if(instanceMatrix[3].y>3. && instanceMatrix[3].y<20. && length(instanceMatrix[0].xyz)<.55)
+ local=p.xyz;kind=style;st=uv;
+ if(style==7.||style==12.){
+   p.xyz+=vec3(.16,.037,.12)*sin(2.1*clock+p.x+p.z+st.x*5.)*(1.-uv.y);
+ }else if(style==9.){
+   float sway=sin(1.47*clock+p.x*.56+p.z*.83);
+   p.x+=.16*sway;p.y+=.09*sway;
+   p.xyz+=n*(.025*length(instanceMatrix[0].xyz))*sin(local.z*4.12+local.x*1.93);
+ }else if(style==-1.&&instanceMatrix[3].y>3. && instanceMatrix[3].y<20. && length(instanceMatrix[0].xyz)<.55)
  p.y+=.17*sin(clock+instanceMatrix[3].x);
  v=(modelMatrix*p).xyz;
  gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);
  }`,
     fragmentShader: `
- varying vec3 v,n,col,local;
+ varying vec3 v,n,col,local;varying vec2 st;flat varying float kind;
+ uniform sampler2D wall,metal,signs;
  float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005838))));}
  void main(){
  float dist=length(v-cameraPosition);
@@ -42,7 +86,12 @@ export function streets(ctx) {
  vec3 c=col*light;
  vec2 uv=vec2(abs(n.x)>.5?local.z:local.x,local.y);
  float grain=hash(floor(uv*47.));
- if(local.y<.01){
+ if(kind==13.){
+   vec2 t=local.xz;
+   float moss=texture2D(wall,t*.083).g;
+   c=mix(vec3(.021,.043,.032),vec3(.147,.23,.061),moss*1.63);
+   c*=.65+.71*texture2D(metal,t*.43).g;
+ }else if(local.y<.01&&kind==0.){
  vec2 g=local.xz;
  float edge=min(min(g.x,g.y),min(36.-g.x,36.-g.y));
  vec2 st=g*vec2(.85,1.7);
@@ -53,34 +102,93 @@ export function streets(ctx) {
  c*=.75+.4*hash(floor(st))-.38*crack;
  c+=pow(1.-max(eye.y,0.),4.)*wet*vec3(.08,.14,.19);
  c+=col*(3.*exp(-abs(edge-2.4)*3.)+9.*(1.-smoothstep(.02,.064,abs(edge-2.4)))*step(.39,fract((g.x+g.y)*.33)));
+ }else if(kind==9.||kind==12.){
+   float sun=.32+.68*smoothstep(-.7,.9,n.y);
+   float mottled=texture2D(wall,uv*.47).g;
+   c=col*(sun+.42*mottled)*(.73+.38*grain);
+   c+=vec3(.15,.27,.061)*pow(max(1.-abs(dot(eye,normal)),0.),3.)*mottled;
+   if(kind==12.&&abs(st.x-.5)>.17+.14*sin(st.y*44.))discard;
+ }else if(kind==11.){
+   c*=.41+texture2D(metal,vec2(uv.x*.86,uv.y*.062)).g*2.;
+ }else if(kind==7.||kind==8.){
+   float band=step(.61,fract(st.x*(kind==7.?5.:22.)));
+   c=mix(col,vec3(.77,.57,.34),band*.72)*(.82+.27*sin(st.x*25.));
+   c*=.66+.74*texture2D(wall,uv).g;
+ }else if(kind>=20.){
+   float idx=kind-20.;
+   vec2 row=vec2(mod(idx,5.)*400.,floor(idx/5.)*102.);
+   float glyph=texture2D(signs,vec2(0.,1.)+(row+vec2(st.x,1.-st.y)*vec2(400.,102.))/vec2(2000.,-512.)).a;
+   c=mix(vec3(.026,.019,.017),col,glyph);
+   c+=vec3(.37,.18,.061)*step(.453,abs(st.y-.5));
+ }else if(kind==10.){
+   // Stencilled emblems on lacquer posters and lit shop blades.
+   vec2 q=st-.5;
+   float mark=abs(length(q)-.25);
+   float bars=abs(abs(q.x+.44*q.y)-.12);
+   float icon=1.-smoothstep(.022,.036,min(mark,bars));
+   c=mix(vec3(.018,.027,.03),col,icon+step(.459,max(abs(q.x),abs(q.y))));
+   c*=.72+.61*texture2D(wall,uv*.59).g;
  }else if(max(max(col.r,col.g),col.b)>.96){c=col;}
- else if(abs(n.y)<.02 && local.y>0.){
- vec2 win=uv/vec2(1.45,2.9);
- float id=hash(floor(win));
- vec2 e=abs(fract(win)-.5);
- float glass=step(e.x,.444)*step(e.y,.34);
- float on=step(.72,id)*step(2.9,uv.y);
- c=mix(c,vec3(.018,.029,.06)+col*.32+(.4+.5*id)*on*mix(vec3(1.,.55,.22),vec3(.17,.67,.97),step(.88,id))*step(.06,e.x),glass);
- c+=.064*pow(1.-abs(dot(normal,eye)),3.);
- c*=.68+.31*grain;
+ else if(abs(n.y)<.02 && kind>0.){
+   float frontage=1.-step(1.5,kind);
+   vec2 win=uv/vec2(.97+.24*mod(kind,4.),3.13);
+   vec2 cell=fract(win);
+   float id=hash(floor(win)+col.rg*17.);
+   float bay=hash(floor(win/vec2(3.,2.))+col.bg);
+   vec2 e=abs(cell-.5);
+   float ww=kind==3.?.284:kind==6.?.48:.412;
+   float wh=kind==4.?.23:kind==2.?.46:.36;
+   float glass=step(e.x,ww)*step(e.y,wh);
+   if(kind==3.&&cell.y>.54)glass*=step(length(vec2(e.x,(cell.y-.54)*1.45)),.287);
+   if(frontage>.5)glass=step(e.x,.467)*step(.31,uv.y)*step(uv.y,2.68);
+   float on=step(.68-.24*frontage,id)*step(.18,bay);
+   float weather=texture2D(wall,uv*.29).r;
+   float streak=texture2D(metal,uv*vec2(.85,.053)).g;
+   c*=.48+.9*weather+.36*streak;
+   if(kind==5.){
+     vec2 brick=uv*vec2(2.1,5.3);brick.x+=.5*mod(floor(brick.y),2.);
+     c*=.68+.32*step(.047,min(fract(brick.x),fract(brick.y)));
+   }
+   vec3 r=reflect(-eye,normal);
+   float skyline=hash(vec2(floor(atan(r.x,r.z)*13.),.61))*.64-.3;
+   vec3 pane=mix(vec3(.019,.032,.056),vec3(.131,.21,.27),smoothstep(skyline,skyline+.038,r.y));
+   float blinds=1.-step(.65,fract(cell.y*13.))*step(cell.y,bay)*.48;
+   float mullion=step(.025,e.x)*step(.014,abs(cell.y-.74));
+   pane+=blinds*(.26+.55*id)*on*mix(vec3(1.,.57,.24),vec3(.23,.75,.96),step(.58,bay));
+   c=mix(c,pane*(.18+.82*mullion),glass);
+   c+=.051*pow(max(0.,1.-abs(dot(normal,eye))),3.);
+   c*=.64+.25*grain+.21*smoothstep(0.,3.,uv.y);
  }
  gl_FragColor=vec4(mix(c,vec3(.065,.102,.15),smoothstep(24.,145.,dist)),1.);
  }`,
   });
   const dummy = new T.Object3D(),
     color = new T.Color();
-  function tile(x, z) {
-    const { kind, plots, seed } = parcel(x, z),
+  function tile(x, z, near) {
+    const { kind, plots, seed, forest, village } = parcel(x, z),
       tone = tints[kind],
       hot = tone.map((v) => v * 3.8);
     const group = new T.Group(),
-      rows = { box: [], orb: [], ring: [] };
-    function add(shape, x, y, z, w, h, d, c, rx = 0, ry = 0, rz = 0) {
+      rows = { drum: [], cloth: [], box: [], orb: [], ring: [] };
+    function add(
+      shape,
+      x,
+      y,
+      z,
+      w,
+      h,
+      d,
+      c,
+      rx = 0,
+      ry = 0,
+      rz = 0,
+      style = 0,
+    ) {
       dummy.position.set(x, y, z);
       dummy.scale.set(w, h, d);
-      dummy.rotation.set(rx, ry, rz);
+      dummy.rotation.set(rx, ry, rz, style ? 'YXZ' : 'XYZ');
       dummy.updateMatrix();
-      rows[shape].push([dummy.matrix.clone(), c]);
+      rows[shape].push([dummy.matrix.clone(), c, style]);
     }
     add(
       'box',
@@ -92,46 +200,24 @@ export function streets(ctx) {
       36,
       tone.map((v) => 0.034 + 0.055 * v),
     );
-    for (const { x: a, z: b, w, d, h } of plots) {
-      const stone = tone.map((v) => 0.052 + v * (0.09 + 0.17 * seed));
-      add('box', a, h / 2, b, w, h, d, stone);
-      for (let y = 3; y < h; y += kind === 1 ? 3 : 6) {
-        add('box', a, y, b, w + 0.42, 0.22, d + 0.42, [0.052, 0.055, 0.067]);
-      }
-      add('box', a, h * 0.5, b + d * 0.5 + 0.1, 0.13, h, 0.15, hot);
-      add('box', a, h, b, w + 0.1, 0.16, d + 0.1, hot);
-      add('box', a, h + 1, b, w * 0.65, 2, d * 0.62, stone);
-      for (let i = 0; i < 5; i++)
-        add(
-          'box',
-          a - w * 0.5 + (w * i) / 5,
-          1.53,
-          b - d * 0.5 - 0.09,
-          0.19,
-          3.06,
-          0.24,
-          stone,
-        );
-      add('box', a, 3.08, b - d * 0.5 - 0.61, w, 0.13, 1.44, hot);
-      if (kind === 2 || kind === 1) {
-        for (let i = 0; i < 6; i++) {
-          const t = i * 2.4 + seed;
-          add(
-            'orb',
-            a + Math.sin(t) * w * 0.42,
-            h + 1 + i * 0.35,
-            b + Math.cos(t) * d * 0.46,
-            5,
-            5 + seed * 7,
-            5,
-            [0.032, 0.19 + 0.042 * i, 0.137],
-          );
-        }
-      }
-    }
-    if (!plots.length) {
+    const buildings = plots.map((_, i) => buildingAt(x, z, i, kind));
+    plots.forEach((plot, i) => buildPlot(buildings[i], plot, tone, near, add));
+    if (forest || village) {
+      rows.box[0][2] = 13;
+      if (forest) grove(x, z, near, add);
+    } else if (!plots.length) {
       relic(kind, seed, (shape, x, y, z, ...rest) =>
-        add(shape, x + 18, y, z + 18, ...rest),
+        add(
+          shape,
+          x + 18,
+          y,
+          z + 18,
+          ...rest.slice(0, 4),
+          rest[4],
+          rest[5],
+          rest[6],
+          -1,
+        ),
       );
       for (let i = 1; i <= 3; i++)
         add('ring', 18, 0.04, 18, i * 4, 0.48, i * 4, hot, Math.PI / 2);
@@ -141,7 +227,15 @@ export function streets(ctx) {
     }
     for (const [k, list] of Object.entries(rows)) {
       if (!list.length) continue;
-      const mesh = new T.InstancedMesh(geo[k], mat, list.length);
+      const g = new T.BufferGeometry().copy(geo[k]);
+      g.setAttribute(
+        'style',
+        new T.InstancedBufferAttribute(
+          Float32Array.from(list, (r) => r[2]),
+          1,
+        ),
+      );
+      const mesh = new T.InstancedMesh(g, mat, list.length);
       list.forEach(([m, c], i) => {
         mesh.setMatrixAt(i, m);
         mesh.setColorAt(i, color.setRGB(...c));
@@ -150,10 +244,13 @@ export function streets(ctx) {
       group.add(mesh);
     }
     root.add(group);
-    return { group, plots, kind };
+    return { group, plots, kind, buildings, near, forest, village };
   }
   function drop(t) {
-    t.group.children.forEach((m) => m.dispose());
+    t.group.children.forEach((m) => {
+      m.geometry.dispose();
+      m.dispose();
+    });
     t.group.removeFromParent();
   }
   let last = '';
@@ -173,13 +270,19 @@ export function streets(ctx) {
       for (let i = x - 4; i <= x + 4; i++)
         for (let j = z - 4; j <= z + 4; j++) {
           const key = i + ',' + j;
-          if (!tiles.has(key)) tiles.set(key, { ...tile(i, j), x: i, z: j });
+          const near = Math.max(Math.abs(i - x), Math.abs(j - z)) <= 1;
+          const existing = tiles.get(key);
+          if (!existing || (existing.near !== near && !existing.village)) {
+            if (existing) drop(existing);
+            tiles.set(key, { ...tile(i, j, near), x: i, z: j });
+          }
           tiles.get(key).group.position.set((i - x) * size, 0, (j - z) * size);
         }
     },
     dispose() {
       root.removeFromParent();
       tiles.forEach(drop);
+      signs?.dispose();
       mat.dispose();
       Object.values(geo).forEach((g) => g.dispose());
     },
