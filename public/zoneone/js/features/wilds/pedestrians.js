@@ -12,17 +12,27 @@ function locals(x, z) {
   if (place.village || place.forest) return list;
   for (const dir of [-1, 1]) {
     const inset = dir > 0 ? 1.35 : 2.75;
+    // Shorten the two side runs by the actual pavement offset. Keeping the
+    // arc lengths in the path avoids skating or snapping at street corners.
+    const onQuay = x >= 10 && x <= 14 && (z === -2 || z === -3);
+    const shift = onQuay ? (dir > 0 ? 4.26 : 5.01) - inset : 0;
     const straight = size - 2 * (inset + radius),
-      quarter = straight + arc;
+      depth = straight - shift,
+      centre = (z === -2 ? 1 : -1) * shift * 0.5,
+      quarter = straight + arc,
+      half = quarter + depth + arc;
     const n = 10 + Math.floor(noise(x, z, dir + 22) * 7);
     for (let i = 0; i < n; i++) {
       const seed = noise(x, z, i + dir * 30);
       list.push({
         straight,
         quarter,
-        inset,
+        depth,
+        centre,
+        half,
+        pace: 1,
         dir,
-        offset: ((i + seed * 0.6) * 4 * quarter) / n,
+        offset: ((i + seed * 0.6) * 2 * half) / n,
         speed: dir * (1.13 + 0.51 * noise(x, z, dir + 33)),
         delay: 0,
         talk: 0,
@@ -58,8 +68,8 @@ export function pedestrians(ctx, root) {
       void main(){
         vec3 N = normalize(n);
         float key = dot(N,vec3(.5,.8,.3));
-        float value = .32 + .33*smoothstep(-.16,-.10,key) + .33*smoothstep(.54,.60,key);
-        vec3 rim = mix(vec3(.20,.02,.055), vec3(.017,.16,.22), smoothstep(-.5,.5,N.x));
+        float value = .31 + .38*smoothstep(-.38,.18,key) + .31*smoothstep(.3,.85,key);
+        vec3 rim = mix(vec3(.017,.16,.22), vec3(.20,.02,.055), smoothstep(-.5,.5,N.z));
         float facing = dot(N,normalize(eye));
         vec3 rgb = dye * value + rim * (.055 + 1.-smoothstep(.12,.36,facing));
         rgb *= .19 + .81*smoothstep(.0,.14,facing);
@@ -109,7 +119,7 @@ export function pedestrians(ctx, root) {
     ]),
     10,
   );
-  const soft = batch(new T.SphereGeometry(0.5, 9, 6), 12);
+  const soft = batch(new T.SphereGeometry(0.5, 9, 6), 16);
   const box = batch(new T.BoxGeometry(), 16);
   const lights = batch(new T.BoxGeometry(), 4, new T.MeshBasicMaterial());
   const shade = batch(
@@ -143,7 +153,7 @@ export function pedestrians(ctx, root) {
     const close = d2 < 17 * 17,
       mid = d2 < 31 * 31;
     const cycle = (time - a.delay) * Math.abs(a.speed) * 4.6 + id;
-    const step = a.talk ? 0 : Math.sin(cycle);
+    const step = a.pace * Math.sin(cycle);
     const hip = 0.92 - 0.04 * step * step;
     const long = id % 3 === 1;
     const accent = [0x55edff, 0xff5d77, 0xffcb44, 0xb899ff][id % 4];
@@ -184,9 +194,9 @@ export function pedestrians(ctx, root) {
       0.314,
     );
     if (mid) {
-      part(box, dark, 0, hip + 0.747, 0.126, 0.219, 0.061, 0.067);
+      part(soft, dark, 0, hip + 0.747, 0.114, 0.231, 0.067, 0.089);
       part(lights, accent, 0.02, hip + 0.75, 0.162, 0.148, 0.012, 0.006);
-      part(box, trousers, 0, hip + 0.293, -0.184, 0.311, 0.413, 0.14, -0.08);
+      part(soft, trousers, 0, hip + 0.293, -0.164, 0.339, 0.431, 0.203, -0.08);
       part(box, trim, 0, hip + 0.305, -0.265, 0.32, 0.078, 0.036, -0.08);
       part(box, trim, 0, hip + 0.29, 0.166, 0.036, 0.45, 0.02, 0, -0.62);
       if (headwear === 'cap')
@@ -243,7 +253,7 @@ export function pedestrians(ctx, root) {
         -Math.atan2(foot - bend, knee - 0.1 - lift),
       );
       if (mid)
-        part(box, dark, x, 0.086 + lift, foot + 0.056, 0.153, 0.14, 0.316);
+        part(soft, dark, x, 0.086 + lift, foot + 0.056, 0.157, 0.16, 0.326);
       if (close) {
         part(box, trim, x, 0.032 + lift, foot + 0.056, 0.158, 0.042, 0.321);
         part(soft, trim, s * 0.117, hip + 0.723, -0.007, 0.054, 0.133, 0.12);
@@ -296,6 +306,7 @@ export function pedestrians(ctx, root) {
   let nearest;
   let closePeople;
   const nearby = [];
+  const forward = new T.Vector3();
   function renderWalker(a, time) {
     base.position.set(a.X, a.floor, a.Z);
     base.rotation.y = a.heading;
@@ -305,6 +316,7 @@ export function pedestrians(ctx, root) {
     if (x >= 10 && x <= 14 && z >= -4 && z <= -1) {
       closePeople ??= walkers(ctx, root);
       closePeople.begin();
+      ctx.camera?.getWorldDirection(forward);
     } else if (closePeople) {
       closePeople.dispose();
       closePeople = null;
@@ -322,39 +334,30 @@ export function pedestrians(ctx, root) {
         const key = i + ',' + j;
         if (!blocks.has(key)) blocks.set(key, { i, j, list: locals(i, j) });
         for (const a of blocks.get(key).list) {
-          const { quarter: q, straight, inset, dir } = a;
-          if (a.talk > 0) {
-            a.delay += Math.min(dt, a.talk);
-            a.talk = Math.max(0, a.talk - dt);
-          }
-          const u = (a.offset + (time - a.delay) * a.speed) / (4 * q);
-          const dist = (u - Math.floor(u)) * 4 * q;
-          const edge = Math.floor(dist / q),
-            along = dist - edge * q;
-          const angle = Math.max(0, along - straight) / radius;
-          const h = size / 2 - inset - radius;
-          const dx = -h + Math.min(straight, along) + radius * Math.sin(angle),
-            dz = -h - radius * Math.cos(angle);
+          const { quarter: q, straight, depth, centre, half, dir } = a;
+          a.pace += ((a.talk ? 0 : 1) - a.pace) * (1 - Math.exp(-dt * 10));
+          a.delay += dt * (1 - a.pace);
+          a.talk = Math.max(0, a.talk - dt);
+          const u = (a.offset + (time - a.delay) * a.speed) / (2 * half);
+          const dist = (u - Math.floor(u)) * 2 * half;
+          const side = dist % half;
+          const edge = (dist >= half ? 2 : 0) + (side >= q ? 1 : 0);
+          const along = side >= q ? side - q : side;
+          const length = edge % 2 ? depth : straight;
+          const angle = Math.max(0, along - length) / radius;
+          const dx =
+              -length / 2 + Math.min(length, along) + radius * Math.sin(angle),
+            dz = -(edge % 2 ? straight : depth) / 2 - radius * Math.cos(angle);
           const X =
             (i - x) * size +
             size / 2 +
             (edge === 0 ? dx : edge === 1 ? -dz : edge === 2 ? -dx : dz);
-          let Z =
+          const Z =
             (j - z) * size +
             size / 2 +
+            centre +
             (edge === 0 ? dz : edge === 1 ? dx : edge === 2 ? -dz : -dx);
-          const distanceX = X + 36 * (x - 11),
-            cross = Z + 36 * (z + 2);
-          if (distanceX > 0 && distanceX < 108 && Math.abs(cross) < 5.5) {
-            const lane = 4.16 + 0.51 * (Math.abs(cross) - 1.35);
-            const shift = Math.min(
-              1,
-              distanceX / 4,
-              (108 - distanceX) / 4,
-              (5.5 - Math.abs(cross)) / 2.6,
-            );
-            Z += (Math.sign(cross) * lane - cross) * shift;
-          }
+          const distanceX = X + 36 * (x - 11);
           const d2 = (px - X) ** 2 + (pz - Z) ** 2;
           if (d2 > 52 * 52) continue;
           if (d2 < best && Math.abs(ctx.player.pos.y - root.position.y) < 1.3) {
@@ -378,13 +381,18 @@ export function pedestrians(ctx, root) {
                 ? 0.083
                 : 0.031
               : 0;
-          if (closePeople && d2 < 18 ** 2) nearby.push(a);
-          else renderWalker(a, time);
+          if (closePeople && d2 < 36 ** 2) {
+            // Spend detail along the camera sightline as well as around
+            // the player's feet, especially at car chase-camera distances.
+            const front = (X - px) * forward.x + (Z - pz) * forward.z;
+            a.priority = d2 + (front < -3 ? 520 : 0) + (lateral > 7 ? 270 : 0);
+            nearby.push(a);
+          } else renderWalker(a, time);
         }
       }
     // Spend the finite skeleton pool on the nearest walkers first, regardless
     // of which parcel they came from. The rest retain their batched meshes.
-    nearby.sort((a, b) => a.distance - b.distance);
+    nearby.sort((a, b) => a.priority - b.priority);
     for (const a of nearby) {
       if (!closePeople.draw(a, a.X, a.Z, a.heading, time, a.floor))
         renderWalker(a, time);

@@ -1,64 +1,126 @@
 import * as T from 'three';
 import { tailor } from '../lens-lobby/commuters.js';
-import { armSwing, cycle, solveLeg } from '../player/gait.js';
+import { armSwing, cycle, solveLeg, stroll } from '../player/gait.js';
 
 // The four tailored cuts share geometry. Every active skeleton has an
 // independent stride, dye and silhouette from its street identity.
 function coat() {
   return new T.ShaderMaterial({
     vertexColors: true,
-    uniforms: { dye: { value: new T.Color() }, trim: { value: new T.Color() } },
+    // The tailored cuffs and lash strips are single sheets, including
+    // mirrored pieces with the opposite winding on the left side.
+    side: T.DoubleSide,
+    uniforms: {
+      dye: { value: new T.Color() },
+      trim: { value: new T.Color() },
+      complexion: { value: new T.Color() },
+      detail: { value: new T.Vector4() },
+    },
     vertexShader: `
     #include <common>
     #include <skinning_pars_vertex>
-    varying vec3 n,eye,base;
-    uniform vec3 dye,trim;
+    varying vec3 n,eye,base,rest;
+    varying vec2 surface;
+    uniform vec3 dye,trim,complexion;
+    uniform vec4 detail;
     void main(){
       #include <skinbase_vertex>
       #include <beginnormal_vertex>
       #include <skinnormal_vertex>
       #include <begin_vertex>
+      rest=position;
+      // The second, unweighted joint slot marks the curved eye inlays.
+      // Compress lids and irises together to preserve their depth ordering.
+      float t=detail.x;
+      if(skinIndex.y>0.){
+        float phase=mod(t,3.12+detail.y*.65)-1.32;
+        float blink=smoothstep(-.082,-.009,phase)*(1.-smoothstep(.013,.132,phase));
+        transformed.y=mix(position.y,1.676+.08*(position.y-1.68),blink);
+        if(skinIndex.y>4.){
+          float gaze=.0024*(smoothstep(.46,.54,sin(t*1.47))-.5);
+          transformed.x+=gaze;
+          transformed.z-=sign(position.x)*gaze*.58;
+        }
+      }
+      // Jaw taper, hair and headwear move with the same deformation cage.
+      float head=smoothstep(1.52,1.585,position.y);
+      transformed.x*=1.+head*(detail.z-.5)*(.08+.13*(1.-smoothstep(1.55,1.66,position.y)));
+      // Let loose fabric trail slightly behind each step without moving skin.
+      float hem=(1.-smoothstep(.68,.97,position.y))*smoothstep(.26,.66,position.y)
+                 *smoothstep(.115,.19,abs(position.z));
+      transformed.z+=hem*.024*sin(4.*t+position.y*11.+position.x*4.);
       #include <skinning_vertex>
       n=mat3(modelMatrix)*objectNormal;
       vec4 world=modelMatrix*vec4(transformed,1.);
       eye=cameraPosition-world.xyz;
       float brightness=max(max(color.r,color.b),color.g);
-      float garment=1.-smoothstep(1.44,1.56,position.y);
-      vec3 dyed=color*(.48+1.6*dye)+.065*dye;
-      vec3 reflective=trim*.85+color*.36;
+      float garment=1.-smoothstep(1.44,1.54,position.y);
+      float skin=step(.14,color.r)*step(.025,color.g)*step(color.g*1.85,color.r)
+        *step(color.b*1.42,color.g)*step(color.r,.55);
+      float eyes=step(.5,skinIndex.y);
+      skin*=head*(1.-eyes);
+      vec3 dyed=color*(.61+1.25*dye)+.11*dye;
+      vec3 reflective=trim*.8+color*.39;
       base=mix(color,mix(dyed,reflective,smoothstep(.68,.98,brightness)),garment);
+      base=mix(base,mix(color,complexion,.82),skin);
+      surface=vec2(garment,eyes);
       gl_Position=projectionMatrix*viewMatrix*world;
     }`,
     fragmentShader: `
-    varying vec3 n,eye,base;
+    varying vec3 n,eye,base,rest;
+    varying vec2 surface;
+    uniform vec4 detail;
+    uniform vec3 trim;
     void main(){
-      vec3 N=normalize(n);
+      vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.);
+      vec3 E=normalize(eye);
       float left=max(0.,dot(N,vec3(.34,.59,-.73)));
       float right=max(0.,dot(N,vec3(-.39,.47,.79)));
-      float edge=1.-clamp(dot(N,normalize(eye)),0.,1.);
-      vec3 light=vec3(.27,.32,.45)+left*vec3(.24,1.2,1.65)+right*vec3(1.9,.31,.68);
-      vec3 rim=mix(vec3(.025,.45,.72),vec3(.96,.085,.29),smoothstep(-.35,.35,N.z));
-      vec3 c=base*light+rim*(.03+.72*edge*edge*edge)*(.16+left+right);
-      gl_FragColor=vec4(c,1.);
+      float edge=1.-clamp(dot(N,E),0.,1.);
+      vec3 light=vec3(.34,.36,.48)+left*vec3(.13,1.1,1.61)+right*vec3(1.8,.2,.5);
+      vec3 rim=mix(vec3(.025,.59,.89),vec3(1.1,.085,.32),smoothstep(-.35,.35,N.z));
+      // Folds catch light along the bias of the weave. Fade the stitch
+      // pattern before it is smaller than a screen pixel.
+      float near=1.-smoothstep(3.,14.,length(eye));
+      float u=rest.y*31.+sin(rest.x*17.+detail.y)+rest.z*7.;
+      float weave=.5+.5*cos(u*3.5);
+      float cloth=surface.x*near;
+      float band=1.-smoothstep(.18,.24,abs(rest.y-1.24));
+      float stripe=smoothstep(.7,.95,sin(rest.x*59.+u));
+      if(detail.w>1.5)stripe*=smoothstep(-.45,.25,sin(u*2.));
+      vec3 albedo=mix(base,trim,band*stripe*.18*cloth*step(.5,detail.w));
+      albedo*=1.+cloth*(.085*weave+.055*sin(u));
+      float soft=1.-surface.x;
+      light+=soft*vec3(.72,.49,.36)*max(dot(N,E),0.);
+      vec3 c=albedo*light+rim*(.02+.56*edge*edge*edge)*(.16+left+right);
+      float glint=pow(max(0.,dot(reflect(-E,N),normalize(vec3(-.3,.67,.8)))),21.);
+      c+=glint*(.14+.44*surface.y)*vec3(.95,.76,.48);
+      c*=.41+.59*smoothstep(.02,.48,rest.y);
+      gl_FragColor=vec4(mix(c,vec3(.065,.102,.15),smoothstep(24.,145.,length(eye))),1.);
     }`,
   });
 }
 
 function pose({ actor, parts: b }, a, time) {
-  const move = a.talk ? 0 : 1;
+  const move = a.pace ?? 1;
   const phase =
     ((time - a.delay) * Math.abs(a.speed) * Math.PI) / (0.614 * actor.scale.z) +
     a.offset;
   const t = time + a.profile.id;
-  const height = 0.917 - 0.038 * move * Math.sin(phase) ** 2;
-  b.Pelvis.position.set(0.015 * move * Math.cos(phase), height, 0);
+  const walk = stroll(phase, move);
+  const height = 0.916 - 0.046 * move * Math.sin(phase) ** 2 - walk.settle;
+  b.Pelvis.position.set(walk.sway + 0.006 * move * Math.cos(phase), height, 0);
+  b.Pelvis.rotation.y = walk.turn;
   b.Spine.rotation.set(
     0.045 + 0.045 * move + 0.016 * Math.sin(t * 1.5),
-    0.1 * move * Math.sin(phase),
-    0.019 * Math.cos(t),
+    0.106 * move * Math.sin(phase - 0.23) - walk.turn,
+    walk.shoulder + 0.011 * Math.cos(t),
   );
   b.Skull.rotation.set(
-    a.talk ? 0.095 * Math.sin(6 * t) : -0.035,
+    -0.026 -
+      walk.nod +
+      0.018 * Math.cos(1.24 * t) +
+      (1 - move) * 0.064 * Math.sin(t * 4.6),
     0.26 * move * Math.sin(0.57 * t),
     0.016 * Math.sin(t),
   );
@@ -72,24 +134,24 @@ function pose({ actor, parts: b }, a, time) {
     );
     b[k + 'Hip'].rotation.set(hip, 0, roll);
     b[k + 'Knee'].rotation.x = knee;
-    b[k + 'Ankle'].rotation.x = -hip - knee;
+    b[k + 'Ankle'].rotation.x = -hip - knee - 0.14 * lift * reach * move;
     const swing = armSwing(phase, side, move, 0, 1);
-    const gesture = a.talk && side > 0;
+    const gesture = side > 0 ? 1 - move : 0;
     b[k + 'Shoulder'].rotation.set(
-      gesture ? -0.45 : swing.shoulder * 0.8,
+      -0.45 * gesture + swing.shoulder * (0.64 + 0.22 * a.profile.stride),
       0,
-      side * (gesture ? 0.39 : 0.18),
+      side * (0.16 + 0.23 * gesture + 0.021 * Math.sin(phase - 0.51) * move),
     );
-    b[k + 'Elbow'].rotation.x = gesture
-      ? -1.06 + 0.32 * Math.cos(t * 4)
-      : -0.2 + swing.elbow;
-    b[k + 'Wrist'].rotation.x = 0.05 * Math.sin(t);
+    b[k + 'Elbow'].rotation.x =
+      -0.2 + swing.elbow + gesture * (-0.86 + 0.32 * Math.cos(t * 4));
+    b[k + 'Wrist'].rotation.x = 0.05 * Math.sin(t) + swing.wrist;
   }
 }
 
 export function walkers(ctx, root) {
   const group = new T.Group();
   root.add(group);
+  const capacity = ctx.quality?.low ? 24 : 32;
   const pool = Array.from({ length: 4 }, () => []);
   const used = new Uint8Array(4);
   const shadow = new T.InstancedMesh(
@@ -100,7 +162,7 @@ export function walkers(ctx, root) {
       vertexShader: `varying vec2 p;void main(){p=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec2 p;void main(){gl_FragColor=vec4(.002,.004,.008,.86*(1.-smoothstep(.0,.5,length(p))));}`,
     }),
-    14,
+    capacity,
   );
   shadow.layers.set(ctx.layers.EXTERIOR);
   shadow.frustumCulled = false;
@@ -164,7 +226,7 @@ export function walkers(ctx, root) {
     draw(a, X, Z, heading, time, floor = 0) {
       const style = a.profile.id % 4,
         list = pool[style];
-      if (!list.length || shadow.count >= 14) return false;
+      if (!list.length || shadow.count >= capacity) return false;
       const index = used[style]++;
       if (!list[index]) {
         const actor = clone(list[0].actor);
@@ -180,12 +242,19 @@ export function walkers(ctx, root) {
       actor.position.set(X, floor, Z);
       actor.rotation.y = heading;
       actor.scale.set(
-        0.9 * a.profile.width,
+        0.84 + 0.43 * (a.profile.width - 1),
         0.98 * a.profile.height,
         a.profile.stride,
       );
       actor.material.uniforms.dye.value.setHex(a.profile.cloth);
       actor.material.uniforms.trim.value.setHex(a.profile.trim);
+      actor.material.uniforms.complexion.value.setHex(a.profile.skin);
+      actor.material.uniforms.detail.value.set(
+        time + a.profile.id * 0.527,
+        (a.profile.id % 11) / 10,
+        ['long', 'angular', 'round', 'square'].indexOf(a.profile.face) / 3,
+        ['plain', 'stripe', 'check', 'border'].indexOf(a.profile.pattern),
+      );
       pose(person, a, time);
       shadow.setMatrixAt(
         shadow.count++,
