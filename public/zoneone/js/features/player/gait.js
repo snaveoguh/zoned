@@ -8,6 +8,9 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export function gait() {
   const pose = {
     phase: 0,
+    sprint: 0,
+    burst: 0,
+    step: 0,
     pivot: 0,
     turn: 0,
     move: 0,
@@ -115,8 +118,14 @@ export function gait() {
     pose.compression = ease(pose.compression, impact, 33, dt);
     impact *= Math.exp(-10 * dt);
     // 0.76 m walking step, shorter in crouch and on lateral steps.
-    const step =
-      0.76 + 0.6 * pose.run - 0.15 * p.crouch - 0.13 * Math.abs(pose.lateral);
+    const sprint = p.sprinting && p.grounded && !riding && !swimming;
+    pose.sprint = ease(pose.sprint, sprint ? 1 : 0, 12, dt);
+    pose.burst = ease(pose.burst, sprint ? p.sprintBurst || 0 : 0, 16, dt);
+    // A longer airborne stride keeps fast dashes below four contacts/sec.
+    // The rendering rig shortens the support phase to preserve leg reach.
+    const extra = clamp((dist / dt - 4.4) / 4.6) * 1.04;
+    const step = pose.step = 0.76 + 0.6 * pose.run - 0.15 * p.crouch -
+      0.13 * Math.abs(pose.lateral) + Math.max(0, extra);
     pose.phase =
       (pose.phase +
         Math.PI * (dist / step + pivot * dt * 2) * (1 - 0.8 * pose.air)) %
