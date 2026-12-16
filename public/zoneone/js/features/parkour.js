@@ -43,7 +43,30 @@ registerSystem({
       [7.5, CEIL + 1.6, 1, 10, CEIL + 3.2, 2.6],
     ].map((b) => B.addColliderLocal(...b));
     const state = (ctx.state.parkour = { move: '', phase: 0, swimming: false });
-    let cooldown = 0;
+    let cooldown = 0,
+      sequence = 0,
+      wallLock = false,
+      probeDelay = 0;
+    function stuntPlan(mode) {
+      // Independent low-discrepancy cycles avoid consecutive identical poses
+      // and keep collision preflight reproducible. Count committed moves only.
+      const n = sequence + 1;
+      const flair = 2 * ((n * 0.618033989) % 1) - 1;
+      const rhythm = 2 * ((n * 0.414213562) % 1) - 1;
+      const stunt = plan(p, blocked, mode, flair, rhythm);
+      if (!stunt) return false;
+      sequence = n;
+      const slow = mode === 'walk';
+      begin(stunt.name, stunt.duration * (slow ? 1.52 : 1));
+      active.path = stunt.path;
+      state.side = stunt.side;
+      state.plant = n % 2 ? 1 : -1;
+      state.flair = flair;
+      state.slowClimb = slow;
+      state.stunt = true;
+      wallLock = stunt.name.startsWith('wall');
+      return true;
+    }
     // Only a ground take-off earns an aerial impulse. Walking off an edge,
     // packing a bicycle or finishing a scripted move cannot manufacture one.
     let airReady = false;
@@ -80,7 +103,8 @@ registerSystem({
     const swim = swimming(ctx, bounds);
     let falling = false;
     this.exitWater = () => {
-      cooldown = 0;
+      cooldown = probeDelay = 0;
+      wallLock = false;
       p.swimming = state.swimming = falling = jumping = crouching = false;
       reset();
     };
@@ -151,7 +175,12 @@ registerSystem({
       state.phase = 0;
     }
     function blocked(q, wall) {
-      if (ctx.state.outback?.active || !ctx.state.route || q.x >= -0.3 || q.y < O.y + roof - 0.12)
+      if (
+        ctx.state.outback?.active ||
+        !ctx.state.route ||
+        q.x >= -0.3 ||
+        q.y < O.y + roof - 0.12
+      )
         return false;
       const { s, lateral } = coords(q);
       if (s < 0) return false;
@@ -163,7 +192,9 @@ registerSystem({
         Math.abs(next.s - s) > 0.001 || Math.abs(next.lateral - lateral) > 0.001
       );
     }
-    ctx.hud?.addKeyHint?.('Shift sprint / auto jump · Space twice flip · Shift+Z trick');
+    ctx.hud?.addKeyHint?.(
+      'W climb · Shift+W run up / along · Z wall flip · Space twice flip',
+    );
     this.onKey = (_, e) => {
       if (ctx.state.outback?.fall) return false;
       if (
@@ -183,15 +214,7 @@ registerSystem({
         ctx.state.hud?.paused
       )
         return false;
-      const stunt = plan(p, blocked);
-      if (!stunt) {
-        ctx.hud.toast('Need a clear landing', 850);
-        return true;
-      }
-      begin(stunt.name, stunt.duration);
-      active.path = stunt.path;
-      state.side = stunt.side;
-      state.stunt = true;
+      if (!stuntPlan('manual')) ctx.hud.toast('Need a clear landing', 850);
       return true;
     };
     this.opening = opening;
@@ -224,7 +247,11 @@ registerSystem({
       return true;
     };
     p.traverse = (dt, gp) => {
-      if (ctx.state.outback?.fall) { p.vel.set(0,0,0); p.speed=0; return true; }
+      if (ctx.state.outback?.fall) {
+        p.vel.set(0, 0, 0);
+        p.speed = 0;
+        return true;
+      }
       if (ctx.run?.over && ctx.run.last?.cause === 'fall') return true;
       if (state.swimming) {
         swim.move(dt, gp);
@@ -247,7 +274,37 @@ registerSystem({
         if (state.airFlip) reset();
         return false;
       }
+      const straight =
+        (p.keys.KeyW || p.keys.ArrowUp || gp?.mz > 0.85) &&
+        !(
+          p.keys.KeyS ||
+          p.keys.KeyA ||
+          p.keys.KeyD ||
+          p.keys.ArrowDown ||
+          p.keys.ArrowLeft ||
+          p.keys.ArrowRight ||
+          Math.abs(gp?.mx || 0) > 0.15
+        );
+      const sprint = p.keys.ShiftLeft || p.keys.ShiftRight || gp?.run;
+      if (!straight) wallLock = false;
+      probeDelay = Math.max(0, probeDelay - dt);
       if (!active && p.grounded) {
+        if (
+          !wallLock &&
+          straight &&
+          !jump &&
+          !down &&
+          !cooldown &&
+          !probeDelay &&
+          p.crouch < 0.1 &&
+          ctx.run?.active &&
+          !ctx.state.outback?.interior &&
+          !ctx.state.hud?.paused &&
+          !ctx.state.lobby?.inside
+        ) {
+          probeDelay = 0.055;
+          if (stuntPlan(sprint ? 'run' : 'walk')) return true;
+        }
         if (state.airFlip) reset();
         airReady = p.jumpEdge;
         if (p.jumpEdge && opening() === 'climb') climb();
@@ -274,15 +331,28 @@ registerSystem({
         )
           begin('slide', 0.62);
         else if (
-          !down && !jump && !cooldown && !ctx.state.hud?.paused &&
-          p.sprinting && p.speed > 4 && p.crouch < .1 &&
+          !down &&
+          !jump &&
+          !cooldown &&
+          !ctx.state.hud?.paused &&
+          p.sprinting &&
+          p.speed > 4 &&
+          p.crouch < 0.1 &&
           (p.keys.ShiftLeft || p.keys.ShiftRight || gp?.run) &&
-          (p.keys.KeyW || p.keys.ArrowUp || gp?.mz > .9) &&
-          !(p.keys.KeyA || p.keys.KeyD || p.keys.KeyS || p.keys.ArrowLeft ||
-            p.keys.ArrowRight || p.keys.ArrowDown || Math.abs(gp?.mx || 0) > .1)
+          (p.keys.KeyW || p.keys.ArrowUp || gp?.mz > 0.9) &&
+          !(
+            p.keys.KeyA ||
+            p.keys.KeyD ||
+            p.keys.KeyS ||
+            p.keys.ArrowLeft ||
+            p.keys.ArrowRight ||
+            p.keys.ArrowDown ||
+            Math.abs(gp?.mx || 0) > 0.1
+          )
         ) {
-          const dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw);
-          if (dx * p.vel.x + dz * p.vel.z > .95 * p.speed) {
+          const dx = -Math.sin(p.yaw),
+            dz = -Math.cos(p.yaw);
+          if (dx * p.vel.x + dz * p.vel.z > 0.95 * p.speed) {
             const launch = gapJump(p, blocked);
             if (launch) {
               p.vel.set(dx * 6.6, launch, dz * 6.6);
@@ -291,8 +361,14 @@ registerSystem({
               return false;
             }
             const v = lowVault(p.col, p.pos, dx, dz);
-            if (v && !blocked(p.pos.clone().add({ x: dx * v.length, y: 0, z: dz * v.length }), false)) {
-              begin('vault', .29 + .08 * v.length, v);
+            if (
+              v &&
+              !blocked(
+                p.pos.clone().add({ x: dx * v.length, y: 0, z: dz * v.length }),
+                false,
+              )
+            ) {
+              begin('vault', 0.29 + 0.08 * v.length, v);
               active.running = true;
             }
           }
@@ -306,6 +382,9 @@ registerSystem({
           if (clearance >= 0.53) {
             const reverse = p.keys.KeyS || p.keys.ArrowDown || gp?.mz < -0.25;
             airReady = false;
+            sequence++;
+            state.flair = 2 * ((sequence * 0.618033989) % 1) - 1;
+            state.plant = sequence % 2 ? 1 : -1;
             state.move = reverse ? 'backflip' : 'frontflip';
             state.stunt = state.airFlip = true;
             state.side = state.phase = 0;
@@ -347,6 +426,7 @@ registerSystem({
             .set(end.x - prev.x, 0, end.z - prev.z)
             .multiplyScalar(64 / duration);
           cooldown = 0.16;
+          if (move !== 'wallrise') wallLock = false;
           reset();
         }
         return true;

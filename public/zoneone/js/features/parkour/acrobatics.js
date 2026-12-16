@@ -13,9 +13,9 @@ const moves = {
 
 // Both the route's projected shopfront boundaries and real vertical boxes
 // can support a foot. A handrail is too low to count.
-export function wallDistance(p, origin, dx, dz, blocked) {
+export function wallDistance(p, origin, dx, dz, blocked, steps = 10) {
   const q = origin.clone();
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= steps; i++) {
     const d = i * 0.08;
     q.x = origin.x + dx * d;
     q.z = origin.z + dz * d;
@@ -38,7 +38,7 @@ export function wallDistance(p, origin, dx, dz, blocked) {
 
 // Clear the lip vertically before moving the capsule inland. Check the
 // landing against the same support sampler used by the walking motor.
-function crest(p, fx, fz, gap, blocked) {
+function crest(p, fx, fz, gap, blocked, flair) {
   const start = p.pos;
   const x = start.x + fx * gap,
     z = start.z + fz * gap;
@@ -54,7 +54,7 @@ function crest(p, fx, fz, gap, blocked) {
   );
   if (!box) return null;
   const height = box.max.y - start.y;
-  const landing = gap + 1.16;
+  const landing = gap + 1.16 + 0.1 * flair;
   const end = start.clone();
   end.x += fx * landing;
   end.z += fz * landing;
@@ -82,12 +82,17 @@ function crest(p, fx, fz, gap, blocked) {
     if (blocked(q, false) || crosses(p.col, path[i - 1], q, 1.75)) return null;
     path.push(q);
   }
-  return { name: 'wallcrest', path, duration: 0.87 + 0.19 * height, side: 0 };
+  return {
+    name: 'wallcrest',
+    path,
+    duration: 0.87 + 0.19 * height + 0.08 * flair,
+    side: 0,
+  };
 }
 
 // Preflight every chord before moving the player. Reuse the same path at
 // runtime, independent of frame rate. Failed moves leave the motor untouched.
-export function plan(p, blocked) {
+export function plan(p, blocked, mode = 'manual', flair = 0, rhythm = 0) {
   const k = p.keys,
     side = Number(!!k.KeyD) - Number(!!k.KeyA),
     forward = Number(!!k.KeyW) - Number(!!k.KeyS);
@@ -98,14 +103,25 @@ export function plan(p, blocked) {
   let name = 'dash',
     wallSide = 0,
     gap = 0;
-  if (k.ShiftLeft || k.ShiftRight) {
+  // A forward dash can reach the face from farther away than a stride.
+  const dash = mode === 'manual' && !k.ShiftLeft && !k.ShiftRight;
+  if (
+    dash &&
+    forward >= 0 &&
+    !side &&
+    (gap = wallDistance(p, p.pos, fx, fz, blocked, forward ? 32 : 10))
+  ) {
+    name = 'wallrise';
+  } else if (!dash) {
     if (side) name = 'sideflip';
-    else if (forward <= 0) name = 'backflip';
+    else if (forward <= 0 && mode === 'manual') name = 'backflip';
     else if ((gap = wallDistance(p, p.pos, fx, fz, blocked))) {
-      const climb = crest(p, fx, fz, gap, blocked);
+      const climb = crest(p, fx, fz, gap, blocked, flair);
       if (climb) return climb;
+      if (mode === 'walk') return null;
       name = 'wallrise';
     } else {
+      if (mode === 'walk') return null;
       name = 'handspring';
       for (const sign of [-1, 1]) {
         gap = wallDistance(p, p.pos, sign * rx, sign * rz, blocked);
@@ -120,7 +136,16 @@ export function plan(p, blocked) {
       }
     }
   }
-  const [duration, range, height] = moves[name];
+  if (mode !== 'manual' && !name.startsWith('wall')) return null;
+  const [seconds, travel, rise] = moves[name];
+  const duration = seconds * (1 + rhythm * 0.068);
+  const height = rise * (1 + flair * 0.09);
+  const range =
+    name === 'wallrise'
+      ? -1.38 - 0.22 * rhythm
+      : name === 'wallrun'
+        ? travel + 0.31 * rhythm
+        : travel;
   const start = p.pos,
     path = [start.clone()];
   const direction =
@@ -148,7 +173,7 @@ export function plan(p, blocked) {
       w =
         wallSide *
         (Math.max(0, gap - 0.18) * ease(t / 0.21) -
-          0.72 * ease((t - 0.68) / 0.32));
+          (0.72 + 0.13 * flair) * ease((t - 0.68) / 0.32));
       if (i % 8 === 0 && i <= 48) {
         const test = start.clone();
         test.x += fx * d;
@@ -178,7 +203,7 @@ export function acrobaticPose(parts, model, route) {
   const flair = (route.flair || 0) * Math.sin(t * pi);
   const weight = ease(t / 0.18) * ease((1 - t) / 0.19);
   if (move === 'wallrise') {
-    // Present the right sole to the wall, then open the knee as the hips
+    // Present the leading sole to the wall, then open the knee as the hips
     // travel up. Counter-drive the free knee before pulling into a tuck.
     const plant = ease((t - 0.065) / 0.145);
     const launch = ease((t - 0.32) / 0.13);
@@ -191,41 +216,83 @@ export function acrobaticPose(parts, model, route) {
     pose('Spine', -0.27 * plant * (1 - launch) + 0.59 * tuck);
     pose('Skull', -0.26 * (1 - launch) + 0.46 * tuck);
     // The ankle follows the inverse of the rising path through contact.
-    const drop = 1.58 * Math.sin(pi * Math.min(0.376, Math.max(0.21, t))) ** 2 - 0.76 - 0.083 * load;
-    const bend = Math.acos(Math.max(-1, Math.min(1,
-      (drop * drop + 0.335 ** 2 - 0.43 ** 2 - 0.421 ** 2) / (2 * 0.43 * 0.421))));
-    const angle = -Math.atan2(0.335, drop) - Math.atan2(0.421 * Math.sin(bend), 0.43 + 0.421 * Math.cos(bend));
+    const drop =
+      1.58 * Math.sin(pi * Math.min(0.376, Math.max(0.21, t))) ** 2 -
+      0.76 -
+      0.083 * load;
+    const bend = Math.acos(
+      Math.max(
+        -1,
+        Math.min(
+          1,
+          (drop * drop + 0.335 ** 2 - 0.43 ** 2 - 0.421 ** 2) /
+            (2 * 0.43 * 0.421),
+        ),
+      ),
+    );
+    const angle =
+      -Math.atan2(0.335, drop) -
+      Math.atan2(0.421 * Math.sin(bend), 0.43 + 0.421 * Math.cos(bend));
     const drive = ease((t - 0.21) / 0.18);
-    for (const l of ['L','R']) {
+    for (const l of ['L', 'R']) {
       const s = l === 'R' ? 1 : -1;
       const lead = s === footSide;
       const hip = lead ? mix(-0.75, angle, plant) : 0.27 - 2.02 * drive;
       const knee = lead ? mix(1.08, bend, plant) : 1.16 + 0.61 * drive;
-      pose(l+'Hip', mix(hip, -0.25 - 1.91 * tuck + 0.13 * s, launch), 0.115 * s);
-      pose(l+'Knee', mix(knee, 0.34 + 1.94 * tuck, launch));
-      pose(l+'Ankle', lead ? mix(-0.18, -pi / 2 - angle - bend, plant * (1 - launch)) : 0.08);
-      pose(l+'Shoulder', mix(s * footSide * 0.98 - 0.51, -2.83 + 2.17 * tuck, drive), s * (0.42 - 0.19 * tuck));
-      pose(l+'Elbow', -0.32 - 0.83 * tuck - 0.49 * (1-drive));
+      pose(
+        l + 'Hip',
+        mix(hip, -0.25 - 1.91 * tuck + 0.13 * s, launch),
+        0.115 * s,
+      );
+      pose(l + 'Knee', mix(knee, 0.34 + 1.94 * tuck, launch));
+      pose(
+        l + 'Ankle',
+        lead ? mix(-0.18, -pi / 2 - angle - bend, plant * (1 - launch)) : 0.08,
+      );
+      pose(
+        l + 'Shoulder',
+        mix(s * footSide * 0.98 - 0.51, -2.83 + 2.17 * tuck, drive),
+        s * (0.42 - 0.19 * tuck),
+      );
+      pose(l + 'Elbow', -0.32 - 0.83 * tuck - 0.49 * (1 - drive));
     }
     return;
   }
   if (move === 'wallcrest' && route.slowClimb) {
     // Alternating handholds, then one bent knee over the lip. Keep a
     // three-point stance through the weight transfer to the leading foot.
-    const pull = ease((t - 0.40) / 0.27);
+    const pull = ease((t - 0.4) / 0.27);
     const crest = ease((t - 0.47) / 0.26) * ease((1 - t) / 0.22);
-    parts.Pelvis.position.y = mix(parts.Pelvis.position.y, 0.82 - 0.4 * crest, weight);
-    pose('Spine', 0.16 + 0.89 * crest, 0.09 * Math.sin(6*pi*t)*(1-pull));
+    parts.Pelvis.position.y = mix(
+      parts.Pelvis.position.y,
+      0.82 - 0.4 * crest,
+      weight,
+    );
+    pose(
+      'Spine',
+      0.16 + 0.89 * crest,
+      0.09 * Math.sin(6 * pi * t) * (1 - pull),
+    );
     pose('Skull', -0.41 - 0.38 * crest);
-    for (const l of ['L','R']) {
+    for (const l of ['L', 'R']) {
       const s = l === 'L' ? -1 : 1;
       const step = s * footSide * Math.sin(6 * pi * t);
       const hand = s * footSide * Math.sin(6 * pi * t + 0.58);
-      pose(l+'Shoulder', mix(-2.32 - 0.58 * hand, -1.43, pull), 0.33*s);
-      pose(l+'Elbow', mix(-0.69 + 0.55 * hand, -0.23, pull) - 0.56 * Math.sin(pi * pull));
-      pose(l+'Hip', mix(-0.99 + 0.71 * step, -1.22 - s * footSide * 0.83, pull), 0.19*s);
-      pose(l+'Knee', mix(1.26 - 0.75 * step, 1.47 + 0.48 * s * footSide, pull));
-      pose(l+'Ankle', -0.36);
+      pose(l + 'Shoulder', mix(-2.32 - 0.58 * hand, -1.43, pull), 0.33 * s);
+      pose(
+        l + 'Elbow',
+        mix(-0.69 + 0.55 * hand, -0.23, pull) - 0.56 * Math.sin(pi * pull),
+      );
+      pose(
+        l + 'Hip',
+        mix(-0.99 + 0.71 * step, -1.22 - s * footSide * 0.83, pull),
+        0.19 * s,
+      );
+      pose(
+        l + 'Knee',
+        mix(1.26 - 0.75 * step, 1.47 + 0.48 * s * footSide, pull),
+      );
+      pose(l + 'Ankle', -0.36);
     }
     return;
   }
@@ -264,11 +331,11 @@ export function acrobaticPose(parts, model, route) {
   const spring = move === 'handspring';
   const step = move === 'dash' || move === 'wallrun';
   const running = step ? 1 : 0;
-  const twist = 2 * pi * ease((t - 0.09) / 0.82);
+  const twist = 2 * pi * ease((t - 0.09 + 0.033 * flair) / 0.82);
   const tuck = Math.sin(twist / 2) ** 2;
   const tilt = step
     ? move === 'wallrun'
-      ? side * 0.29
+      ? side * (0.29 + 0.09 * flair)
       : side * 0.19
     : move === 'sideflip'
       ? side * twist

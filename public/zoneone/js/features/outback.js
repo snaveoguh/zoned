@@ -1,3 +1,4 @@
+import { interiors } from './outback/interiors.js';
 import { sunhouse } from './outback/sunhouse.js';
 import { steam } from './outback/steam.js';
 import { neon } from './outback/neon.js';
@@ -34,6 +35,10 @@ registerSystem({
       dusk: !params.has('city'),
       huts: village.huts,
     });
+    const rooms = interiors(ctx, root, village.huts, {
+      earn: (amount, reason) => state.respect?.earn(amount, reason),
+    });
+    ctx.hud.addKeyHint?.('[ ] camera distance · V bodycam · B hoverboard');
     const vapour = area.dusk ? steam(ctx, root) : null;
     const skyline = horizon(ctx, root),
       signs = area.dusk ? neon(ctx, root) : null;
@@ -78,7 +83,9 @@ registerSystem({
       ...village.huts.flatMap(({ x, z, w, d, roof, tank }) => {
         const body = box(x, z, w, d, roof ?? 3.1);
         body.mantle = !!roof;
-        return tank == null ? [body] : [body, box(tank, z, 1.54, 1.54, roof + 1.39, roof)];
+        return tank == null
+          ? [body]
+          : [body, box(tank, z, 1.54, 1.54, roof + 1.39, roof)];
       }),
     ];
     let original,
@@ -109,13 +116,16 @@ registerSystem({
       p.enabled && p.grounded && Math.abs(p.pos.x - 5) < 5 && p.pos.z < -257;
     this.prompt = () =>
       area.active && !area.fall
-        ? gate()
-          ? 'SUN GATE · ENTER THE FOLD'
-          : bar.prompt() || trade.prompt()
+        ? rooms.inside
+          ? rooms.prompt()
+          : gate()
+            ? 'SUN GATE · ENTER THE FOLD'
+            : rooms.prompt() || bar.prompt() || trade.prompt()
         : null;
     this.onInteract = () => {
       if (!area.active) return false;
       if (area.fall) return true;
+      if (rooms.interact()) return true;
       if (!gate()) return bar.interact() || trade.interact();
       const fold = ctx.systems.get('wilds');
       if (!fold?.arriveByRail) return false;
@@ -125,8 +135,15 @@ registerSystem({
     };
     this.update = (_, dt, time) => {
       if (!area.active) return;
+      if (rooms.inside) {
+        rooms.update(dt, time);
+        return;
+      }
       if (preview && state.awake && ctx.run.active && p.enabled) {
         preview = false;
+        p.mode = 'tp';
+        document.getElementById('mode').textContent = 'THIRD PERSON';
+        ctx.hud.toast('[ ] camera distance · V bodycam · B hoverboard', 3900);
         p.pos.set(5, ground, -15);
         p.vel.set(0, 0, 0);
         p.yaw = p.pitch = 0;
@@ -178,6 +195,7 @@ registerSystem({
       }
     };
     this.dispose = () => {
+      rooms.dispose();
       activate(false);
       off();
       forget();

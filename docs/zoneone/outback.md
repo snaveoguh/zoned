@@ -2,7 +2,7 @@
 
 New runs start on the familiar mattress. The apartment now sits among salt cottages. Use E beneath the ceiling opening to lift Maya and pull up. Walk through the gap in the west wall or use a running jump over the parapet. Head north toward the brass sun. The HUD reports straight-line distance.
 
-Press M for a live map of homes, footpaths and contacts. The playable valley spans about 148 by 298 metres. Walk across the fields between wind pumps, follow the tracks or skirt the settlement along the foothills. The terrain rises beyond the playable boundary. The 39 surrounding cottages are exterior shells. Six wind pumps turn, cloth and grass move in the breeze. The character motor collides with buildings and mills. Small plants and distant scenery have no collision.
+Press M for a live map of homes, footpaths and contacts. The playable valley spans about 148 by 298 metres. Walk across the fields between wind pumps, follow the tracks or skirt the settlement along the foothills. The terrain rises beyond the playable boundary. Every roofed cottage has an interior. Approach the middle of either end facing north or south and press E at the prompt. Six wind pumps turn, cloth and grass move in the breeze. The character motor collides with buildings and mills. Small plants and distant scenery have no collision.
 
 Imani has a water filter for Sal. Oni demands payment on the central path. Isi approaches on the western one. Refuse with E or avoid them. Sal pays 8 credits, then offers letters for Nori worth 9. Rook can steal up to 4 after the first payout. Chase the red signal and press E within reach to recover the purse. The run snapshot keeps delivery state and chase progress.
 
@@ -47,6 +47,14 @@ Press / for controls and telemetry. The default HUD leaves the objective and int
 
 ### Rooftop traversal
 
-On foot, hold Shift and W and tap Z within a metre of the wall. Approach a Kilima cottage squarely to plant your hands and step onto a clear roof. Approach parallel to a long wall for a sideways run. A blocked crest can turn into a kick away from the wall. Roof tanks occupy space. Sloping roofs use a flat collision surface at ridge height.
+Walk into a cottage wall with W for a slower hand-over-hand climb. Hold Shift and W to run up onto a clear roof, or sprint parallel to a long wall for a sideways run. Run into a tall wall with a clear landing behind you to spring back. To choose the one-foot backflip at a cottage, approach straight on with W and tap Z from about two metres away before the climb starts. Release Shift first. Z with Shift and W still triggers the contextual stunt. Roof tanks occupy space. Sloping roofs use a flat collision surface at ridge height.
 
 Hold Shift and W for a burst into a banked sprint. Approach a low obstacle or short gap straight on with a clear landing to vault or jump automatically. Steer with the mouse. The runner can still go over a cliff. Tap Space for a manual jump, then tap again for a flip, holding S for a backflip. Holding Space does not slow a fall.
+
+### Camera and travel
+
+V toggles between bodycam and third person. [ and ] cycle shoulder, wide chase and high drone. Wide chase is the default exterior view on the village preview. On outdoor ground in Kilima, B deploys or stows the hoverboard. W accelerates, A and D steer, Shift boosts, Space brakes and releasing J after holding it hops.
+
+### Households
+
+Press E to enter a cottage at the door. Search the desk at the window for a note. Each household offers a choice between helping for two credits and three respect or stealing five to eight credits at a cost of five respect. The door leads back outside. City shop counters use I to steal once per shop for a twelve-point respect loss and one wanted star. Respect starts at 50.

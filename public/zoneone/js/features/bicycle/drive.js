@@ -57,7 +57,7 @@ export function drive(ctx) {
         return false;
       if (ctx.state.outback?.active)
         return (
-          !ctx.state.outback.fall &&
+          !ctx.state.outback.interior && !ctx.state.outback.fall &&
           Math.abs(p.pos.y - dirt) < 0.025 &&
           !indoors(p.pos)
         );

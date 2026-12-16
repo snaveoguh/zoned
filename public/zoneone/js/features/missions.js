@@ -22,6 +22,7 @@ const districts = [
 export function guidance(ctx) {
   const { state, player: p, O } = ctx,
     { s, lateral } = coords(p.pos);
+  if (state.outback?.interior) return [state.outback.interior.name, 'E to interact · Return to the door to leave'];
   if (state.outback?.active) {
     const { x, y, z } = p.pos;
     if (x >= -0.3 && x <= 13.3 && z >= -0.3 && z <= 9.3)

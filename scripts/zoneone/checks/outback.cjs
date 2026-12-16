@@ -23,13 +23,52 @@ module.exports = async ({ page, expect }) => {
       visit(x, -100);
       return Math.abs(p._ground(p.pos, 60) - 59.96) < 0.001;
     });
+    const board = ctx.systems.get('bicycle');
+    visit(5, -15);
+    p.yaw = 0;
+    const mount = () => board.onKey(ctx, { code: 'KeyB' });
+    const tick = () => {
+      p.update(1 / 60);
+      board.update(ctx, 1 / 60, 3);
+    };
+    mount();
+    p.keys.KeyW = true;
+    for (let i = 0; i < 75; i++) tick();
+    const rode = !!(
+      state.bicycle.riding &&
+      p.pos.z < -15.1 &&
+      ctx.scene.getObjectByName('Undertow')
+    );
+    p.keys.KeyW = false;
+    mount();
+    for (let i = 0; i < 44; i++) tick();
+    const stowed = !p.bicycle;
     const park = ctx.systems.get('parkour');
     const hut = state.outback.huts.find((h) => h.x === -3 && h.z === -17);
+    const enter = visit(hut.x, hut.z + hut.d / 2 + 0.75);
+    const initial = state.respect.value;
+    let room = false;
+    if (enter?.includes('ENTER') && area.onInteract(ctx)) {
+      const doorway = p.pos.clone();
+      p.pos.x = -1.5;
+      p.pos.z = -32;
+      area.onInteract(ctx);
+      p.pos.copy(doorway);
+      area.onInteract(ctx);
+      room = !state.outback.interior && state.respect.value === initial - 5;
+    }
+    visit(hut.x + hut.w / 2 + 2.25, hut.z + 1.35);
+    p.yaw = Math.PI / 2;
+    p.keys.KeyW = true;
+    park.onKey(ctx, { code: 'KeyZ' });
+    const kicked = state.parkour.move === 'wallrise';
+    p.keys.KeyW = false;
+    for (let i = 0; i < 102; i++) p.update(1 / 60);
     visit(hut.x + hut.w / 2 + 0.6, hut.z + 1.35);
     p.yaw = Math.PI / 2;
     p.crouch = 0;
     p.keys.ShiftLeft = p.keys.KeyW = true;
-    park.onKey(ctx, { code: 'KeyZ' });
+    p.update(1 / 60);
     const crest = state.parkour.move;
     for (let i = 0; i < 130 && state.parkour.move; i++) p.update(1 / 60);
     const climbed = crest === 'wallcrest' && p.grounded && p.pos.y > 62.5;
@@ -67,6 +106,11 @@ module.exports = async ({ page, expect }) => {
     area.onInteract(ctx);
     return {
       start,
+      rode,
+      stowed,
+      room,
+      enter,
+      kicked,
       crest,
       climbed,
       landing,
@@ -87,6 +131,10 @@ module.exports = async ({ page, expect }) => {
       drop[0] < 0 &&
       Math.abs(drop[1] - 59.96) < 0.001 &&
       drop[2] &&
+      result.rode &&
+      result.stowed &&
+      result.room &&
+      result.kicked &&
       result.climbed &&
       result.crossed &&
       open &&

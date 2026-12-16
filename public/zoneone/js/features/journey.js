@@ -101,7 +101,7 @@ registerSystem({
         ? 'E selects or cancels the next open exit. Y returns to your street.'
         : trip?.active
           ? 'Y joins the Halo. Brake with Space and park with T. Maya rides with you.'
-          : 'E to help neighbours or sell amber salvage. B for the bike. T beside a coupe. First car left of the roof crossing.';
+          : 'E to help neighbours or sell amber salvage. B for the hoverboard. T beside a coupe. First car left of the roof crossing.';
       panel.innerHTML =
         '<small>West crossing &nbsp; / &nbsp; M close</small><b>' +
         state.money +

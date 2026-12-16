@@ -311,10 +311,20 @@ document.addEventListener('pointerlockchange', () => { player.locked = document.
 function toggleView() { player.mode = player.mode === 'fp' ? 'tp' : 'fp'; $('mode').textContent = player.mode === 'fp' ? 'BODYCAM' : 'THIRD PERSON'; }
 // E / gamepad A: the first system whose onInteract() takes it
 function interact() { interactSystems(ctx); }
+function frameView(direction) {
+  if (!player.enabled || state.hud?.paused || player.vehicle) return;
+  if (player.mode === 'fp') toggleView();
+  player.setViewPreset((player.viewPreset + direction + 3) % 3);
+  hud.toast(['Shoulder', 'Wide chase', 'High drone'][player.viewPreset] + ' · [ ] camera · V bodycam', 1800);
+}
 addEventListener('keydown', (e) => {
   if (!started) return;
   if (keySystems(ctx, e)) return;               // a system's onKey() took it
-  if (e.code === 'KeyV') toggleView();
+  if (e.code === 'KeyV' && !e.repeat) toggleView();
+  if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.code === 'BracketLeft') frameView(-1);
+    if (e.code === 'BracketRight') frameView(1);
+  }
   if (e.code === 'KeyF') player.torchOn = !player.torchOn;
   if (e.code === 'KeyH') hud.setVisible(!hud.visible);
   if (e.code === 'KeyG' && !baking && ctx.gi) { runBake(3).then(() => hud.toast('LIGHT RE-BAKED')); }

@@ -265,3 +265,38 @@ test('a low beam over the landing prevents an automatic launch', () => {
   }
   assert.ok(!p.grounded);
 });
+
+test('approach a cottage on foot or at speed, and dash off it with varied plants', () => {
+  for (const hz of [20, 60, 144]) {
+    const { p, builder, state, go } = rig();
+    builder.addColliderLocal(6, 0, 2, 11, 3.1, 6).mantle = true;
+    p.keys.KeyW = true;
+    for (const slow of [true, false]) {
+      p.keys.ShiftLeft = !slow;
+      for (let n = 0; n < 2 * hz && !state.move; n++) p.update(1 / hz);
+      assert.equal(state.move, 'wallcrest');
+      assert.equal(state.slowClimb, slow);
+      for (let n = 0; n < 3 * hz && state.move; n++) p.update(1 / hz);
+      assert.ok(p.grounded && p.pos.y > FLOOR_Y + 3);
+      p.pos.set(3.5, FLOOR_Y, 4);
+      p.vel.set(0, 0, 0);
+    }
+    const styles = new Set();
+    p.keys.ShiftLeft = p.keys.KeyW = false;
+    for (let j = 0; j < 6; j++) {
+      for (let n = 0; n < hz * 0.3; n++) p.update(1 / hz);
+      p.keys.KeyW = true;
+      go();
+      assert.equal(state.move, 'wallrise');
+      styles.add(state.flair);
+      for (let n = 0; n < 2 * hz && state.move; n++) {
+        p.update(1 / hz);
+        assert.ok(p.pos.x < 5.75);
+      }
+      assert.ok(p.grounded && p.pos.x < 5);
+      p.keys.KeyW = false;
+      p.pos.set(3.5, FLOOR_Y, 4);
+    }
+    assert.equal(styles.size, 6);
+  }
+});
