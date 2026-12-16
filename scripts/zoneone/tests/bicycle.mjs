@@ -35,7 +35,7 @@ function sample() {
   const b = drive(ctx);
   return { p: player, b, ctx };
 }
-test('bike accelerates, coasts and stops without drifting or bypassing closed gates', () => {
+test('hoverboard accelerates, coasts and stops without drifting or bypassing closed gates', () => {
   const { p, b, ctx } = sample();
   assert.ok(b.mount());
   for (let i = 0; i < 140; i++) b.tick(0.05);
@@ -58,7 +58,7 @@ test('bike accelerates, coasts and stops without drifting or bypassing closed ga
   b.dismount();
   assert.ok(!p.bicycle && p.vel.length() === 0);
 });
-test('bike stays on the central lanes, is unavailable in shops and cannot mount in the air', () => {
+test('hoverboard stays on the central lanes, is unavailable in shops and cannot mount in the air', () => {
   const { p, b } = sample();
   p.grounded = false;
   assert.ok(!b.mount());
@@ -87,7 +87,7 @@ test('bike stays on the central lanes, is unavailable in shops and cannot mount 
   assert.equal(ctx.scene.children.length, 0);
 });
 
-test('ankle and wrist targets follow a complete crank revolution on the shipped skeleton', async () => {
+test('boots stay planted as the surfer shifts weight into turns and boost', async () => {
   const { readFileSync } = await import('node:fs');
   const { rider } =
     await import('../../../public/zoneone/js/features/bicycle/pose.js');
@@ -116,90 +116,23 @@ test('ankle and wrist targets follow a complete crank revolution on the shipped 
   b.speed = 7.4;
   const local = (name) =>
     model.worldToLocal(parts[name].getWorldPosition(new T.Vector3()));
-  let ankleError = 0,
-    wristError = 0;
-  for (let i = 0; i < 192; i++) {
-    b.stand = i < 96 ? 0 : 1;
-    b.speed = b.stand ? 11 : 7.4;
-    b.phase = (2 * Math.PI * i) / 96;
-    b.steer = 0.14 * Math.sin(b.phase);
+  for (let i = 0; i < 96; i++) {
+    b.stand = i < 48 ? 0 : 1;
+    b.roll = 0.31 * Math.sin(i * 0.15);
     rider(parts, model, b, p);
-    for (const key of ['L', 'R']) {
-      const d = key === 'L' ? -1 : 1;
+    for (const side of ['L', 'R']) {
       const target = new T.Vector3(
-        0.136 * d,
-        0.394 + 0.164 * d * Math.cos(b.phase),
-        -0.052 + 0.164 * d * Math.sin(b.phase),
+        side === 'L' ? -0.008 : 0.008,
+        0.079,
+        side === 'L' ? 0.313 : -0.313,
       );
-      ankleError = Math.max(
-        ankleError,
-        target.distanceTo(local(key + 'Ankle')),
-      );
-      target
-        .set(0.273 * d, 1.105, -0.114)
-        .applyAxisAngle(new T.Vector3(0, 1, 0), b.steer);
-      target.z += 0.535;
-      wristError = Math.max(
-        wristError,
-        target.distanceTo(local(key + 'Wrist')),
-      );
+      assert.ok(local(side + 'Ankle').distanceTo(target) < 0.003);
     }
+    assert.ok(Math.abs(parts.Pelvis.rotation.y) > 1);
   }
-  assert.ok(
-    ankleError < 0.026 && wristError < 0.025,
-    JSON.stringify({ ankleError, wristError }),
-  );
 });
 
-test('a carried bike unfolds and returns to the spine with its two wheels stacked', () => {
-  const { p, b } = sample();
-  p.mode = 'tp';
-  const ctx = {
-    scene: new T.Scene(),
-    layers: { DYNAMIC: 1 },
-    patchMaterial: (m) => m,
-  };
-  const spine = new T.Group();
-  ctx.scene.add(spine);
-  const m = bicycleModel(ctx);
-  const size = () => {
-    m.root.updateMatrixWorld(true);
-    return new T.Box3().setFromObject(m.root, true).getSize(new T.Vector3());
-  };
-  m.draw(b, p, spine);
-  assert.equal(m.root.parent, spine);
-  const folded = size();
-  assert.ok(
-    folded.x < 0.8 && folded.y < 0.71 && folded.z < 0.46,
-    JSON.stringify(folded),
-  );
-  assert.ok(b.mount());
-  for (let i = 0; i < 36; i++) {
-    b.tick(0.05);
-    m.draw(b, p, spine);
-  }
-  assert.equal(b.progress, 1);
-  assert.ok(size().x > 1.22);
-  assert.equal(m.root.parent, ctx.scene);
-  const side = m.root.getObjectByName('Right pedal');
-  const initial = side.position.clone();
-  for (let i = 0; i < 10; i++) {
-    b.tick(0.05);
-    m.draw(b, p, spine);
-  }
-  assert.ok(side.position.distanceTo(initial) > 0.04);
-  b.direction = -1;
-  for (let i = 0; i < 36; i++) {
-    b.tick(0.05);
-    m.draw(b, p, spine);
-  }
-  assert.equal(m.root.parent, spine);
-  assert.equal(p.bicycle, undefined);
-  assert.ok(size().distanceTo(folded) < 1e-6);
-  m.dispose();
-});
-
-test('side-on crank completes a full revolution and coasting leaves pedals level', () => {
+test('hoverboard deploys from the ground, banks with the rider and stows without backpack geometry', () => {
   const { p, b } = sample();
   const ctx = {
     scene: new T.Scene(),
@@ -207,43 +140,29 @@ test('side-on crank completes a full revolution and coasting leaves pedals level
     patchMaterial: (m) => m,
   };
   const m = bicycleModel(ctx);
-  b.mount();
-  for (let i = 0; i < 36; i++) b.tick(0.05);
-  const crank = m.root.getObjectByName('Crank'),
-    pedal = m.root.getObjectByName('Right pedal'),
-    opposite = m.root.getObjectByName('Left pedal');
-  const quadrants = new Set();
-  let angle = 0;
-  for (let i = 0; i < 60; i++) {
-    b.tick(0.05);
-    m.draw(b, p);
-    const delta = pedal.position.clone().sub(crank.position);
-    assert.ok(Math.abs(Math.hypot(delta.y, delta.z) - 0.164) < 1e-6);
-    assert.ok(
-      Math.abs(pedal.position.y + opposite.position.y - 2 * crank.position.y) <
-        1e-6,
-    );
-    assert.ok(
-      Math.abs(pedal.position.z + opposite.position.z - 2 * crank.position.z) <
-        1e-6,
-    );
-    assert.equal(pedal.rotation.z, 0);
-    assert.ok(Math.abs(Math.sin(crank.rotation.x) - delta.z / 0.164) < 1e-6);
-    quadrants.add((delta.y > 0 ? 2 : 0) + (delta.z > 0 ? 1 : 0));
-    angle = Math.max(angle, crank.rotation.x);
-  }
-  assert.equal(quadrants.size, 4);
-  assert.ok(angle > 5.9);
-  p.keys.KeyW = false;
-  const prior = pedal.position.clone(),
-    spin = b.spin;
-  b.tick(0.05);
   m.draw(b, p);
-  assert.ok(pedal.position.equals(prior) && b.spin !== spin);
+  assert.ok(!m.root.visible);
+  assert.ok(b.mount());
+  for (let i = 0; i < 18; i++) b.tick(0.05);
+  b.roll = 0.27;
+  m.draw(b, p);
+  assert.ok(m.root.visible && m.root.parent === ctx.scene);
+  assert.equal(m.root.rotation.z, b.roll);
+  assert.ok(Math.abs(m.root.position.y - p.pos.y - b.hover) < 0.001);
+  assert.ok(m.root.getObjectByName('Ion rails').material.color.r > 1);
+  const pool = m.root.getObjectByName('Underlight');
+  assert.ok(
+    Math.abs(pool.getWorldPosition(new T.Vector3()).y - p.pos.y - 0.023) <
+      0.001,
+  );
+  b.direction = -1;
+  for (let i = 0; i < 18; i++) b.tick(0.05);
+  m.draw(b, p);
+  assert.ok(!m.root.visible && !p.bicycle);
   m.dispose();
 });
 
-test('Shift raises the rider under load, accelerates the crank and eases back into the saddle', () => {
+test('Shift smoothly blends into and out of boost', () => {
   const { p, b } = sample();
   p.pos.copy(point(190));
   assert.ok(b.mount());
@@ -263,7 +182,7 @@ test('Shift raises the rider under load, accelerates the crank and eases back in
   assert.ok(b.stand < 0.01);
 });
 
-test('bike turns into a quarter, rides the side street and stops at its end', () => {
+test('hoverboard turns into a quarter, rides the side street and stops at its end', () => {
   const { p, b } = sample();
   for (const [street, stop] of [
     [24, 29.72],
