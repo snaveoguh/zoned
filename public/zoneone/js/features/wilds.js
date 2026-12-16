@@ -1,3 +1,8 @@
+import { tree } from './wilds/tree.js';
+import { residents } from './wilds/residents.js';
+import { ascent } from './wilds/climb.js';
+import { forestTrunks } from './catalog/buildings.js';
+import { parcel } from './wilds/plan.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { point, quarters, gates } from './route/path.js';
@@ -17,6 +22,17 @@ registerSystem({
   init(ctx) {
     const { player: p, state, scene } = ctx;
     const w = (state.wilds = { inside: false, name: '', found: 0 });
+    const climb = ascent(ctx, w);
+    climb.reset();
+    let village, folk, activeId, forest;
+    const foot = new T.Vector3();
+    w.base = new T.Vector3();
+    function speaker() {
+      if (!w.parcel?.village || !w.deck || !folk || w.climbing) return;
+      foot.copy(p.pos).sub(w.base).subScalar(18);
+      foot.y += 18;
+      return folk.people.find((o) => o.position.distanceToSquared(foot) < 6.25);
+    }
     const endpoints = [
       portPoint(32, 5),
       ...quarters.map((q) => point(q + 24, -28)),
@@ -71,7 +87,7 @@ registerSystem({
       if (!state.port.inside) port().enter();
       landing = i;
       ground = p.portGround;
-      p.portGround = () => 3;
+      p.portGround = () => 3 + w.deck;
       state.port.group.visible = false;
       w.inside = true;
       city ??= streets(ctx);
@@ -83,6 +99,7 @@ registerSystem({
     }
     function leave(i) {
       if (!w.inside) return;
+      climb.reset();
       w.inside = false;
       city.root.visible = false;
       p.portGround = ground;
@@ -97,6 +114,12 @@ registerSystem({
       );
     }
     this.prompt = () => {
+      if (w.inside && (stand() || w.climbing)) {
+        const person = speaker();
+        if (person) return 'TALK · ' + person.character.name.toUpperCase();
+        const route = climb.prompt();
+        if (route) return route;
+      }
       const i = near();
       if (i < 0) return null;
       if (!w.inside) return 'ENTER THE FOLD';
@@ -107,6 +130,18 @@ registerSystem({
         : 'RETURN TO ZONE ' + (5 - paid);
     };
     this.onInteract = () => {
+      if (w.inside && (stand() || w.climbing)) {
+        const person = speaker();
+        if (person) {
+          person.greet?.();
+          ctx.hud.toast(
+            person.character.name + ' · ' + person.character.line,
+            4300,
+          );
+          return true;
+        }
+        if (climb.toggle()) return true;
+      }
       const i = near();
       if (i < 0) return false;
       if (!w.inside) enter(i);
@@ -120,12 +155,18 @@ registerSystem({
       return true;
     };
     let preview =
-      ctx.params.get('tour') === 'wilds' && ctx.params.get('save') === '0';
+      ['wilds', 'tree'].includes(ctx.params.get('tour')) &&
+      ctx.params.get('save') === '0';
     const local = new T.Vector3();
     this.update = (_, dt, time) => {
       if (preview && state.awake && ctx.run.active && p.enabled) {
         preview = false;
         enter(0);
+        if (ctx.params.get('tour') === 'tree') {
+          warp(origin.clone().add(new T.Vector3(18, 0, -112)), 0);
+          p.pitch = 0.21;
+          ctx.hud.toast('THE SOUNDINGS · E AT THE LADDER · W TO CLIMB', 3900);
+        }
       }
       if (!w.inside) {
         markers.forEach((m, i) => {
@@ -162,7 +203,33 @@ registerSystem({
       const id = x + ',' + z,
         tile = city.tiles.get(id);
       local.copy(p.pos).sub(city.root.position);
-      collide(local, tile.plots);
+      w.base.copy(city.root.position);
+      if (activeId !== id) {
+        activeId = id;
+        w.parcel = parcel(x, z);
+        w.parcel.buildings = tile.buildings;
+        forest = w.parcel.forest ? forestTrunks(x, z) : null;
+      }
+      const tx = Math.round(x / 8) * 8,
+        tz = Math.round((z + 4) / 8) * 8 - 4;
+      const close = Math.max(Math.abs(tx - x), Math.abs(tz - z)) <= 3;
+      if (close) {
+        if (!village) {
+          village = tree(ctx);
+          city.root.add(village.root);
+          folk = residents(ctx, village.root);
+        }
+        village.root.position.set(
+          18 + (tx - x) * size,
+          0,
+          18 + (tz - z) * size,
+        );
+        village.update(dt, time);
+        if (w.parcel.village) folk.update(dt, time);
+      }
+      if (village) village.root.visible = close;
+      if (!w.climbing && !w.deck) collide(local, forest || tile.plots);
+      climb.constrain(local);
       local.add(city.root.position).sub(p.pos);
       p.pos.add(local);
       p.cam.position.add(local);
@@ -179,7 +246,11 @@ registerSystem({
           2600,
         );
       }
-      w.name = names[tile.kind];
+      w.name = w.parcel.village
+        ? 'The Soundings'
+        : w.parcel.forest
+          ? 'Lantern Wood'
+          : names[tile.kind];
       w.x = x;
       w.z = z;
       w.loaded = city.tiles.size;
@@ -187,6 +258,7 @@ registerSystem({
     const clear = () => {
       if (w.inside) {
         city.root.visible = false;
+        climb.reset();
         w.inside = false;
         if (state.port?.inside) p.portGround = ground;
         else delete p.portGround;
@@ -198,6 +270,8 @@ registerSystem({
     this.dispose = () => {
       stop();
       clear();
+      folk?.dispose();
+      village?.dispose();
       city?.dispose();
       gatesRoot.removeFromParent();
       hoop.dispose();

@@ -34,6 +34,19 @@ export function guidance(ctx) {
   }
   const run = state.route;
   if (state.wilds?.inside) {
+    const area = state.wilds;
+    if (area.climbing)
+      return [
+        area.name.toUpperCase(),
+        'W climb · S descend · E return to ground',
+      ];
+    if (area.deck)
+      return [
+        area.name.toUpperCase(),
+        'E to interact or descend · L to return',
+      ];
+    if (area.parcel?.village)
+      return ['THE SOUNDINGS', 'Walk to the ladder · Press E then hold W'];
     const { name, x, z, found } = state.wilds;
     return [
       'THE FOLD · ' + name.toUpperCase() + ' · ' + x + ' / ' + z,

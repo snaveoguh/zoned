@@ -529,6 +529,7 @@ registerSystem({
         }
       }
       if (!scoop && !pat && !swimming) comboPose(parts, model, ctx);
+      if(ctx.state.wilds?.climbing)climbPose(parts,ctx.state.wilds);
       if (ctx.state.lobby?.stage === 'climb') climbPose(parts, ctx.state.lobby);
     };
     this.dispose = () => {

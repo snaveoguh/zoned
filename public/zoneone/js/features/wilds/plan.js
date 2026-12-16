@@ -23,7 +23,13 @@ export function parcel(x, z) {
         best = d;
       }
     }
-  const open = r(0) < 0.24 || (x === 0 && z === -1);
+  const village = x % 8 === 0 && (z + 4) % 8 === 0;
+  const forest =
+    !village &&
+    Math.abs(x - Math.round(x / 8) * 8) <= 1 &&
+    Math.abs(z + 4 - Math.round((z + 4) / 8) * 8) <= 1;
+  if (forest || village) kind = 2;
+  const open = village || forest || r(0) < 0.24 || (x === 0 && z === -1);
   const plots = [];
   if (!open) {
     const split = r(1) < 0.54,
@@ -42,7 +48,7 @@ export function parcel(x, z) {
       });
     }
   }
-  return { kind, plots, seed: r(16) };
+  return { kind, plots, village, forest, seed: r(16) };
 }
 export function collide(pos, plots) {
   for (const b of plots) {

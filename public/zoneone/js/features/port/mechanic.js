@@ -233,7 +233,7 @@ function ratchet() {
       .translate(0, 0.09, -0.21),
   ]);
   const tool = new T.Mesh(g, chrome);
-  tool.position.set(0.18, 1.517, 0.71);
+  tool.position.set(0.36, 1.48, 0.67);
   tool.castShadow = tool.receiveShadow = true;
   return tool;
 }
@@ -325,6 +325,8 @@ export function mechanic(ctx, group) {
   mount.name = 'Quay engineer';
   mount.position.copy(portPoint(24, 8.93));
   mount.lookAt(portPoint(24, 8.22));
+  // Stand to the left of the casing so the player can see the engineer at the counter.
+  mount.translateX(-0.48);
   group.add(mount);
   let loading = false,
     disposed = false,
