@@ -21,11 +21,41 @@ module.exports = async ({ page, expect }) => {
     go(length - 0.5);
     if (!lobby.onInteract(ctx) || !ctx.state.lobby.inside) return 'entry';
     route.update(ctx, 0.05, ctx.time);
-    if (p.pos.distanceTo(CITY_CENTRE.clone().setY(76)) > 9)
-      return 'bridge clamp';
-    p.pos.z = CITY_CENTRE.z - 2.2;
-    if (!lobby.onInteract(ctx) || !ctx.state.lobby.complete) return 'terminal';
-    p.pos.z = CITY_CENTRE.z + 10.5;
+    const info = ctx.state.lobby;
+    const at = (x, z) => {
+      p.pos.x = CITY_CENTRE.x + x;
+      p.pos.z = CITY_CENTRE.z + z;
+    };
+    const tick = () => lobby.update(ctx, 0.05, ctx.time);
+    if (p.pos.y !== 76 || info.stage !== 'office') return 'office';
+    at(-4.8, 5.6);
+    p.crouch = 1;
+    tick();
+    if (!info.hidden) return 'hide';
+    p.crouch = 0;
+    at(0, 0);
+    tick();
+    if (!info.pursuit) return 'pursuit';
+    at(0, 10.7);
+    ctx.state.money = 2;
+    if (!lobby.onInteract(ctx) || !info.paid || ctx.state.money !== 0)
+      return 'gate';
+    at(0, -14);
+    if (!lobby.onInteract(ctx) || info.stage !== 'climb') return 'window';
+    for (let i = 0; i < 440 && info.stage === 'climb'; i++) {
+      p.keys.KeyW = true;
+      p.keys.KeyA = info.direction === 'A';
+      p.keys.KeyD = info.direction === 'D';
+      if (info.blocked) lobby.onKey(ctx, { code: 'KeyX' });
+      tick();
+    }
+    p.keys.KeyW = p.keys.KeyA = p.keys.KeyD = false;
+    if (info.stage !== 'roof' || p.pos.y !== 220 || !p.enabled) return 'climb';
+    at(0, -2.2);
+    if (!lobby.onInteract(ctx) || !info.complete) return 'archive';
+    at(0, -14);
+    if (!lobby.onInteract(ctx) || info.stage !== 'office') return 'down';
+    at(0, 15);
     if (
       !lobby.onInteract(ctx) ||
       ctx.state.lobby.inside ||
@@ -37,7 +67,7 @@ module.exports = async ({ page, expect }) => {
   });
   expect(
     result === 'ok',
-    'Take lift, find Nora’s transfer, return to Zone 1 · ' + result,
+    'Hide, pay, climb, read the record and return · ' + result,
   );
 };
 module.exports.system = 'lens-lobby';

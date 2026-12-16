@@ -104,7 +104,7 @@ registerSystem({
     }
     // Isolated link for art review. Normal runs always start at the flat.
     let preview =
-      ctx.params?.get('tour') === 'park' && ctx.params?.get('save') === '0';
+      ctx.params?.get('save') === '0' && ['park', 'lens'].includes(ctx.params?.get('tour'));
     const off = events.on('run:started', reset);
     const unpersist = ctx.run.persist('route', {
       get: () => ({
@@ -116,6 +116,7 @@ registerSystem({
       set(data) {
         const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0);
         if (!money.restore(data, state, earnings)) return;
+        if (state.lobby?.paid) state.money = Math.max(0, state.money - 2);
         if (
           Array.isArray(data.losses) &&
           data.losses.length === crowd.hostiles.length
@@ -262,9 +263,10 @@ registerSystem({
         crowd.tickWanted(dt);
         return;
       }
-      if (preview && ctx.run.active && p.enabled && state.awake) {
+      if (preview && ctx.run.active && (p.enabled || state.lobby?.inside) && state.awake) {
         preview = false;
-        for (let i = 0; i < 2; i++) {
+        const tower = ctx.params.get('tour') === 'lens';
+        for (let i = 0; i < (tower ? 4 : 2); i++) {
           for (const c of money.caches)
             if (c.s < gates[i] && c.s >= gates[i] - 19) money.take(c, state);
           if (money.pay(i, state)) road.setGate(i, true);
@@ -272,6 +274,12 @@ registerSystem({
         info.paid = money.paid;
         refresh();
         seen = true;
+        if (tower) {
+          info.arrived = true;
+          info.s = length;
+          panel.hidden = true;
+          return;
+        }
         p.pos.copy(point(1490));
         p.vel.set(0, 0, 0);
         p.yaw = 1.925;

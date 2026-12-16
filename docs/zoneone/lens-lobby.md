@@ -1,21 +1,22 @@
-# The Lens transfer archive
+# The Lens
 
-After paying all four tolls, follow the Zone 1 crossing to the gold lift. Press **B** to fold a bicycle, then **E** to enter. Follow the paired amber lights to the reader beneath the five rotating rings and press **E** to search the archive. The rings align, the room changes colour and the record confirms Nora's transfer to Zone 1. To leave, turn around and press **E** at the WEST EXIT sign. The standard interact button on a controller also works.
+Pay the four crossing patrols, step off your ride at the west reception and press **E**. The office has two routes.
 
-The lift connects the last walkable bridge plate to a bounded room inside the central podium at world elevation 76 m. The decorative facade farther down the colonnade remains in place. Travel between the two stops is instant. This is a playable clue about Nora. The rescue and the rest of the tower remain unfinished.
+- Walk to the centre turnstile and press **E** to spend 2 CR on a pass. It lasts for the run.
+- Take the open aisle on the left for free. The white ushers chase unpaid visitors. Hold **C** close to either side of a desk to hide. If caught, you return to reception with your credits intact.
 
-## Integration
+Press **E** at the far window. Hold **W** and the indicated **A** or **D** to follow the facade grips. The top-right indicator shows metres climbed out of 144. At three points an Eye pauses progress. Tap **X** to phase it out for four seconds, then continue climbing. **E** cancels the climb.
 
-The system ID is `lens-lobby`. Its state lives at `ctx.state.lobby`. The `inside` and `complete` flags participate in the run's single resume. A new run clears both flags. The first successful search per run emits `lens:record`. Searching again rereads the same record. No credits or additional saves are created. The exterior route stops constraining the player inside. Use `?off=lens-lobby` for comparison.
+On the roof, walk to the central terminal and press **E** to read Nora’s transfer record. Return to the edge where you arrived and press **E** to descend. The office door behind reception returns to the crossing.
 
-The feature adds about 14 KB of JavaScript and no downloaded assets. The room uses one instanced architectural mesh, three generated signs including the one outside, five torus meshes and a central sphere. The room and exterior signage are mutually exclusive. Lighting and the reflection of the optic are approximations in the local material, using the regular engine post chain. The room is outside the apartment's GI volume.
+## Scope and integration
 
-## Sources and review
+The west reception and the descent use instant scene transitions. The exterior climb follows a scripted path with directional input. It has no free climbing, falls or simulated grip physics. The roof at 220 m is a playable archive terrace. The interior floors above reception are scenery. The transfer clue leaves the rescue unresolved.
 
-The fluted piers, brass archive banks, orbital indicator, signs, terminal, effect and sound cues are original procedural work. The shader reuses the existing CC0 [worn concrete texture by Poly Haven](https://polyhaven.com/a/concrete_floor_worn_001). Nora's name, occupation and transfer are from the project story bible.
+The system creates the office and ascent geometry on first entry. It shares the scene, controls, post chain and collision list. The office uses local lighting outside the apartment probes. The climb owns a named movement lock and consumes the existing X pulse input only during ascent. The route restores the paid fee after rebuilding the balance. The lobby remembers the current stage, height, pass and record during the single resume. The first successful search emits `lens:record`.
 
-[Approach](shots/lens-lobby/door.png) · [Chamber](shots/lens-lobby/lobby.png) · [Transfer record](shots/lens-lobby/record.png)
+Inspect the office with `?gi=fast&wake=0&tour=lens&save=0`. Append `&deck=climb` or `&deck=roof` for the facade or archive. The tour opens the crossing gates and supplies two credits. Ordinary runs still begin at home. The Lens browser check covers reception, hiding, pursuit, payment, the climb and the return. Node tests cover the station boundaries, direction changes and three Eye encounters at 20, 60 and 144 Hz.
 
-The captures use HUD-free, fixed review cameras in Chromium at 1920 × 1080 with fast GI and low quality. The browser check in `scripts/zoneone/checks/lens-lobby.cjs` pays each toll using salvage and tests entry, the reader and return. The Node tests in `scripts/zoneone/tests/lens-lobby.mjs` cover the lift boundaries and reader range.
+## Sources
 
-The apartment smoke profile rounded the idle lobby update to 0.000 ms. With the player inside, 8,000 calls to the animation update in headless Chromium averaged 0.00185 ms each. This only measures the feature's CPU work and excludes rendering.
+Reception signs, gates, offices, screens, ushers, skyline, terrace, Eyes, animation and sound cues are original procedural work. Office staff use the project’s original worker rig and generated wardrobe. The signage reuses the fictional script from the billboard system. The office shader uses the existing CC0 [worn concrete by Poly Haven](https://polyhaven.com/a/concrete_floor_worn_001). Nora’s name, occupation and transfer come from the project story bible.
