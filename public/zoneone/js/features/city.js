@@ -167,7 +167,11 @@ function populate(ctx, root, night) {
   const district = estate().filter(([x, z, w, d, h]) => {
     if (x <= 0 && h >= 37 && Math.abs((x + .3)*.346 + (z - 7)*.938) <= .5*(w*.346 + d*.938) + 39)
       return false;
-    return accessDistance(x, z) > Math.hypot(w, d) * 0.5 + 14;
+    const radius = Math.hypot(w, d) * 0.5;
+    // Keep the Salt Quay waterfront and its eastern causeway clear.
+    if (Math.abs(Math.hypot(x - 640, z - 650) - 360) < radius + 35) return false;
+    if (x + radius > 1000 && Math.abs(z - 650) < radius + 14) return false;
+    return accessDistance(x, z) > radius + 14;
   });
   works(root, district, night, clock);
   district.forEach(([x, z, w, d, h], i) => {
