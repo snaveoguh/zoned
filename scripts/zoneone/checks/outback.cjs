@@ -25,6 +25,11 @@ module.exports = async ({ page, expect }) => {
     });
     const job =
       visit(3.3, -23) && area.onInteract(ctx) && state.trailTrade.first === 1;
+    const drink =
+      visit(9, -23.25)?.includes('HOUSE BREW') && area.onInteract(ctx);
+    const rumour = area.onInteract(ctx) && state.outback.stub === 1;
+    const clue =
+      visit(-4.1, -29.8) && area.onInteract(ctx) && state.outback.stub === 2;
     const gate = visit(5, -260);
     area.onInteract(ctx);
     return {
@@ -32,6 +37,7 @@ module.exports = async ({ page, expect }) => {
       drop,
       open,
       job,
+      tavern: !!(drink && rumour && clue),
       gate,
       entered: state.wilds.inside && !state.outback.active,
     };
@@ -44,6 +50,7 @@ module.exports = async ({ page, expect }) => {
       drop[2] &&
       open &&
       job &&
+      result.tavern &&
       gate?.includes('SUN GATE') &&
       entered,
     'Kilima landing, open terrain, delivery and Fold entry ' +

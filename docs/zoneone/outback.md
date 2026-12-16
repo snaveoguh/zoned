@@ -36,3 +36,11 @@ The golden sky has moving cloud bands, a ringed eclipse and drifting dust. The l
 In the Fold, port and route shops, the irregular wall or concrete surface mixes two different orientations and frequencies of one scan. This costs one extra texture fetch on those surfaces. The blend reduces regular tiling. It does not guarantee uniqueness. [Heitz and Neyret, 2018](https://eheitzresearch.wordpress.com/722-2/) describe a higher quality histogram-preserving method for stochastic natural materials. That would be appropriate to test on rock and sand. Use authored designs for structured work like signs and weaving.
 
 The most visible remaining issues are simplified tree silhouettes, reused shop and house layouts and sparse human activity between stops. For a future comparison, capture the walk from Imani to the well at eye height, including one detour behind the houses. Check for repeated marks, clipping, contact shadows, readable routes and whether the residents have a reason to cross paths.
+
+## After rain
+
+The default village now uses blue-hour lighting. Append `&city=golden` for dry fields and the earlier warm light. Follow the two illuminated pictograms from the roof. These are original drawings made with canvas paths. Instanced cables and lanterns connect them. The towers north of the ridge are distant scenery. Use the Sun Gate for the playable Fold.
+
+Wet patches project the market and streetlight colours according to the camera angle, with gravel breaking the streaks. This approximation does not reflect moving actors. The skyline takes one instanced draw. The neon uses four more. Steam and contact shading add two batches. The local lights affect nearby physical materials. Actual GPU cost needs measuring on a player's machine.
+
+Press / for controls and telemetry. The default HUD leaves the objective and interaction key in view. M opens the map. Press E at the bar for a drink and E again for Rafi's lead. Cross to the first wind pump on the west and press E at the glowing paper. The stub confirms a detail of Nora's transfer and survives a run resume. It does not count as a railway witness.

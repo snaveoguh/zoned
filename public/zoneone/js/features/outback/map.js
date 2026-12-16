@@ -69,14 +69,16 @@ export function valleyMap(panel, huts) {
     panel.querySelector('footer').textContent =
       t.chase === 1
         ? 'Follow the red signal. E to take back your purse.'
-        : t.first === 0
-          ? 'Imani needs a runner. Or head straight for the brass sun.'
-          : t.first === 1
-            ? 'Take the filter to Sal at the wells.'
-            : t.second === 0
-              ? 'Ask Sal for the letters.'
-              : t.second === 1
-                ? 'Bring the letters to Nori near Sun Gate.'
-                : 'Press E under the brass sun to enter the Fold.';
+        : state.outback?.stub === 1
+          ? 'Look under the wind pump west of the bar for the ferry stub.'
+          : t.first === 0
+            ? 'Imani needs a runner. Or head straight for the brass sun.'
+            : t.first === 1
+              ? 'Take the filter to Sal at the wells.'
+              : t.second === 0
+                ? 'Ask Sal for the letters.'
+                : t.second === 1
+                  ? 'Bring the letters to Nori near Sun Gate.'
+                  : 'Press E under the brass sun to enter the Fold.';
   };
 }

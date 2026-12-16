@@ -4,6 +4,7 @@ import * as T from 'three';
 // eclipsed satellite above the observatory. Noise is sampled from the
 // existing concrete map so the cloud layers need no new texture downloads.
 export function air(ctx, root) {
+  const dusk = ctx.state.outback.dusk;
   const clock = { value: 0 };
   const sky = new T.Mesh(
     new T.SphereGeometry(720, 32, 20),
@@ -11,10 +12,14 @@ export function air(ctx, root) {
       side: T.BackSide,
       depthWrite: false,
       depthTest: true,
-      uniforms: { clock, grain: { value: ctx.mats.floorConc.map } },
+      uniforms: {
+        dusk: { value: dusk },
+        clock,
+        grain: { value: ctx.mats.floorConc.map },
+      },
       vertexShader: `varying vec3 ray;
     void main(){ray=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
-      fragmentShader: `varying vec3 ray;uniform float clock;uniform sampler2D grain;
+      fragmentShader: `varying vec3 ray;uniform bool dusk;uniform float clock;uniform sampler2D grain;
     float hash(vec2 p){vec3 d=fract(p.xyx*vec3(.113,.117,.097));d+=dot(d,d.yzx+33.33);return fract((d.x+d.y)*d.z);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -34,6 +39,18 @@ export function air(ctx, root) {
       float cloud=smoothstep(.42,.7,v)*smoothstep(.01,.16,y);
       c=mix(c,mix(vec3(2.55,1.43,.79),vec3(.43,.33,.36),smoothstep(.51,.77,v)),cloud*.87);
       c+=vec3(8.,4.,1.3)*exp(-r*19.)+vec3(18.,11.,5.)*(1.-smoothstep(.023,.026,r));
+      if(dusk){
+        vec3 night=mix(vec3(.18,.09,.127),vec3(.007,.019,.057),smoothstep(.005,.38,y));
+        float reflection=pow(max(dot(d,normalize(vec3(-.27,.08,-1.))),0.),13.);
+        night+=reflection*vec3(.049,.094,.15);
+        float limb=abs(m-.103);
+        night+=vec3(.036,.18,.26)*exp(-limb*16.);
+        night=mix(night,vec3(.009,.015,.034)+.033*texture2D(grain,d.xy*2.).rgb,1.-smoothstep(.101,.103,m));
+        night+=vec3(.62,1.97,2.54)*(1.-smoothstep(.0004,.0019,limb));
+        night+=vec3(.14,.38,.72)*step(.998,hash(floor(d.xy*380.)))*smoothstep(.21,.6,y);
+        vec3 vapour=mix(vec3(.175,.096,.15),vec3(.017,.036,.072),smoothstep(.4,.66,v));
+        c=mix(night,vapour,cloud*.93);
+      }
       gl_FragColor=vec4(c,1.);
     }`,
     }),
@@ -70,7 +87,26 @@ export function air(ctx, root) {
   const { sun } = ctx,
     origin = sun.target.position.clone(),
     offset = sun.position.clone().sub(origin);
+  const power = sun.intensity,
+    tint = sun.color.clone(),
+    ev = ctx.post.ev;
+  if (dusk) {
+    for (const [x, y, z, col, energy] of [
+      [1.7, 2.69, -21.82, 0x17edff, 10],
+      [8.9, 2.93, -21.12, 0xff1361, 17],
+      [9, 2.32, -24, 0xff993e, 7],
+    ]) {
+      const light = new T.PointLight(col, energy, 7, 1.7);
+      light.position.set(x, y, z);
+      root.add(light);
+    }
+  }
   const home = () => {
+    if (dusk) {
+      sun.intensity = power;
+      sun.color.copy(tint);
+      ctx.post.ev = ev;
+    }
     sun.target.position.copy(origin);
     sun.position.copy(origin).add(offset);
   };
@@ -83,6 +119,11 @@ export function air(ctx, root) {
       flecks.visible =
         sky.visible && (p.x < -0.4 || p.x > 13.4 || p.z < -0.4 || p.z > 9.4);
       if (flecks.visible) {
+        if (dusk) {
+          sun.intensity = power * 0.128;
+          sun.color.setRGB(0.42, 0.63, 1);
+          ctx.post.ev = -1.05;
+        }
         sun.target.position.set(Math.round(p.x), origin.y, Math.round(p.z));
         sun.position.copy(sun.target.position).add(offset);
       } else home();

@@ -1,3 +1,6 @@
+import { steam } from './outback/steam.js';
+import { neon } from './outback/neon.js';
+import { horizon } from './outback/horizon.js';
 import { air } from './outback/air.js';
 import { hounds } from './outback/hounds.js';
 import { patrons } from './outback/patrons.js';
@@ -24,7 +27,14 @@ registerSystem({
     const valley = trail(ctx, root),
       village = settlement(ctx, root);
     const trade = encounters(ctx, root);
-    const area = (state.outback = { active: true, huts: village.huts });
+    const area = (state.outback = {
+      active: true,
+      dusk: !params.has('city'),
+      huts: village.huts,
+    });
+    const vapour = area.dusk ? steam(ctx, root) : null;
+    const skyline = horizon(ctx, root),
+      signs = area.dusk ? neon(ctx, root) : null;
     const weather = air(ctx, root),
       bar = patrons(ctx, root),
       pack = hounds(ctx, root);
@@ -145,10 +155,13 @@ registerSystem({
       village.update(dt, time);
       trade.update(dt, time);
       weather.update(time);
+      skyline.update(dt, time);
+      signs?.update(dt, time);
       bar.update(dt, time);
       area.fall = Math.max(0, area.fall - dt);
       recovery = Math.max(0, recovery - dt);
       pack.update(dt, time);
+      vapour?.update(time);
       if (state.tipsy > 0 && !area.fall) {
         const power = Math.min(1, 15 - state.tipsy, state.tipsy / 3);
         if (!reduced) {
@@ -165,6 +178,9 @@ registerSystem({
       pack.dispose();
       bar.dispose();
       weather.dispose();
+      signs?.dispose();
+      vapour?.dispose();
+      skyline.dispose();
       trade.dispose();
       village.dispose();
       valley.dispose();

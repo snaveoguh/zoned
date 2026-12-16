@@ -34,7 +34,7 @@ export function settlement(ctx, root) {
   const mat = new T.ShaderMaterial({
     side: T.DoubleSide,
     uniforms: {
-      time: { value: 0 },
+      time: { value: 0 }, dusk:{value:!ctx.params.has("city")},
       reeds: { value: reeds },
       wall: { value: ctx.mats.wallPaint.map },
       rust: { value: ctx.mats.rust.map },
@@ -66,6 +66,7 @@ export function settlement(ctx, root) {
  varying vec2 st;varying vec3 n,loc,col;flat varying float k;
  flat varying vec3 roof;
  varying vec3 span;
+ uniform bool dusk;
  uniform sampler2D reeds,wall,rust,grainMap,plaster,relief;
 
  // World-anchored erosion breaks the repeated scans across neighbouring plots.
@@ -198,7 +199,19 @@ export function settlement(ctx, root) {
   float glow=max(0.,1.-dot(lampVec,lampVec)*.14);
   c+=glow*glow*(c+.07)*vec3(1.26,.49,.105);
   float f=1.-exp(-.004*max(0.,1./gl_FragCoord.w-15.));
-  gl_FragColor=vec4(mix(c*ao*light,vec3(.52,.415,.308),f),1.);
+  vec3 rgb=c*ao*light;
+  vec3 mist=vec3(.52,.415,.308);
+  if(dusk){
+    vec3 neon=vec3(.061,.107,.217);
+    vec3 poolA=loc-vec3(1.3,2.9,-22.4),poolB=loc-vec3(9.,3.,-21.25);
+    neon+=vec3(.012,1.42,1.97)/(1.+.46*dot(poolA,poolA));
+    neon+=vec3(2.38,.021,.34)/(1.+.44*dot(poolB,poolB));
+    neon+=vec3(1.55,.58,.16)*glow;
+    rgb=rgb*neon+max(col-vec3(.95),vec3(0.))+.038*neon*ao;
+    if(roof.x>0. && col.r>.95 && col.g>.27 && col.b<.16) rgb+=vec3(1.6,.38,.045);
+    mist=vec3(.046,.075,.132);
+  }
+  gl_FragColor=vec4(mix(rgb,mist,f),1.);
  }`,
   });
   const group = new T.Group();
