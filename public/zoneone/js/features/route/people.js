@@ -54,7 +54,7 @@ export function population() {
 export function people(ctx, root) {
   const state = ctx.state,
     p = ctx.player;
-  let actors, cooldown, quiet, deadline;
+  let actors, cooldown, quiet, deadline, focus;
   const batches = [];
   function batch(geo, mat, capacity) {
     const b = new T.InstancedMesh(geo, mat, capacity);
@@ -294,6 +294,7 @@ export function people(ctx, root) {
         hostiles.push(a);
       }
     }
+    focus = null;
     cooldown = quiet = deadline = 0;
     wanted(0);
     for (const b of batches) b.count = 0;
@@ -382,15 +383,29 @@ export function people(ctx, root) {
     ctx.hud.toast(typeof spoken === 'string' ? spoken : line, 3700);
     return true;
   }
-  function attack() {
+  function attack(beat = 1) {
+    if (beat === 1) focus = null;
     if (cooldown > 0) return false;
     const target = nearest();
+    // Never redirect a buffered follow-up into a bystander.
+    if (beat === 1) focus = target;
+    else if (target !== focus) return false;
     if (!target) return false;
     const { s } = coords(p.pos);
-    cooldown = 0.58;
+    cooldown = 0.24;
     quiet = 14;
-    if (target.active) target.stun = 3;
-    else wanted(state.wanted + (target.guard ? 2 : 1));
+    const hostile = target.active;
+    const counter = hostile && target.contact >= 0.2;
+    if (hostile) {
+      // Break an attempted theft. A timed counter or finisher ends pursuit.
+      target.contact = 0;
+      if (counter || target.loot || beat === 3) target.stun = 3;
+      else {
+        target.stagger = 0.32;
+        target.push = Math.sign(target.s - s) || 1;
+      }
+    } else if (!target.stun) wanted(state.wanted + (target.guard ? 2 : 1));
+    else return false;
     target.recoil = 1;
     for (const a of actors) if (Math.abs(a.s - s) < 16) a.alarm = 4.2;
     const id = target.voice ?? actors.indexOf(target);
@@ -404,6 +419,10 @@ export function people(ctx, root) {
       stars: state.wanted,
     });
     ctx.sound.burst(154, 1, 0.137, 0.42);
+    if (hostile) {
+      ctx.hud.toast(counter ? 'COUNTER' : beat === 3 ? 'BREAKAWAY' : 'PURSUIT INTERRUPTED', 900);
+      return true;
+    }
     const report = target.guard ? 'SENTRY ALERT' : 'ASSAULT REPORTED';
     const reaction = state.voices?.subtitle?.(id);
     ctx.hud.toast(reaction ? report + ' · ' + reaction : report, 2600);
@@ -434,7 +453,10 @@ export function people(ctx, root) {
       }
       const prev = a.s;
       if (a.pos) {
-        if (ctx.run.active && dt > 0)
+        if (ctx.run.active && dt > 0 && a.stagger > 0 && !a.stun) {
+          a.s = clamp(a.s + a.push * Math.min(dt, a.stagger) * 2.1, a.low, a.high);
+          a.stagger = Math.max(0, a.stagger - dt);
+        } else if (ctx.run.active && dt > 0)
           pursue(
             a,
             Math.abs(p.pos.y - streetY(p.pos)) < 1.75 ? s : -500,

@@ -1,3 +1,4 @@
+import { chain } from './player/combo.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import {
@@ -62,9 +63,11 @@ registerSystem({
     const road = buildPath(ctx, root),
       district = districts(ctx, root),
       crowd = people(ctx, root);
+    const combo = chain((beat) => crowd.attack(beat));
     const money = economy(gates),
       refresh = salvage(money.caches, root);
     const info = (state.route = {
+      combo: combo.state,
       s: 0,
       paid: 0,
       arrived: false,
@@ -83,6 +86,7 @@ registerSystem({
     function reset() {
       speech.stop();
       money.reset();
+      combo.reset();
       refresh();
       seen = false;
       info.arrived = false;
@@ -223,9 +227,20 @@ registerSystem({
       } else return crowd.interact();
       return true;
     };
-    this.onKey = (_, e) =>
-      e.code === 'KeyQ' && !e.repeat && here() && crowd.attack();
+    const free = () => ctx.run.active && !ctx.run.dying && here() &&
+      p.grounded && !p.vehicle && !p.bicycle && !state.parkour?.move &&
+      !state.lobby?.inside && !state.hud.paused &&
+      !['drink', 'pet'].includes(state.worker?.action);
+    this.onKey = (_, e) => {
+      if (e.code !== 'KeyQ' || e.repeat || !free()) return false;
+      combo.press();
+      return true;
+    };
     this.update = (_, dt, time) => {
+      if (combo.state.beat) {
+        if (free()) combo.advance(dt);
+        else combo.reset();
+      }
       if (preview && ctx.run.active && p.enabled && state.awake) {
         preview = false;
         for (let i = 0; i < 2; i++) {
