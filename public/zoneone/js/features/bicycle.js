@@ -48,7 +48,9 @@ registerSystem({
           'W pedal · Shift sprint · A / D steer · S brake · B dismount',
           4300,
         );
-      } else ctx.hud.toast('Stand in the middle of the bridge to ride', 2100);
+      } else ctx.hud.toast(ctx.state.wilds?.inside
+        ? 'Stand on foot to unfold the bicycle'
+        : 'Stand in the middle of the bridge to ride', 2100);
       return true;
     };
     this.update = () => {
@@ -65,7 +67,7 @@ registerSystem({
           if (spine && p.mode === 'tp') model.draw(b, p, spine);
           else model.root.visible = false;
         }
-        if (!hinted && b.canRide() && ctx.state.route.s > 18) {
+        if (!hinted && !ctx.state.wilds?.inside && b.canRide() && ctx.state.route.s > 18) {
           ctx.hud.toast('B · Ride a bicycle along the crossing', 3400);
           hinted = true;
         }

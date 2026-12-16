@@ -31,6 +31,11 @@ export function drive(ctx) {
     brake: false,
     stand: 0,
     canRide() {
+      if (
+        !ctx.run.active || ctx.run.dying || !p.enabled || !p.grounded ||
+        ctx.state.parkour?.move || p.swimming || p.skate || p.vehicle
+      ) return false;
+      if (ctx.state.wilds?.inside) return Math.abs(p.pos.y - 3) < 0.08;
       const { s, lateral } = coords(p.pos);
       if (isQuarter(s)) {
         const target = quarterClamp(s, lateral);
@@ -38,13 +43,7 @@ export function drive(ctx) {
           return false;
       }
       return (
-        ctx.run.active &&
-        !ctx.run.dying &&
         !!ctx.state.route &&
-        p.enabled &&
-        p.grounded &&
-        !ctx.state.parkour?.move &&
-        !p.swimming &&
         Math.abs(p.pos.y - streetY(p.pos)) < 0.08 &&
         s >= 5 &&
         s <= stop() + 0.7 &&
@@ -57,6 +56,7 @@ export function drive(ctx) {
       this.progress = 0;
       this.direction = 1;
       this.heading = p.yaw;
+      this.pitch = 0;
       this.speed = this.roll = this.steer = this.spin = this.phase = 0;
       this.brake = false;
       this.stand = 0;
@@ -74,12 +74,13 @@ export function drive(ctx) {
     },
     tick(dt, gp) {
       const k = p.keys;
+      const open = ctx.state.wilds?.inside;
       if (
         !p.enabled ||
         !ctx.run.active ||
         ctx.run.dying ||
-        !ctx.state.route ||
-        Math.abs(p.pos.y - streetY(p.pos)) > 0.12
+        (!open && !ctx.state.route) ||
+        Math.abs(p.pos.y - (open ? 3 : streetY(p.pos))) > 0.12
       ) {
         this.dismount();
         return;
@@ -139,15 +140,26 @@ export function drive(ctx) {
       this.speed = clamp(this.speed + dt * accel, 0, 11);
       const dx = -Math.sin(this.heading),
         dz = -Math.cos(this.heading);
-      const prev = coords(p.pos),
-        travel = this.speed * dt;
-      const ds = dx * axis.x + dz * axis.z,
-        dl = dx * side.x + dz * side.z;
-      let s = clamp(prev.s + ds * travel, 4.8, stop()),
-        margin = lane(s),
-        x = clamp(prev.lateral + dl * travel, -margin, margin);
-      if (isQuarter(s)) ({ s, lateral: x } = quarterClamp(s, x));
-      const moved = Math.hypot(s - prev.s, x - prev.lateral);
+      const travel = this.speed * dt;
+      let moved = travel;
+      if (open) {
+        // Keep full world-space direction outside the crossing's lane network.
+        p.pos.x += dx * travel;
+        p.pos.z += dz * travel;
+        p.pos.y = 3;
+        this.pitch = 0;
+      } else {
+        const prev = coords(p.pos);
+        const ds = dx * axis.x + dz * axis.z,
+          dl = dx * side.x + dz * side.z;
+        let s = clamp(prev.s + ds * travel, 4.8, stop()),
+          margin = lane(s),
+          x = clamp(prev.lateral + dl * travel, -margin, margin);
+        if (isQuarter(s)) ({ s, lateral: x } = quarterClamp(s, x));
+        moved = Math.hypot(s - prev.s, x - prev.lateral);
+        p.pos.copy(point(s, x));
+        this.pitch = grade(s, x, ds, dl, 0.51);
+      }
       if (moved + 0.0001 < travel) this.speed = moved < 1e-6 ? 0 : moved / dt;
       const goal = sprint ? clamp(this.speed / 1.7, 0, 1) : 0;
       this.stand += (goal - this.stand) * (1 - Math.exp(-dt * 8));
@@ -160,8 +172,6 @@ export function drive(ctx) {
               (9.4 + 1.5 * this.stand) * dt,
             )) %
           (2 * Math.PI);
-      p.pos.copy(point(s, x));
-      this.pitch = grade(s, x, ds, dl, 0.51);
       p.speed = this.speed;
       p.vel.set(dx * p.speed, 0, dz * p.speed);
       p.grounded = true;

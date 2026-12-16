@@ -15,6 +15,7 @@ registerSystem({
     let board;
     const q = p.pos.clone();
     const slope = (yaw) => {
+      if (state.wilds?.inside) return 0;
       const h = streetY(p.pos);
       q.copy(p.pos);
       q.x -= 0.45 * Math.sin(yaw);
@@ -63,7 +64,8 @@ registerSystem({
         if (p.grounded) stop();
         return true;
       }
-      const { s: along } = coords(p.pos);
+      const open = state.wilds?.inside;
+      const along = open ? 0 : coords(p.pos).s;
       if (
         !p.grounded ||
         p.bicycle ||
@@ -71,11 +73,10 @@ registerSystem({
         state.parkour?.move ||
         state.grapple?.active ||
         state.lobby?.inside ||
-        along < 4 ||
-        along > length ||
-        Math.abs(p.pos.y - streetY(p.pos)) > 0.35
+        (!open && (along < 4 || along > length)) ||
+        Math.abs(p.pos.y - (open ? 3 : streetY(p.pos))) > 0.35
       ) {
-        hud.toast('Stand on the crossing on foot to skate', 1900);
+        hud.toast(open ? 'Stand on foot to skate' : 'Stand on the crossing on foot to skate', 1900);
         return true;
       }
       board ??= deck(ctx);
@@ -111,8 +112,9 @@ registerSystem({
         p.bicycle ||
         p.swimming ||
         state.lobby?.inside ||
-        p.pos.y < streetY(p.pos) - 0.65 ||
-        coords(p.pos).s < 2
+        (state.wilds?.inside
+          ? p.pos.y < 2.35
+          : p.pos.y < streetY(p.pos) - 0.65 || coords(p.pos).s < 2)
       ) {
         stop();
         return;
