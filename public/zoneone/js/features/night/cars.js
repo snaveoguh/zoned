@@ -16,23 +16,49 @@ function lacquer() {
     uniforms: { clock: { value: 0 } },
     vertexShader: `
       attribute vec3 tone;
-      attribute float finish;
+      attribute float finish, axle;
+      attribute vec3 motion;
+      attribute vec4 travel;
       varying vec3 L,P,N,base,dye,eye;
-      varying float f;
+      varying float f, brake;
       void main(){
         L=position;
         mat3 m=mat3(instanceMatrix);
         vec3 denom=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
-        N=m*(normal/denom);
-        f=finish; base=tone; dye=instanceColor;
-        P=(instanceMatrix*vec4(position,1.)).xyz;
+        vec3 local=position,n=normal;
+        float lift=0.;
+        if(abs(axle)>1.){
+          // Turn the spoke pattern around the wheel centre before applying
+          // steering. Both transformations are in coupe-local coordinates.
+          vec3 hub=vec3(sign(position.x)*.715,.318,axle);
+          local-=hub;
+          float c=cos(motion.x),s=sin(motion.x);
+          mat2 spin=mat2(c,s,-s,c);
+          local.yz=spin*local.yz;
+          n.yz=spin*n.yz;
+          if(axle>0.){
+            c=cos(motion.y);s=sin(motion.y);
+            mat2 steer=mat2(c,-s,s,c);
+            local.xz=steer*local.xz;
+            n.xz=steer*n.xz;
+          }
+          local+=hub;
+          vec2 pair=axle>0.?travel.zw:travel.xy;
+          lift=position.x>0.?pair.y:pair.x;
+        }else{
+          n+=vec3(position.x*.09,0.,position.z*.049)*max(0.,n.y);
+        }
+        N=m*(n/denom);
+        f=finish; base=tone; dye=instanceColor; brake=motion.z;
+        P=(instanceMatrix*vec4(local,1.)).xyz;
+        P.y+=lift;
         vec4 w=modelMatrix*vec4(P,1.);
         eye=cameraPosition-w.xyz;
         gl_Position=projectionMatrix*viewMatrix*w;
       }`,
     fragmentShader: `
       varying vec3 L,P,N,base,dye,eye;
-      varying float f;
+      varying float f, brake;
       uniform float clock;
       const vec3 pink=vec3(1.,.032,.23), cyan=vec3(.032,.69,1.);
       float bar(float d,float halfWidth){
@@ -63,8 +89,6 @@ function lacquer() {
       }
       void main(){
         vec3 v=normalize(eye), n=normalize(N);
-        // Keep a soft crown in the glass and bonnet reflections.
-        n=normalize(n+vec3(-L.z*.049,0.,L.x*.09)*max(0.,n.y));
         vec3 refl=radiance(reflect(-v,n));
         float rim=pow(clamp(1.-abs(dot(v,n)),0.,1.),3.);
         float ambient=.13+.43*max(n.y,0.)+.2*abs(n.z);
@@ -93,8 +117,10 @@ function lacquer() {
         rgb*=smoothstep(-.07,.24,P.y);
         if(f>3.5){
           rgb=base*1.25;
-          if(L.z<0. && L.y>.6)
-            rgb*=.64+.36*cos(L.x*6.-clock*1.6);
+          if(L.z< -1.5 && base.g<.1){
+            float sweep=.64+.36*cos(L.x*6.-clock*1.6);
+            rgb*=mix(L.y>.6?sweep:.66,2.35,brake);
+          }
         }
         gl_FragColor=vec4(mix(rgb,vec3(.079,.10,.14),smoothstep(21.,118.,length(eye))),1.);
       }`,
@@ -106,13 +132,17 @@ function lightPool() {
     transparent: true,
     depthWrite: false,
     vertexShader: `
+      attribute vec3 motion;
       varying vec2 q;
+      varying float brake;
       void main(){
+        brake=motion.z;
         q=position.xy;
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position.x,.005,position.y,1.);
       }`,
     fragmentShader: `
       varying vec2 q;
+      varying float brake;
       void main(){
         vec2 d=abs(q);
         float shadow=(1.-smoothstep(.71,1.25,d.x))*(1.-smoothstep(1.52,2.36,d.y));
@@ -121,7 +151,7 @@ function lightPool() {
         float front=smoothstep(1.55,2.1,q.y)*(1.-smoothstep(2.,6.,q.y));
         float back=smoothstep(1.8,2.18,-q.y)*(1.-smoothstep(2.,3.4,-q.y));
         float halo=exp(-beam*beam*5.);
-        vec3 light=vec3(.22,.54,.79)*front*halo+vec3(.96,.017,.022)*back*halo;
+        vec3 light=vec3(.22,.54,.79)*front*halo+vec3(.96,.017,.022)*back*halo*(.64+1.42*brake);
         light+=vec3(.22,.021,.007)*side*shadow;
         float opacity=.93*shadow+.6*halo*(front+back);
         gl_FragColor=vec4(light,clamp(opacity,0.,1.));
@@ -155,53 +185,118 @@ function glare() {
   });
 }
 
-export function cars(ctx, root) {
-  const body = new T.InstancedMesh(coupe(), lacquer(), bays.length);
+const colors = [
+  ...bays.map((b) => b[3]),
+  0x6b3982,
+  0xc0c8cf,
+  0x0d5776,
+  0xdf5917,
+];
+
+export function cars(ctx, root, fleet) {
+  const vehicles =
+    fleet ?? bays.map(([x, z, dir]) => ({ x, z, yaw: (dir * Math.PI) / 2 }));
+  const count = vehicles.length;
+  const body = new T.InstancedMesh(coupe(), lacquer(), count);
   const lamps = new T.InstancedMesh(
     new T.PlaneGeometry(2.36, 1.43),
     glare(),
-    bays.length * 4,
+    count * 4,
   );
   const asphalt = new T.InstancedMesh(
     new T.PlaneGeometry(3, 12),
     lightPool(),
-    bays.length,
+    count,
   );
-  const pose = new T.Object3D();
-  bays.forEach(([x, z, dir, paint], i) => {
-    pose.position.set(x, 0.037, z);
-    pose.rotation.y = (dir * Math.PI) / 2;
-    pose.scale.set(1.18, 1.08, 1.14);
-    pose.updateMatrix();
-    body.setMatrixAt(i, pose.matrix);
-    body.setColorAt(i, new T.Color(paint));
-    asphalt.setMatrixAt(i, pose.matrix);
-    let j = i * 4;
-    for (const front of [true, false])
-      for (const side of [-1, 1]) {
-        const local = new T.Matrix4().makeTranslation(
-          side * 0.52,
-          front ? 0.49 : 0.56,
-          front ? 1.94 : -1.94,
-        );
-        lamps.setMatrixAt(j, local.premultiply(pose.matrix));
-        lamps.setColorAt(
-          j++,
-          front
-            ? new T.Color(1.11, 1.46, 1.8)
-            : new T.Color(1.35, 0.027, 0.009),
-        );
-      }
+  const dynamic = (n) =>
+    new T.InstancedBufferAttribute(new Float32Array(n * count), n).setUsage(
+      T.DynamicDrawUsage,
+    );
+  const motion = dynamic(3),
+    travel = dynamic(4);
+  body.geometry.setAttribute('motion', motion);
+  body.geometry.setAttribute('travel', travel);
+  asphalt.geometry.setAttribute('motion', motion);
+  const pose = new T.Object3D(),
+    local = new T.Matrix4();
+  pose.scale.set(1.18, 1.08, 1.14);
+  const white = new T.Color(1.11, 1.46, 1.8),
+    tail = new T.Color(0.94, 0.019, 0.006),
+    bright = new T.Color(3.65, 0.12, 0.042);
+  const bounds = vehicles.map((car, i) => {
+    body.setColorAt(i, new T.Color(colors[i % colors.length]));
+    return { x: car.x, z: car.z, w: 4.56, d: 2.08, h: 1.32 };
   });
   const meshes = [body, lamps, asphalt];
   for (const m of meshes) {
     m.layers.set(ctx.layers.EXTERIOR);
+    // A moving batch can leave its initially computed culling sphere.
+    m.frustumCulled = false;
+    m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     root.add(m);
   }
+  function sync() {
+    for (let i = 0; i < count; i++) {
+      const {
+        x,
+        z,
+        yaw,
+        y = 0,
+        pitch = 0,
+        roll = 0,
+        spin = 0,
+        steer = 0,
+        braking,
+        wheels,
+      } = vehicles[i];
+      // Ground spill follows heading, without inheriting the sprung body's
+      // pitch or roll which would slice the pools through the pavement.
+      pose.position.set(x, 0.037, z);
+      pose.rotation.set(0, yaw, 0, 'YXZ');
+      pose.updateMatrix();
+      asphalt.setMatrixAt(i, pose.matrix);
+      pose.position.y += y;
+      pose.rotation.set(pitch, yaw, roll, 'YXZ');
+      pose.updateMatrix();
+      body.setMatrixAt(i, pose.matrix);
+      motion.setXYZ(i, spin, steer, braking ? 1 : 0);
+      travel.setXYZW(
+        i,
+        wheels?.[0] ?? 0,
+        wheels?.[1] ?? 0,
+        wheels?.[2] ?? 0,
+        wheels?.[3] ?? 0,
+      );
+      for (let j = 0; j < 4; j++) {
+        const front = j < 2;
+        local.makeTranslation(
+          j % 2 ? 0.52 : -0.52,
+          front ? 0.49 : 0.56,
+          front ? 1.94 : -1.94,
+        );
+        lamps.setMatrixAt(i * 4 + j, local.premultiply(pose.matrix));
+        lamps.setColorAt(i * 4 + j, front ? white : braking ? bright : tail);
+      }
+      const c = Math.abs(Math.cos(yaw)),
+        s = Math.abs(Math.sin(yaw));
+      const box = bounds[i];
+      box.x = x;
+      box.z = z;
+      box.w = 4.56 * s + 2.08 * c;
+      box.d = 4.56 * c + 2.08 * s;
+    }
+    for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+    motion.needsUpdate =
+      travel.needsUpdate =
+      lamps.instanceColor.needsUpdate =
+        true;
+  }
+  sync();
   return {
-    bounds: bays.map(([x, z]) => ({ x, z, w: 4.56, d: 2.08, h: 1.32 })),
+    bounds,
     update(time) {
       body.material.uniforms.clock.value = time;
+      if (fleet) sync();
     },
     dispose() {
       for (const m of meshes) {
