@@ -91,7 +91,7 @@ def pad(x, y, z, w, h, d, col, b="Spine", n=8):
 
 
 # Original Zone Five clothing. Every measurement is in bind-space metres.
-petrol = "24252a"
+petrol = "202128"
 shell = "252629"
 cloth = "252a30"
 twill = "a3aaa1"
@@ -100,7 +100,7 @@ tape = "b3b5a5"
 metal = "858c8b"
 rust = "c04b29"
 skin = "975f44"
-boot = "c5b498"
+boot = "333139"
 
 
 def tint(col):
@@ -135,14 +135,17 @@ def canvas(rows, x, color, bone, seed=0, power=1, amp=0.003, n=36):
         wide = []
         for y,z,w,d,shade in rows:
             slack = min(1, max(0, (0.92-y)/0.55))
-            wide.append((y-0.029*max(0,1-y/0.30),z,w+0.020+0.026*slack,
-                         d+0.020+0.023*slack,shade))
+            # Balloon out at the knee and stack sharply into the boot gaiter.
+            stack = 0.008 * exp(-((y-.279)/.118)**2)
+            tuck = max(0, min(1, (.221-y)/.072))
+            wide.append((y+.018*tuck,z,w+.013+.02*slack+stack-.027*tuck,
+                         d+.012+.02*slack+stack-.021*tuck,shade))
         rows = wide
         amp *= 1.35
     if bone.endswith("Shoulder"):
-        rows = [(y-0.103*min(1,(1.45-y)/0.21),z,w*1.30,d*1.24,k)
+        rows = [(y-0.103*min(1,(1.45-y)/0.21),z,w*1.27,d*1.18,k)
                 for y,z,w,d,k in rows]
-        x *= 1.075
+        x *= 1.101
     a0 = len(vertices[group])
     sweep(
         [(x, y, z, w, d, bone, shade) for y, z, w, d, shade in rows],
@@ -201,7 +204,7 @@ def canvas(rows, x, color, bone, seed=0, power=1, amp=0.003, n=36):
                 p[1] += cap * (0.012 - 0.014 * cos(a) * np.sign(x))
                 p[2] *= 1 + 0.10 * cap
             if bone.endswith("Knee"):
-                p[0] += np.sign(x) * (0.023 + 0.008 * sin(y * 7))
+                p[0] += np.sign(x) * (0.016 + 0.007 * sin(y * 7))
             if bone.endswith("Hip"):
                 p[0] += np.sign(x) * (0.012 + 0.006 * sin(y * 7))
         p[0] += cos(a) * delta
@@ -437,7 +440,7 @@ for s, l in [(-1, "L"), (1, "R")]:
     for k in (9, 10):
         tube([seam(k, t) for t in range(-4, 5)], 0.0036, "29292b", hip)
     oval(*seam(9, 1), 0.005, 0.005, 0.005, metal, hip, 8, 4)
-    # Low trail runners with gum soles, heel loops, laces and folded tongue.
+    # Skate boot soles, heel loops, laces and folded tongue.
     sweep(
         [
             (x, y, z, w, d)
@@ -463,7 +466,7 @@ for s, l in [(-1, "L"), (1, "R")]:
                 (0.053, 0.071, 0.14),
             ]
         ],
-        "d1c4a5",
+        "807b70",
         ankle,
         32,
         power=0.63,
@@ -540,6 +543,17 @@ for s, l in [(-1, "L"), (1, "R")]:
         0.004,
         32,
     )
+    # Only the left sleeve carries the oxblood facing and silver knot.
+    for row in range(17):
+        for j in range(32):
+            if s == -1 and 5 < row < 10:
+                rgb = vertices[group][len(vertices[group])-17*32+row*32+j][1]
+                rgb[:] = tint("97102a")*(.74+cos(row*1.8+j)*.16)
+    if s<0:
+        for path in [[(10,16),(8,14),(6,16),(8,18),(10,16)],[(9,16),(8,16),(7,16)]]:
+            tube([np.add(sleeve(i,j),[-.003,0,0]) for i,j in path],.004,"d8be97",sh)
+        for row,col in [(5,"5c1626"),(10,"ddc49f")]:
+            tube([sleeve(row,j) for j in range(33)],.0035,col,sh)
     tube([sleeve(2, j) for j in range(33)], 0.002, "a2957e", sh)
     # Bare forearms, slightly flattened on the ulna side. Carry them with
     # the hand material so the bodycam uses skin shading at the sink.
@@ -588,30 +602,38 @@ for side in [-1,1]:
         def panel(u,v):
             a = u*1.57
             crease = sin(17*u + 1.1*side + v*3) + .48*sin(29*u - 4*v)
-            drop = .56 if front==-1 else .395
-            width = .24 + .046*v + (.008+.011*v)*crease
-            thick = .174 + .033*v + (.006+.013*v)*crease
-            split = .006 + .085*v*v
+            # Pointed swallowtails. Lift one half across the hip, leave
+            # the other long enough to catch the wind behind the rider.
+            drop = (.517 if front==-1 else .296) + side*.071
+            tip = .143*max(0, 1-abs(u-.27)*2.7)
+            turn = .065*max(0,1-u*7)*v*v
+            width = .249 + .083*v + (.008+.011*v)*crease
+            thick = .189 + .043*v + (.006+.013*v)*crease
+            split = .006 + .11*v*v
             return [side*(split+(width-split)*sin(a)),
-                    .995 - v*(drop + .086*sin(u*4) + .036*side + .015*crease),
-                    front*thick*cos(a)-.031*v]
+                    .995 - v*(drop + .026*sin(u*4) + tip + .015*crease),
+                    front*(thick*cos(a)+turn)-.046*v]
         for k in range(16):
             start = len(vertices[group])
             for j in range(25):
                 v,u = k/15,j/24
-                tone=tint("26262c")*(.86+.23*cos(19*u+v*3)+.21*v+.07*rnd())
+                # Oxblood turned facing and a self-coloured raised border.
+                colour = "ab1026" if (j<3 or k==15 or (side<0 and j<5)) else "21232b"
+                if side==1 and front<0 and k in (10,11) and j<13:
+                    colour="9b172e"
+                tone=tint(colour)*(.86+.23*cos(19*u+v*3)+.21*v+.07*rnd())
                 vertices[group].append((panel(u,v),tone,bones["Spine"]))
                 if k and j:
                     b=start+j
                     for tri in [(b-26,b-1,b),(b-26,b,b-25)]:
                         indices[group].append(tri if front==side else tri[::-1])
-        for v in [1,.963]:
-            tube([panel(j/24,v) for j in range(25)],.0024,"625954","Spine")
-        tube([panel(.003,j/15) for j in range(16)],.003,"756856","Spine")
+        for v in [.964]:
+            tube([panel(j/24,v) for j in range(25)],.0031,"bd9571","Spine")
+        tube([panel(.003,j/15) for j in range(16)],.004,"cd2436","Spine")
         if side==1 and front==-1:
             for k in range(3):
                 tube([panel(.29+k*.065,v/15) for v in range(9+k,15)],
-                     .005, "b44c28" if k==0 else "a6916a","Spine")
+                     .006, "e41f3a" if k==0 else "d0c09a","Spine")
 
 # Cinch belt and battered removable pouches.
 band(0,.976,0,.244,.184,.072,"161619","Spine")
@@ -980,6 +1002,22 @@ def weights(positions, bindings):
     return joints, influence
 
 
+# Doubled skate straps, heel reinforcement and oxidised buckles.
+group = 0
+for sign,side in [(-1,"L"),(1,"R")]:
+    ankle = side+"Ankle"
+    x=sign*.1
+    sweep([(x,y,-.002,w,d) for y,w,d in [
+        (.068,.072,.082),(.107,.079,.087),(.165,.083,.096),(.187,.087,.099)]],
+        "211e25",ankle,18)
+    for y,w,d in [(.09,.079,.094),(.146,.089,.102)]:
+        sweep([(x,y,-.003,w,d),(x,y+.029,-.003,w,d)],
+            "7b1726" if y>.1 else "544a42",ankle,16)
+        pad(x+sign*.072,y+.014,.056,.012,.016,.021,"d6c7ac",ankle,6)
+    # Offset bootlace guard.
+    tube([(x-.059,.089,.106),(x,.118,.121),(x+.059,.089,.106)],
+         .012,"a11929",ankle,6)
+
 # Tailoring pass: slim the torso and hang the sleeves closer without
 # changing wrist, ankle or head anchors used by the existing IK solver.
 for part in (0,2):
@@ -987,15 +1025,15 @@ for part in (0,2):
         bone = nodes[slot]["name"]
         if bone in ("Spine","Pelvis"):
             above = np.clip((pos[1]-.52)/.38,0,1)
-            pos[0] *= .96-.133*above
-            pos[2] *= 1-.10*above
+            pos[0] *= .826-.122*above-.046*exp(-((pos[1]-1.082)/.136)**2)
+            pos[2] *= .94-.106*above
         elif bone.endswith(("Shoulder","Elbow")):
             t = np.clip((pos[1]-.86)/.22,0,1)
-            pos[0] *= 1-.145*t
-            pos[2] *= 1-.105*t
+            pos[0] *= 1-.182*t
+            pos[2] *= 1-.179*t
         elif bone.endswith(("Knee","Hip")):
-            pos[0] *= .956
-            pos[2] *= .946
+            pos[0] *= .919
+            pos[2] *= .936
 
 # GLB serialization
 data = bytearray()
