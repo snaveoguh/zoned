@@ -36,6 +36,55 @@ export function wallDistance(p, origin, dx, dz, blocked) {
   return 0;
 }
 
+// Clear the lip vertically before moving the capsule inland. Check the
+// landing against the same support sampler used by the walking motor.
+function crest(p, fx, fz, gap, blocked) {
+  const start = p.pos;
+  const x = start.x + fx * gap,
+    z = start.z + fz * gap;
+  const box = p.col.find(
+    ({ mantle, min, max }) =>
+      mantle === true &&
+      min.y <= start.y + 0.7 &&
+      max.y >= start.y + 2 &&
+      x > min.x - 0.26 &&
+      x < max.x + 0.26 &&
+      z > min.z - 0.26 &&
+      z < max.z + 0.26,
+  );
+  if (!box) return null;
+  const height = box.max.y - start.y;
+  const landing = gap + 1.16;
+  const end = start.clone();
+  end.x += fx * landing;
+  end.z += fz * landing;
+  end.y = box.max.y;
+  if (
+    end.x < box.min.x + 0.32 ||
+    end.x > box.max.x - 0.32 ||
+    end.z < box.min.z + 0.32 ||
+    end.z > box.max.z - 0.32 ||
+    Math.abs(p._ground(end, end.y) - end.y) > 0.01
+  )
+    return null;
+
+  const path = [start.clone()];
+  const approach = Math.max(0, gap - 0.14);
+  for (let i = 1; i <= 64; i++) {
+    const t = i / 64,
+      q = start.clone();
+    const d =
+      approach * ease(t / 0.24) +
+      (landing - approach) * ease((t - 0.68) / 0.32);
+    q.x += d * fx;
+    q.z += d * fz;
+    q.y += (height + 0.16) * ease(t / 0.67) - 0.16 * ease((t - 0.82) / 0.18);
+    if (blocked(q, false) || crosses(p.col, path[i - 1], q, 1.75)) return null;
+    path.push(q);
+  }
+  return { name: 'wallcrest', path, duration: 0.87 + 0.19 * height, side: 0 };
+}
+
 // Preflight every chord before moving the player. Reuse the same path at
 // runtime, independent of frame rate. Failed moves leave the motor untouched.
 export function plan(p, blocked) {
@@ -52,8 +101,11 @@ export function plan(p, blocked) {
   if (k.ShiftLeft || k.ShiftRight) {
     if (side) name = 'sideflip';
     else if (forward <= 0) name = 'backflip';
-    else if ((gap = wallDistance(p, p.pos, fx, fz, blocked))) name = 'wallrise';
-    else {
+    else if ((gap = wallDistance(p, p.pos, fx, fz, blocked))) {
+      const climb = crest(p, fx, fz, gap, blocked);
+      if (climb) return climb;
+      name = 'wallrise';
+    } else {
       name = 'handspring';
       for (const sign of [-1, 1]) {
         gap = wallDistance(p, p.pos, sign * rx, sign * rz, blocked);
@@ -123,6 +175,38 @@ export function acrobaticPose(parts, model, route) {
     move = route.move,
     side = route.side;
   const weight = ease(t / 0.18) * ease((1 - t) / 0.19);
+  if (move === 'wallcrest') {
+    // Two high steps, reach over the lip, then fold forward as the elbows
+    // straighten and the leading foot takes the weight on the roof.
+    const pull = ease((t - 0.33) / 0.35);
+    const plant = ease((t - 0.2) / 0.15) * ease((0.81 - t) / 0.19);
+    const fold = ease((t - 0.35) / 0.31) * ease((0.97 - t) / 0.25);
+    parts.Pelvis.position.y = mix(
+      parts.Pelvis.position.y,
+      0.83 - 0.34 * fold,
+      weight,
+    );
+    pose('Spine', 0.11 + 0.78 * fold);
+    pose('Skull', -0.36 - 0.34 * fold);
+    for (const l of ['L', 'R']) {
+      const sign = l === 'L' ? -1 : 1;
+      const stride = sign * Math.sin(t * pi * 4.6);
+      pose(
+        l + 'Hip',
+        mix(-0.7 - stride * 0.86, -1.23 + sign * 0.73, pull),
+        sign * 0.16,
+      );
+      pose(l + 'Knee', mix(1.32 - stride * 0.5, 1.48 - sign * 0.38, pull));
+      pose(l + 'Ankle', -0.21);
+      pose(
+        l + 'Shoulder',
+        mix(0.62 * stride - 0.18, -2.63 + pull * 1.38, plant),
+        sign * 0.24,
+      );
+      pose(l + 'Elbow', -0.75 + plant * (0.6 - 1.14 * Math.sin(pi * pull)));
+    }
+    return;
+  }
   const wrap = move === 'wallrise',
     spring = move === 'handspring';
   const step = move === 'dash' || move === 'wallrun';
