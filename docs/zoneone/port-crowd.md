@@ -21,3 +21,15 @@ Models, animations and dialogue are original code and writing in
 
 Run `node --test scripts/zoneone/tests/port-crowd.mjs` for counts, instance
 buffers, the seam, interactions, payouts, save validation and disposal.
+
+## Green Light
+
+At the repair counter 24 metres from the landing, use **E** to take the
+mechanic’s relay. Follow the blue diamond to the red navigation beacon on the
+waterside edge, five metres before the ferry. Use **E** to fit the relay.
+The beacon pulses green after the repair. Return to the counter to collect
+9 CR once. The two jobs can be completed in either order.
+
+The ledger accepts old ice-only integer saves and stores both stages when
+a repair has started. The mechanic uses the existing seller slot with a
+separate model. The beacon uses the crowd’s shared instance batches.

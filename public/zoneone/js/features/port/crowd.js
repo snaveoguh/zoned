@@ -8,6 +8,21 @@ import {
 
 const TAU = Math.PI * 2;
 const stalls = [8, 40, 56];
+const garage = 24,
+  beacon = 55,
+  beaconLane = -9.48;
+const repairPrompts = [
+  'MECHANIC · GREEN LIGHT · 9 CR',
+  'MECHANIC · ASK FOR DIRECTIONS',
+  'MECHANIC · CLAIM 9 CR',
+  'TALK · MECHANIC',
+];
+const repairLines = [
+  'Take this relay. The red lamp 31 m along the water, just before the ferry. Nine credits if it goes green.',
+  'Look for the blue diamond by the ferry ramp. Fit the relay there, then come back.',
+  'Green all the way from here! Nine credits, as promised.',
+  'That green blink means the captain can find us through the fog.',
+];
 const prompts = ['TAKE ICE RUN · 12 CR', 'COLLECT ICE', 'DELIVER ICE · 12 CR'];
 const answers = [
   'The skiffs came in early. Fetch ice from the third stall, 32 m toward the ferry.',
@@ -36,15 +51,29 @@ const skin = [0x653c2b, 0x8d5032, 0x633227, 0xa5643f, 0x543126, 0x713c2d];
 const dark = 0x1a1516;
 const delta = (a, b) => a - b - Math.round((a - b) / circuit) * circuit;
 
-// Register before route so its wallet reconstruction includes the ice run.
+// Register before route so wallet reconstruction includes both jobs.
+// Ice-only runs retain the original integer snapshot.
 export function marketLedger(ctx) {
-  const info = (ctx.state.portMarket = { stage: 0, earned: 0 });
-  const set = (n) => {
-    info.stage = Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0;
-    info.earned = info.stage === 3 ? 12 : 0;
-  };
+  const info = (ctx.state.portMarket = {
+    stage: 0,
+    repair: 0,
+    greeting: 0,
+    get earned() {
+      return (this.stage === 3 ? 12 : 0) + (this.repair === 3 ? 9 : 0);
+    },
+  });
+  const valid = (n) => (Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0);
+  function set(data) {
+    info.stage = valid(data?.stage ?? data);
+    info.repair = valid(data?.repair);
+    info.greeting = 0;
+  }
   const off = ctx.events.on('run:started', () => set(0));
-  const stop = ctx.run.persist('portMarket', { get: () => info.stage, set });
+  const stop = ctx.run.persist('portMarket', {
+    get: () =>
+      info.repair ? { stage: info.stage, repair: info.repair } : info.stage,
+    set,
+  });
   return () => {
     off();
     stop();
@@ -63,6 +92,8 @@ export function population() {
       id,
       s,
       lane,
+      stream: lane,
+      mechanic: vendor && s === garage,
       speed,
       heading,
       vendor,
@@ -82,8 +113,8 @@ export function population() {
   }
   for (let s = 8; s <= 2248; s += 16) {
     add(s, 8.94, 0, Math.PI / 2, true);
-    add(s + 1.73, 6.84, 0, -Math.PI / 2 + 0.36);
-    add(s - 2.1, 6.46, 0, -Math.PI / 2 - 0.35);
+    add(s + (s === garage ? 4.7 : 1.73), 6.84, 0, -Math.PI / 2 + 0.36);
+    add(s - (s === garage ? 4.7 : 2.1), 6.46, 0, -Math.PI / 2 - 0.35);
     add(s + 5, -7.2, 0, -0.85);
     add(s + 6.25, -6.86, 0, -3.66);
     for (const lane of [-5.35, -3.92, -2.38, 1.85, 3.44, 5.06]) {
@@ -160,9 +191,63 @@ export function crowd(ctx, group) {
   );
   const marker = batch(
     new T.OctahedronGeometry(0.5),
-    1,
+    5,
     new T.MeshBasicMaterial(),
   );
+  const fixed = new T.Color(0.025, 3.8, 0.67),
+    fault = new T.Color(3.8, 0.09, 0.03),
+    aqua = new T.Color(0.08, 2.05, 3.8);
+  const mast = portPoint(beacon, beaconLane);
+  function signal(s, time) {
+    if (Math.abs(delta(beacon, s)) < 105) {
+      base.makeRotationY(-beacon / radius).setPosition(mast);
+      part(boxes, 0x293639, 0, 0.066, 0, 0.355, 0.132, 0.355);
+      part(soft, 0xaf813b, 0, 0.57, 0, 0.145, 1.01, 0.145);
+      part(boxes, 0xc87c2d, 0, 0.92, 0, 0.268, 0.36, 0.292);
+      part(boxes, 0x153337, -0.137, 0.92, 0, 0.036, 0.249, 0.184);
+      const repaired = market.repair >= 2;
+      part(
+        boxes,
+        repaired ? 0x65dfab : 0xcd4033,
+        -0.156,
+        0.94,
+        0,
+        0.018,
+        0.15,
+        0.094,
+      );
+      for (const y of [1.137, 1.466])
+        part(soft, 0x253838, 0, y, 0, 0.284, 0.096, 0.284);
+      const pulse = repaired ? 0.26 + 0.044 * Math.sin(time * 5) : 0.22;
+      part(
+        marker,
+        repaired ? fixed : fault,
+        0,
+        1.306,
+        0,
+        pulse,
+        0.387,
+        pulse,
+        time,
+      );
+    }
+    if (market.repair === 3) return;
+    const lamp = market.repair === 1;
+    if (Math.abs(delta(lamp ? beacon : garage, s)) > 105) return;
+    base.identity().setPosition(lamp ? mast : portPoint(garage, 7.42));
+    part(
+      marker,
+      aqua,
+      0,
+      1.94 + 0.055 * Math.sin(time * 2.4),
+      0,
+      0.15,
+      0.279,
+      0.15,
+      time,
+      0.3,
+    );
+  }
   const amber = new T.Color(3.2, 1.35, 0.05);
   const obj = new T.Object3D(),
     base = new T.Matrix4(),
@@ -350,7 +435,13 @@ export function crowd(ctx, group) {
       const distance = Math.abs(delta(a.s, s));
       if (distance > 115) continue;
       if (distance < 6) local.push(a);
+      // The authored mechanic uses the vendor's interaction slot.
+      if (a.mechanic) continue;
       if (a.speed) {
+        if (a.stream > 4.7)
+          a.lane =
+            a.stream -
+            0.66 * (1 - T.MathUtils.smoothstep(Math.abs(a.s - garage), 2, 7));
         const dir = a.talk
           ? Math.atan2(
               ctx.player.pos.x - portPoint(a.s, a.lane).x,
@@ -381,6 +472,7 @@ export function crowd(ctx, group) {
         0.3,
       );
     }
+    signal(s, time);
     for (const m of batches)
       if (m.count) {
         for (const attr of [m.instanceMatrix, m.instanceColor]) {
@@ -402,9 +494,18 @@ export function crowd(ctx, group) {
     )
       return;
     const { s, lateral } = portCoords(p.pos);
+    if (!combat && market.repair === 1 && p.pos.distanceToSquared(mast) < 4)
+      return { signal: true };
     let best,
       score = Infinity;
     for (const a of local) {
+      if (
+        !combat &&
+        a.mechanic &&
+        Math.abs(s - garage) < 2.5 &&
+        lateral >= 5.25
+      )
+        return a;
       const along = delta(a.s, s),
         across = a.lane - lateral;
       const distance = Math.hypot(along, across);
@@ -425,6 +526,8 @@ export function crowd(ctx, group) {
   function prompt() {
     const a = nearest();
     if (!a) return null;
+    if (a.signal) return 'FIT RELAY · FERRY BEACON';
+    if (a.mechanic) return repairPrompts[market.repair];
     return a.shop === market.stage
       ? prompts[a.shop]
       : a.vendor
@@ -434,11 +537,29 @@ export function crowd(ctx, group) {
   function interact() {
     const a = nearest();
     if (!a) return false;
+    if (a.signal) {
+      market.repair = 2;
+      ctx.sound.burst(574, 4, 0.13, 0.27);
+      ctx.hud.toast(
+        'BEACON ONLINE · Return to the mechanic, 31 m back toward Holloway.',
+        4300,
+      );
+      return true;
+    }
+    if (a.mechanic) {
+      market.greeting++;
+      ctx.hud.toast(repairLines[market.repair], 5200);
+      if (market.repair === 0) market.repair = 1;
+      else if (market.repair === 2) {
+        market.repair = 3;
+        ctx.state.money += 9;
+      }
+      return true;
+    }
     a.talk = 3.4;
     if (a.shop === market.stage) {
       ctx.hud.toast(answers[market.stage++], 4100);
       if (market.stage === 3) {
-        market.earned = 12;
         ctx.state.money += 12;
       }
     } else ctx.hud.toast(voices[a.id % voices.length], 3100);
