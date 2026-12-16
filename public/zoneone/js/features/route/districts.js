@@ -238,6 +238,7 @@ export function districts(ctx, root) {
         plate(x, y, 3.33, span * 0.7, 0.066, 0.66, accent);
         for (let k = -3; k <= 3; k++) {
           const h = 0.15 + rand() * 0.35;
+          if(entry){ rand();rand();rand();continue; }
           plate(
             x + k * 0.61,
             y + h * 0.5 + 0.034,
@@ -268,6 +269,7 @@ export function districts(ctx, root) {
           );
         }
         for (const dir of [-1, 1]) {
+          if(entry){for(let n=0;n<48;n++)rand(); continue;}
           plate(x + dir * 1.33, 1.14, 1.5, 1.13, 0.24, 0.73, copper);
           for (let k = 0; k < 11; k++)
             bulb(
