@@ -1,6 +1,7 @@
-import * as T from "three";
-import { parcel, size } from "./plan.js";
-import { buildingAt } from "../catalog/buildings.js";
+import { broadcasts } from './broadcast.js';
+import * as T from 'three';
+import { parcel, size } from './plan.js';
+import { buildingAt } from '../catalog/buildings.js';
 
 // Two entrances per plot, two plots per cell, nine nearby cells.
 const capacity = 36;
@@ -13,6 +14,8 @@ const light = [
 ];
 
 export function doors(ctx, root) {
+  const screens =
+    typeof document !== 'undefined' ? broadcasts(ctx, root) : null;
   const frame = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshBasicMaterial(),
@@ -21,12 +24,12 @@ export function doors(ctx, root) {
   const stamp = new T.Object3D();
   const faces = [];
   const canvas =
-    typeof document === "undefined" ? null : document.createElement("canvas");
+    typeof document === 'undefined' ? null : document.createElement('canvas');
   if (canvas) {
     canvas.width = 1024;
     canvas.height = 864;
   }
-  const pen = canvas?.getContext("2d");
+  const pen = canvas?.getContext('2d');
   const atlas = canvas ? new T.CanvasTexture(canvas) : null;
   if (atlas) atlas.colorSpace = T.SRGBColorSpace;
   const signs = new T.InstancedMesh(
@@ -36,7 +39,7 @@ export function doors(ctx, root) {
   );
   signs.material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
-      "#include <uv_vertex>",
+      '#include <uv_vertex>',
       `#include <uv_vertex>
       vMapUv = (uv + vec2(float(gl_InstanceID % 4), 8. - floor(float(gl_InstanceID) / 4.))) / vec2(4., 9.);`,
     );
@@ -53,6 +56,7 @@ export function doors(ctx, root) {
     faces.push(door);
     const { x, z, side, spec, address } = door;
     const ink = light[spec.shop];
+    if (door.tall) screens?.add(door, ink);
     function part(u, y, offset, w, h, d, color, roll = 0) {
       stamp.position.set(x + u * side, y, z + offset * side);
       stamp.rotation.set(0, side < 0 ? Math.PI : 0, roll);
@@ -85,14 +89,14 @@ export function doors(ctx, root) {
     if (pen) {
       const u = (signs.count % 4) * 256,
         v = Math.floor(signs.count / 4) * 96;
-      pen.fillStyle = "#0d1720";
+      pen.fillStyle = '#0d1720';
       pen.fillRect(u, v, 256, 96);
-      pen.textAlign = "center";
-      pen.fillStyle = "#fff6de";
-      pen.font = "900 42px sans-serif";
+      pen.textAlign = 'center';
+      pen.fillStyle = '#fff6de';
+      pen.font = '900 42px sans-serif';
       pen.fillText(spec.trade.toUpperCase(), u + 128, v + 47, 239);
-      pen.font = "bold 28px monospace";
-      pen.fillStyle = "#adced7";
+      pen.font = 'bold 28px monospace';
+      pen.fillStyle = '#adced7';
       pen.fillText(address, u + 128, v + 81, 235);
     }
     stamp.position.set(x, 2.13, z + side * 0.37);
@@ -106,26 +110,28 @@ export function doors(ctx, root) {
     if (cx === lastX && cz === lastZ) return;
     lastX = cx;
     lastZ = cz;
+    screens?.reset();
     frame.count = signs.count = faces.length = 0;
     for (let i = cx - 1; i <= cx + 1; i++)
       for (let j = cz - 1; j <= cz + 1; j++) {
         const { kind, plots } = parcel(i, j);
         plots.forEach((plot, index) => {
-          const key = [i, j, index].join(",");
+          const key = [i, j, index].join(',');
           const spec = buildingAt(i, j, index, kind);
           const address =
             Math.abs(i) +
-            (i < 0 ? "W" : "E") +
-            " " +
+            (i < 0 ? 'W' : 'E') +
+            ' ' +
             Math.abs(j) +
-            (j < 0 ? "N" : "S") +
-            " / " +
-            (index ? "B" : "A");
+            (j < 0 ? 'N' : 'S') +
+            ' / ' +
+            (index ? 'B' : 'A');
           for (const side of [-1, 1])
             install({
               key,
               spec,
               side,
+              tall: plot.h > 8 && (spec.id + index + side + 1) % 5 !== 4,
               address,
               x: plot.x + (i - cx) * size,
               z: plot.z + (j - cz) * size + (side * plot.d) / 2,
@@ -164,6 +170,7 @@ export function doors(ctx, root) {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
+    screens?.dispose();
     atlas?.dispose();
     faces.length = 0;
   }

@@ -43,6 +43,7 @@ registerSystem({
         !current ||
         !site.root.visible ||
         !state.wilds?.inside ||
+        state.wilds.interior ||
         state.railway?.riding ||
         !p.enabled ||
         p.vehicle ||
@@ -100,7 +101,7 @@ registerSystem({
     this.update = (_, dt, time) => {
       const w = state.wilds;
       const stop =
-        w?.inside &&
+        w?.inside && !w.interior &&
         stops.find((s) => Math.abs(w.x - s.x) <= 2 && Math.abs(w.z - s.z) <= 2);
       if (!stop) {
         if (site) site.root.visible = false;

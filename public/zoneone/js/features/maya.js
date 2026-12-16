@@ -203,6 +203,7 @@ registerSystem({
       };
     };
     const reach = () =>
+      !ctx.state.wilds?.interior && !ctx.state.wilds?.door?.() &&
       !carrying &&
       !ctx.systems.get('parkour')?.opening?.() &&
       state.ready &&

@@ -299,6 +299,7 @@ registerSystem({
           p.crouch < 0.1 &&
           ctx.run?.active &&
           !ctx.state.outback?.interior &&
+          !ctx.state.wilds?.interior &&
           !ctx.state.hud?.paused &&
           !ctx.state.lobby?.inside
         ) {

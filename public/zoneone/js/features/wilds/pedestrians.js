@@ -13,7 +13,7 @@ function locals(x, z) {
     const inset = dir > 0 ? 1.35 : 2.75;
     const straight = size - 2 * (inset + radius),
       quarter = straight + arc;
-    const n = 6 + Math.floor(noise(x, z, dir + 22) * 5);
+    const n = 10 + Math.floor(noise(x, z, dir + 22) * 7);
     for (let i = 0; i < n; i++) {
       const seed = noise(x, z, i + dir * 30);
       list.push({
@@ -37,7 +37,7 @@ function locals(x, z) {
 export function pedestrians(ctx, root) {
   const blocks = new Map(),
     batches = [],
-    max = 25 * 20;
+    max = 25 * 32;
   // Local fill follows the sign colours, even far outside the apartment's
   // light probes. Correct for the nonuniform scales on the sleeves and shoes.
   const fabric = new T.ShaderMaterial({

@@ -119,7 +119,7 @@ registerSystem({
         arrived: info.arrived,
       }),
       set(data) {
-        const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0) + (state.rebels?.earned || 0) + (state.towns?.earned || 0) + (state.trailTrade?.earned || 0) + (state.outback?.cottageEarnings || 0) + (state.respect?.earned || 0);
+        const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0) + (state.rebels?.earned || 0) + (state.towns?.earned || 0) + (state.trailTrade?.earned || 0) + (state.outback?.cottageEarnings || 0) + (state.respect?.earned || 0) + (state.foldJobs?.earned || 0);
         if (!money.restore(data, state, earnings)) return;
         if (state.lobby?.paid) state.money = Math.max(0, state.money - 2);
         if (

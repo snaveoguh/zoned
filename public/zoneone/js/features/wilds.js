@@ -1,3 +1,6 @@
+import { skytraffic } from './wilds/skytraffic.js';
+import { pedestrians } from './wilds/pedestrians.js';
+import { doors } from './wilds/doors.js';
 import { locate } from './catalog/locations.js';
 import { tree } from './wilds/tree.js';
 import { residents } from './wilds/residents.js';
@@ -52,6 +55,7 @@ registerSystem({
       gatesRoot.add(m);
       return m;
     });
+    let entries, crowd, traffic;
     let city,
       landing = 0,
       ground,
@@ -71,6 +75,13 @@ registerSystem({
       !state.hud?.paused &&
       !state.port?.riding &&
       ctx.run.active;
+    w.door = () =>
+      w.inside &&
+      !w.interior &&
+      !w.deck &&
+      !w.climbing &&
+      stand() &&
+      entries?.near();
     function warp(pt, yaw) {
       p.pos.copy(pt);
       p.vel.set(0, 0, 0);
@@ -92,11 +103,14 @@ registerSystem({
       state.port.group.visible = false;
       w.inside = true;
       city ??= streets(ctx);
+      entries ??= doors(ctx, city.root);
+      crowd ??= pedestrians(ctx, city.root);
+      traffic ??= skytraffic(ctx, city.root);
       city.root.visible = true;
       ox = 0;
       oz = -i * 3;
       warp(origin.clone().add(new T.Vector3(1, 0, -3)), -0.39);
-      ctx.hud.toast('THE FOLD · B CYCLE · N SKATE · L RETURN', 3900);
+      ctx.hud.toast('THE FOLD · B HOVERBOARD · N SKATE · L RETURN', 3900);
     }
     function leave(i) {
       if (!w.inside) return;
@@ -124,6 +138,7 @@ registerSystem({
       );
     }
     this.prompt = () => {
+      if (w.interior) return null;
       if (w.inside && (stand() || w.climbing)) {
         const person = speaker();
         if (person) return 'TALK · ' + person.character.name.toUpperCase();
@@ -131,7 +146,10 @@ registerSystem({
         if (route) return route;
       }
       const i = near();
-      if (i < 0) return null;
+      if (i < 0)
+        return w.inside && stand() && !w.deck && !w.climbing
+          ? crowd.prompt()
+          : null;
       if (!w.inside) return 'ENTER THE FOLD';
       if (!i) return 'SALT QUAY';
       const paid = gates.filter((g) => quarters[i - 1] + 24 > g).length;
@@ -140,6 +158,7 @@ registerSystem({
         : 'RETURN TO ZONE ' + (5 - paid);
     };
     this.onInteract = () => {
+      if (w.interior) return false;
       if (w.inside && (stand() || w.climbing)) {
         const person = speaker();
         if (person) {
@@ -153,14 +172,18 @@ registerSystem({
         if (climb.toggle()) return true;
       }
       const i = near();
-      if (i < 0) return false;
+      if (i < 0)
+        return (
+          w.inside && stand() && !w.deck && !w.climbing && crowd.interact()
+        );
       if (!w.inside) enter(i);
       else if (!this.prompt().startsWith('SEALED')) leave(i);
       return true;
     };
     this.onKey = (_, e) => {
       if (!w.inside || e.code !== 'KeyL' || e.repeat) return false;
-      if (stand()) leave(landing);
+      if (w.interior) state.premises.exit();
+      else if (stand()) leave(landing);
       else ctx.hud.toast('RETURN ON FOOT', 1300);
       return true;
     };
@@ -171,6 +194,7 @@ registerSystem({
     this.update = (_, dt, time) => {
       if (preview && state.awake && ctx.run.active && p.enabled) {
         preview = false;
+        p.mode = p.lastMode = 'tp';
         enter(0);
         if (ctx.params.get('tour') === 'building') {
           const id = Number(ctx.params.get('id'));
@@ -183,12 +207,22 @@ registerSystem({
             warp(
               origin
                 .clone()
-                .add(new T.Vector3(plot.x, 0, place.rear ? 34.9 : 1.1)),
+                .add(
+                  new T.Vector3(
+                    plot.x,
+                    0,
+                    plot.z + (place.rear ? 1 : -1) * (plot.d / 2 + 1.3),
+                  ),
+                ),
               place.rear ? 0 : Math.PI,
             );
-            p.pitch = 0.36;
+            p.pitch = -0.02;
             ctx.hud.toast(
-              'THE FOLD · ' + x + ' / ' + z + ' · E TO CLIMB AT THE WALL',
+              'THE FOLD · ' +
+                x +
+                ' / ' +
+                z +
+                ' · E AT DOORS · CLIMB BESIDE THEM',
               3900,
             );
           }
@@ -199,6 +233,9 @@ registerSystem({
           ctx.hud.toast('THE SOUNDINGS · E AT THE LADDER · W TO CLIMB', 3900);
         }
       }
+      gatesRoot.visible = !w.interior;
+      if (city) city.root.visible = w.inside && !w.interior;
+      if (w.interior) return;
       if (!w.inside) {
         markers.forEach((m, i) => {
           m.visible = i ? !state.port?.inside : !!state.port?.inside;
@@ -284,6 +321,9 @@ registerSystem({
           : names[tile.kind];
       w.x = x;
       w.z = z;
+      entries.update(x, z);
+      crowd.update(x, z, dt, time);
+      traffic.update(x, z, dt, time);
       w.loaded = city.tiles.size;
     };
     const clear = () => {
@@ -303,6 +343,9 @@ registerSystem({
       clear();
       folk?.dispose();
       village?.dispose();
+      entries?.dispose();
+      crowd?.dispose();
+      traffic?.dispose();
       city?.dispose();
       gatesRoot.removeFromParent();
       hoop.dispose();

@@ -207,7 +207,7 @@ registerSystem({
     });
     const end = ctx.events.on('run:ended', stop);
     this.onKey = (_, e) => {
-      if (ctx.state.outback?.active) return false;
+      if (ctx.state.outback?.active || ctx.state.wilds?.interior) return false;
       if (!['KeyR', 'Pad4'].includes(e.code) || e.repeat || flight)
         return false;
       const anchor = aim();
