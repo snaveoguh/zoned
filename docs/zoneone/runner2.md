@@ -1,5 +1,13 @@
 # Zone Five runner
 
+The playable character now wears a black long-sleeve shirt with a short front and two pointed back tails, loose charcoal trousers, sneakers and a backwards five-panel cap. Press **V** to change cameras and **Shift** while running to see the tails lift. [Rear](shots/fit/view0.jpg), [front](shots/fit/view1.jpg) and [sprint](shots/fit/view2.jpg) were captured in Kilima with the HUD hidden and a close camera.
+
+The original player-only geometry in `js/features/player/mantle.js` replaces the shared GLB clothing at load time. The existing hand and eye surfaces remain. A narrower face covering conceals the missing lower face in the source rig. The cap follows the head, including the first-person visibility switch. Other characters retain their own outfits.
+
+The shirt, legs and shoes share one 7,632-triangle surface. The cap adds one 1,724-triangle draw. `player/drape.js` integrates two damped springs, ripples the sleeves and legs, then updates mesh normals once per active frame. Frame cost hasn't been isolated. Cloth can intersect the body on deep bends. No extra downloads or outfit controls are required.
+
+## Earlier mesh and source history
+
 Press **V** for third person. The existing 15-joint skeleton now carries a close-cropped head, shaped hands, a loose petrol work shirt over pale knit sleeves, reinforced black trousers and laced boots. The rust and stone stitches over the left shoulder blade identify the runner from behind. The overshirt stops at the hips so the legs stay visible through a stride or pedal stroke.
 
 The Meshopt GLB is 875,176 bytes and contains 57,112 triangles across the existing Canvas, Face and Hands surfaces. Each vertex keeps its original body region in the first joint slot for the bodycam shader. Up to three more weights smooth the transitions at the shoulders, elbows, neck, wrists, hips and knees. The shirt hem shares weights with the thighs so each pedal stroke lifts the fabric. The collar, pocket stitching and seams move with the cloth.
