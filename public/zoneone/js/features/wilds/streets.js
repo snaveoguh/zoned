@@ -1,3 +1,4 @@
+import { surface } from '../surface.js';
 import { leaves } from './leaves.js';
 import * as T from 'three';
 import { size, parcel } from './plan.js';
@@ -81,6 +82,7 @@ export function streets(ctx) {
     fragmentShader: `
  varying vec3 v,n,col,local;varying vec2 st;flat varying float kind;
  uniform sampler2D wall,metal,signs,spray;
+      ${surface}
  float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005838))));}
  void main(){
  float dist=length(v-cameraPosition);
@@ -156,7 +158,7 @@ export function streets(ctx) {
    if(kind==3.&&cell.y>.54)glass*=step(length(vec2(e.x,(cell.y-.54)*1.45)),.287);
    if(frontage>.5)glass=step(e.x,.467)*step(.31,uv.y)*step(uv.y,2.68);
    float on=step(.68-.24*frontage,id)*step(.18,bay);
-   float weather=texture2D(wall,uv*.29).r;
+   float weather=brokenGrain(wall,uv*.29,col.rg*13.).r;
    float streak=texture2D(metal,uv*vec2(.85,.053)).g;
    c*=.48+.9*weather+.36*streak;
    if(kind==5.){

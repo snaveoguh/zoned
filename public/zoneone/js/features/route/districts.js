@@ -1,3 +1,4 @@
+import { surface } from '../surface.js';
 import * as T from 'three';
 import { counters, counterStock } from './shopkeepers.js';
 import {signboard,stockroom} from './halls.js';
@@ -67,6 +68,7 @@ function finish(ctx) {
       varying float decay;
       varying vec3 roomPos;
       uniform sampler2D concrete;
+      ${surface}
       uniform float light;
       float hash(vec2 p) {
         vec3 q=fract(p.xyx*vec3(.1031,.1137,.1379));
@@ -80,6 +82,11 @@ function finish(ctx) {
           float streak=hash(floor(v*vec2(9.,.68)));
           float grain=hash(floor(v*32.));
           float dirt=.69*streak+.31*grain;
+          if(abs(n.y)<.5 && decay>.1){
+            float grit=texture2D(concrete,v*vec2(.36,.27)).g;
+            float damp=1.-smoothstep(.12,.86,roomPos.y+.63*grit);
+            col*=mix(1.,.75+.64*grit-.31*damp,decay);
+          }
           col=mix(col,vec3(.27,.068,.023),smoothstep(.69,.91,dirt)*decay);
           float sky=.45+.29*n.y+.18*dot(n,vec3(.61,.38,-.51));
           vec3 viewDir=normalize(cameraPosition-world);
@@ -93,7 +100,7 @@ function finish(ctx) {
           float pool=.24+.6*pow(abs(cos((q.z-2.48)*1.146)),4.);
           col+=influence*lamp*(paint*(.43+pool)+.096*stripe*pool*max(0.,n.y));
           if(abs(q.y)<.01 && n.y>.9) {
-            vec3 slab=texture2D(concrete,q.xz*.29).rgb;
+            vec3 slab=brokenGrain(concrete,q.xz*.29,(world.xz-q.xz)*.031);
             vec2 tile=abs(fract(q.xz*vec2(.67,.49))-.5);
             float seam=smoothstep(.484,.498,max(tile.x,tile.y));
             float occlusion=(1.-smoothstep(2.12,3.1,abs(q.x))*.82)*(1.-.75*smoothstep(6.9,8.3,q.z));

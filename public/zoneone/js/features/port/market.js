@@ -1,3 +1,4 @@
+import { surface } from '../surface.js';
 // Salt House quay. A permanent ring of sun-bleached town houses, with detailed
 // street furniture streamed separately in groups of three stalls.
 import * as T from 'three';
@@ -97,6 +98,7 @@ function finish(ctx, atlas) {
     }`,
     fragmentShader: `
     uniform sampler2D lime,rust,text;
+      ${surface}
     uniform float night;
     varying vec3 tint,wn,p,local; flat varying vec3 kind;
     varying vec2 coord;
@@ -104,7 +106,7 @@ function finish(ctx, atlas) {
       vec3 n=normalize(wn); vec3 col=tint;
       vec2 st=vec2(dot(p.xz,vec2(n.z,-n.x)),p.y);
       if(abs(n.y)>.75)st=p.xz;
-      vec3 patina=texture2D(lime,st*.26).rgb;
+      vec3 patina=brokenGrain(lime,st*.26,tint.rb*5.);
       float stain=texture2D(rust,st*vec2(.71,.08)).g;
       float ground=smoothstep(3.,4.27,p.y);
       float height=smoothstep(3.,8.1,p.y);
