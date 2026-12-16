@@ -266,11 +266,12 @@ export function bicycleModel(ctx) {
         rise = smooth(t, 0.53, 0.73),
         sit = smooth(t, 0.72, 1);
       const onBack = t <= 0;
+      root.scale.setScalar(0.5 + 0.5 * unpack);
       const close = ctx.camera && ctx.camera.position.distanceTo(p.pos) < 2.14;
       root.visible = (!onBack || p.mode === 'tp') && !(onBack && close);
       if (onBack && spine) {
         if (root.parent !== spine) spine.add(root);
-        root.position.set(0, -0.092, -0.279);
+        root.position.set(0, 0.016, -0.317);
         root.quaternion.copy(carry);
       } else {
         if (root.parent !== ctx.scene) ctx.scene.add(root);
@@ -284,7 +285,7 @@ export function bicycleModel(ctx) {
         );
         root.position.copy(p.pos).add(local.applyQuaternion(heading));
         if (unpack < 1 && spine) {
-          local.set(0, -0.092, -0.279);
+          local.set(0, 0.016, -0.317);
           spine.localToWorld(local);
           root.position.lerp(local, 1 - unpack);
           root.quaternion.slerp(

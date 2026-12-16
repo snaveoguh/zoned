@@ -110,9 +110,9 @@ export function gait() {
     airborne = inFlight;
     pose.compression = ease(pose.compression, impact, 33, dt);
     impact *= Math.exp(-10 * dt);
-    // 0.68 m walking step, shorter in crouch and on lateral steps.
+    // 0.76 m walking step, shorter in crouch and on lateral steps.
     const step =
-      0.68 + 0.68 * pose.run - 0.15 * p.crouch - 0.13 * Math.abs(pose.lateral);
+      0.76 + 0.6 * pose.run - 0.15 * p.crouch - 0.13 * Math.abs(pose.lateral);
     pose.phase =
       (pose.phase +
         Math.PI * (dist / step + pivot * dt * 2) * (1 - 0.8 * pose.air)) %
@@ -223,5 +223,19 @@ export function solveLeg(drop, width, reach) {
     hip,
     knee: hinge + upperBind - lowerBind,
     roll: Math.atan2(width, drop),
+  };
+}
+
+// Weight settles on one side, the far shoulder swings through a beat later.
+// Forward walking only. Preserve the reach of the sprint and interaction rigs.
+export function stroll(phase, amount) {
+  const load = Math.cos(phase - 0.32);
+  const trail = Math.sin(phase - 0.46);
+  return {
+    sway: amount * (0.013 * load + 0.004),
+    turn: amount * 0.039 * trail,
+    shoulder: amount * (0.036 * load + 0.021),
+    nod: amount * (0.052 - 0.023 * Math.cos(2 * phase - 0.73)),
+    settle: amount * 0.012 * (1 + Math.sin(phase - 0.21)),
   };
 }

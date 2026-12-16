@@ -1,8 +1,11 @@
 // A skinned maintenance worker, driven by the existing motor and camera.
+import { drape } from './player/drape.js';
+import { comboPose } from './player/combo.js';
+import { acrobaticPose } from './parkour/acrobatics.js';
 import { rider } from './bicycle/pose.js';
 import { swimRig } from './player/swim.js';
 import { runnerLight } from './player/skylight.js';
-import { gait, cycle, plant, armSwing, solveLeg } from './player/gait.js';
+import { gait, stroll, cycle, plant, armSwing, solveLeg } from './player/gait.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 const { smoothstep, lerp } = T.MathUtils;
@@ -96,6 +99,7 @@ registerSystem({
       drink = 0,
       pet = 0,
       model,
+      fabric,
       parts;
     const off = [
       ctx.events.on('thirst:drank', () => (drink = 2.6)),
@@ -103,6 +107,7 @@ registerSystem({
       ctx.events.on('run:started', () => {
         drink = pet = 0;
         travel.reset();
+        fabric?.reset();
       }),
     ];
     Promise.all([
@@ -128,6 +133,7 @@ registerSystem({
           o.material.dispose();
           o.material = o.name === 'Canvas' ? cloth : skin;
         });
+        fabric = drape(parts.Canvas);
         model = scene;
         model.name = 'Worker';
         ctx.scene.add(model);
@@ -167,7 +173,7 @@ registerSystem({
         water,
       } = gaitPose;
       const stride =
-        (0.34 + 0.34 * run - 0.075 * c - 0.065 * Math.abs(lateral)) *
+        (0.38 + 0.30 * run - 0.075 * c - 0.065 * Math.abs(lateral)) *
         (1 - 0.36 * run);
       const locomotion = move * (1 - 0.8 * air);
       const breath = Math.sin(time * 1.83 + 0.19 * Math.sin(time * 0.58));
@@ -207,12 +213,18 @@ registerSystem({
                   ? 'walk'
                   : 'idle';
       model.position.copy(p.pos);
-      model.rotation.y = p.yaw + Math.PI;
+      model.rotation.set(0, p.yaw + Math.PI, 0, "YXZ");
       // Keep the whole silhouette while the lens is still behind the player.
       // The bodycam shader cuts out the torso and would leave floating sleeves.
       const fp = p.mode === 'fp' && p.viewPan === 1;
       parts.Face.visible = !fp;
       hideChest.value = Number(fp);
+      fabric.update(time,dt,forward * p.speed, lateral * p.speed, p.vel.y);
+      if (p.skate) {
+        state.action = 'skate';
+        p.skate.pose(parts,model);
+        return;
+      }
       if (p.bicycle) {
         state.action = 'ride';
         rider(parts, model, p.bicycle, p);
@@ -227,23 +239,26 @@ registerSystem({
       const ahead = forward * cos + lateral * sin;
       // A walker vaults over a straight leg. A runner absorbs weight on
       // that same beat and reaches the highest point between contacts.
+      const walk = Math.max(0, ahead) * locomotion * (1 - run) * (1 - c) *
+        (1 - scoop) * (1 - pat) * (1 - water) * (1 - air);
+      const loose = stroll(phase, walk);
       const flight = Math.sin(phase) ** 2;
       const bob =
         locomotion *
           lerp(-0.017 - 0.048 * flight, -0.087 + 0.053 * flight, run) -
-        0.041 * brace -
+        0.041 * brace - loose.settle -
         0.023 * shuffle -
         rest * (0.012 - 0.0035 * breath);
       const yaw =
         swivel +
         (0.076 + 0.036 * run) * Math.sin(phase - 0.08) * locomotion * ahead +
-        0.041 * shift;
+        0.041 * shift + loose.turn;
       const sway =
         ((0.038 - 0.015 * run) * locomotion + 0.03 * shuffle) *
           Math.cos(phase - 0.12) +
         0.028 * bank +
         0.037 * shift +
-        0.023 * cut;
+        0.023 * cut + loose.sway;
       const counter = Math.sin(phase - 0.18) * locomotion;
       const spring = Math.cos(phase * 2 - 0.49) * locomotion;
       parts.Pelvis.position.set(
@@ -254,18 +269,18 @@ registerSystem({
       // Reset all axes, including those used by swimming.
       parts.Pelvis.rotation.set(0, yaw, 0);
       parts.Spine.rotation.set(
-        0.016 + 0.015 * breath + bend - (0.012 + 0.014 * run) * spring,
-        -yaw * 0.81 - (0.092 + 0.081 * run) * counter * ahead - 0.072 * cut,
-        -0.052 * Math.cos(phase - 0.19) * locomotion -
+        0.016 - 0.047 * walk + 0.015 * breath + bend - (0.012 + 0.014 * run) * spring,
+        -yaw * 0.81 - loose.turn - (0.092 + 0.081 * run) * counter * ahead - 0.072 * cut,
+        -loose.shoulder - 0.052 * Math.cos(phase - 0.19) * locomotion -
           0.069 * lateral * move -
           (0.093 + 0.11 * run) * bank -
           0.064 * cut +
           0.033 * shift,
       );
       parts.Skull.rotation.set(
-        -0.33 * p.pitch - 0.53 * bend,
+        loose.nod - 0.33 * p.pitch - 0.53 * bend,
         -0.32 * yaw + 0.032 * Math.sin(time * 0.7),
-        0.074 * bank +
+        loose.shoulder * .72 + 0.074 * bank +
           0.028 * Math.cos(phase - 0.19) * locomotion +
           0.041 * cut -
           0.027 * shift,
@@ -301,7 +316,7 @@ registerSystem({
         const width =
           s *
             Math.max(-0.062, s * lateralStep + 0.046 * Math.abs(side) * move) +
-          0.029 * c * s -
+          (0.029 * c + 0.018 * walk + 0.025 * rest) * s -
           sway;
         const toeOff = smoothstep(-sweep * ahead, 0.63, 1);
         const heelStrike = smoothstep(sweep * ahead, 0.7, 1);
@@ -349,7 +364,7 @@ registerSystem({
         parts[l + 'Knee'].rotation.set(knee, 0, 0);
         parts[l + 'Ankle'].rotation.set(
           -knee - hip + pitch,
-          s * 0.07 + correction,
+          s * (0.07 + .072 * walk + .082 * rest) + correction,
           -roll,
           'XZY',
         );
@@ -362,7 +377,7 @@ registerSystem({
         arm.rotation.set(
           lerp(
             0.06 +
-              swing.shoulder +
+              swing.shoulder * (1 - walk * (.19 + .13 * s)) +
               0.035 * s * shift +
               0.022 * rest * Math.sin(time * 1.27 + s) -
               0.2 * c -
@@ -377,7 +392,7 @@ registerSystem({
           s *
             lerp(
               0.15 +
-                0.019 * breath +
+                0.019 * breath + 0.035 * walk +
                 0.024 * s * shift +
                 0.085 * brace +
                 0.073 * shuffle +
@@ -392,7 +407,7 @@ registerSystem({
           lerp(
             -0.19 -
               0.25 * move -
-              0.82 * run +
+              0.82 * run + walk * (.13 - .07 * s) +
               swing.elbow -
               0.37 * air +
               0.034 * rest * Math.sin(time * 1.39 + s * 0.74),
@@ -438,6 +453,9 @@ registerSystem({
           const elbow = parts[side + 'Elbow'].rotation;
           elbow.x = lerp(elbow.x, -0.38 - 0.65 * Math.sin(f * Math.PI), weight);
         }
+      } else if (route?.stunt) {
+        state.action = route.move;
+        acrobaticPose(parts, model, route);
       } else if (route?.move) {
         state.action = route.move;
         const climb = route.move === 'climb' || route.move === 'descend';
@@ -509,6 +527,7 @@ registerSystem({
           );
         }
       }
+      if (!scoop && !pat && !swimming) comboPose(parts, model, ctx);
     };
     this.dispose = () => {
       disposed = true;
