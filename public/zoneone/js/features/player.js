@@ -1,7 +1,7 @@
 import { cel } from '../ink.js';
 import {climbPose} from './lens-lobby/limits.js';
 // A skinned maintenance worker, driven by the existing motor and camera.
-import { sprintPose } from './player/sprint.js';
+import { bound, recovery, sprintPose } from './player/sprint.js';
 import { tumble } from './player/tumble.js';
 import { fitRunner, mantle } from './player/mantle.js';
 import { drape } from './player/drape.js';
@@ -276,8 +276,11 @@ registerSystem({
       const walk = Math.max(0, ahead) * locomotion * (1 - run) * (1 - c) *
         (1 - scoop) * (1 - pat) * (1 - water) * (1 - air);
       const loose = stroll(phase, walk);
+      const weight = route?.move || swimming ? 0 :
+        Math.max(0, ahead) * move * run * (1 - air) * (1 - c) * (1 - scoop) * (1 - pat);
+      const leap = bound(phase, weight, gaitPose.sprint, gaitPose.burst);
       const bob =
-        locomotion * hipTravel(phase, run) -
+        locomotion * hipTravel(phase, run) + leap.height -
         0.041 * brace - loose.settle -
         0.023 * shuffle -
         rest * (0.012 - 0.0035 * breath);
@@ -290,13 +293,13 @@ registerSystem({
           Math.cos(phase - 0.12) +
         0.028 * bank +
         0.037 * shift +
-        0.023 * cut + loose.sway;
+        0.023 * cut + loose.sway + leap.sway;
       const counter = Math.sin(phase - 0.18) * locomotion;
       const spring = Math.cos(phase * 2 - 0.49) * locomotion;
       parts.Pelvis.position.set(
         sway,
         0.925 - 0.389 * c + bob - 0.116 * scoop - 0.16 * pat - compression,
-        -0.071 * c - 0.028 * brace,
+        -0.071 * c - 0.028 * brace + leap.surge,
       );
       // Reset all axes, including those used by swimming.
       parts.Pelvis.rotation.set(0, yaw, 0);
@@ -338,13 +341,14 @@ registerSystem({
         const ankle = travel.feet[s < 0 ? 0 : 1];
         const footPhase = phase + (s < 0 ? Math.PI : 0);
         const [sweep, lift] = cycle(footPhase, run, arc);
+        const swingFoot = recovery(footPhase, arc, leap.strength, s);
         const reach =
           (stride * sweep - 0.036 * run) * ahead * locomotion +
           0.06 * c +
           s * air * (0.139 + 0.069 * ascent) +
-          s * 0.042 * rest;
+          s * 0.042 * rest + swingFoot.reach;
         // Lateral reach is limited on the inner leg to keep the boots apart.
-        const lateralStep = stride * sweep * side * locomotion;
+        const lateralStep = stride * sweep * side * locomotion + s * swingFoot.flare;
         const width =
           s *
             Math.max(-0.062, s * lateralStep + 0.046 * Math.abs(side) * move) +
@@ -354,7 +358,7 @@ registerSystem({
         const heelStrike = smoothstep(sweep * ahead, 0.7, 1);
         const rollOut =
           locomotion * ((0.14 + 0.27 * run) * toeOff - 0.103 * heelStrike);
-        const rise =
+        const rise = swingFoot.rise + lift * walk * (0.033 + 0.012 * s) +
           (rollOut > 0 ? 0.176 : -0.067) * rollOut +
           lift * ((0.053 + 0.098 * run) * locomotion + 0.045 * pivot) +
           air * (s < 0 ? 0.14 : 0.208) * (1 + 0.83 * Math.min(0, ascent));
@@ -373,7 +377,7 @@ registerSystem({
         ankle.width = s * Math.max(-0.065, s * ankle.width);
         ankle.rise = rise;
         ankle.pitch =
-          rollOut +
+          rollOut + swingFoot.pitch +
           lift * locomotion * (0.156 + 0.252 * run) +
           air * (0.24 + 0.19 * ascent);
         // Lower both hips together when a long step would otherwise lift a

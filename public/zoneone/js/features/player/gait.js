@@ -128,7 +128,7 @@ export function gait() {
       0.13 * Math.abs(pose.lateral) + Math.max(0, extra);
     pose.phase =
       (pose.phase +
-        Math.PI * (dist / step + pivot * dt * 2) * (1 - 0.8 * pose.air)) %
+        Math.PI * (dist / step + pivot * dt * 2 * (1 - pose.move)) * (1 - 0.8 * pose.air)) %
       tau;
     return pose;
   }
@@ -255,9 +255,9 @@ export function stroll(phase, amount) {
   const load = Math.cos(phase - 0.32);
   const trail = Math.sin(phase - 0.46);
   return {
-    sway: amount * (0.009 * load + 0.004),
-    turn: amount * 0.039 * trail,
-    shoulder: amount * (0.024 * load + 0.016),
+    sway: amount * (0.021 * load + 0.007),
+    turn: amount * 0.065 * trail,
+    shoulder: amount * (0.068 * load + 0.028),
     nod: amount * (0.038 - 0.009 * Math.cos(2 * phase - 0.73)),
     settle: amount * 0.005 * (1 + Math.sin(phase - 0.21)),
   };
