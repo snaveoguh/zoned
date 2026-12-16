@@ -18,3 +18,7 @@ Geometry, procedural surfaces and motion were made in code. Existing materials s
 The valley uses the dynamic layer to avoid injecting the whole landscape into every indoor probe. Test paths with `node --test scripts/zoneone/tests/outback.mjs` and the default opening with `ONLY=outback node scripts/zoneone/smoke.cjs`.
 
 On a shared software renderer at 224 × 126, the outback update averaged 0.228 ms with a 1.9 ms peak in the boot sample. This measures CPU update time only and excludes rendering, lighting and asset loading.
+
+## Village landmarks
+
+Look for Imani next to a striped filter stand under the hanging cloth. Sal waits at the well where the bucket rises with the crank. Nori collects letters by the sorting cubbies. The gate has two copper observatories and moving gears. The cottages use windcatchers, painted trim and lattice balconies. The stall goods are scenery. Speak to the residents for work. Village props use the existing instanced geometry batches, with the well mechanism appended last so its animated ranges stay contiguous.

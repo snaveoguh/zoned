@@ -68,3 +68,34 @@ test('the live map tracks off-road movement and the stolen purse', async () => {
     delete globalThis.document;
   }
 });
+
+test('market goods and moving well keep the central path clear', async () => {
+  const { stalls } =
+    await import('../../../public/zoneone/js/features/outback/market.js');
+  const { well } =
+    await import('../../../public/zoneone/js/features/outback/well.js');
+  const T = await import('three');
+  const batches = [[], [], [], [], []];
+  function add(shape, c, x, y, z, w, h, d) {
+    assert.ok([x, y, z, w, h, d].every(Number.isFinite));
+    if (y - h / 2 < 2) assert.ok(x + w / 2 < 4 || x - w / 2 > 6);
+    batches[shape].push({
+      matrix: new T.Matrix4().makeScale(w, h, d).setPosition(x, y, z),
+    });
+  }
+  stalls(add);
+  const turn = well(add);
+  const meshes = batches.map(
+    (a) =>
+      new T.InstancedMesh(
+        new T.BoxGeometry(),
+        new T.MeshBasicMaterial(),
+        a.length,
+      ),
+  );
+  turn(meshes, batches, 0);
+  const before = meshes[1].instanceMatrix.array.slice();
+  turn(meshes, batches, 1);
+  assert.notDeepEqual(before, meshes[1].instanceMatrix.array);
+  assert.ok(meshes[1].instanceMatrix.array.every(Number.isFinite));
+});

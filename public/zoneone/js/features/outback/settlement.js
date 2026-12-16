@@ -1,3 +1,5 @@
+import { stalls } from './market.js';
+import { well } from './well.js';
 // Limewashed salt sheds, pumping mills, drying cloth and marram along the trails.
 import * as T from 'three';
 import { paths } from './trail.js';
@@ -591,6 +593,8 @@ export function settlement(ctx, root) {
       );
     }
   }
+  stalls(add);
+  const turnWell = well(add);
   const meshes = batches.map((a, i) => {
     const m = new T.InstancedMesh(geo[i], mat, a.length);
     const kinds = new Float32Array(a.length);
@@ -645,6 +649,7 @@ export function settlement(ctx, root) {
       mat.uniforms.time.value = t;
       const boxes = meshes[0];
       boxes.instanceMatrix.clearUpdateRanges();
+      turnWell(meshes, batches, t);
       for (const { x, y, z, start, rate } of mills) {
         pivot
           .makeRotationZ(t * rate)
