@@ -44,3 +44,9 @@ The default village now uses blue-hour lighting. Append `&city=golden` for dry f
 Wet patches project the market and streetlight colours according to the camera angle, with gravel breaking the streaks. This approximation does not reflect moving actors. The skyline takes one instanced draw. The neon uses four more. Steam and contact shading add two batches. The local lights affect nearby physical materials. Actual GPU cost needs measuring on a player's machine.
 
 Press / for controls and telemetry. The default HUD leaves the objective and interaction key in view. M opens the map. Press E at the bar for a drink and E again for Rafi's lead. Cross to the first wind pump on the west and press E at the glowing paper. The stub confirms a detail of Nora's transfer and survives a run resume. It does not count as a railway witness.
+
+### Rooftop traversal
+
+On foot, hold Shift and W and tap Z within a metre of the wall. Approach a Kilima cottage squarely to plant your hands and step onto a clear roof. Approach parallel to a long wall for a sideways run. A blocked crest can turn into a kick away from the wall. Roof tanks occupy space. Sloping roofs use a flat collision surface at ridge height.
+
+Hold Space as you descend and steer with WASD. Release to drop. The glide slows descent for up to 1.65 seconds total before landing. Tap Space a second time after jumping for a flip, holding S for a backflip. A long fall can still be fatal.

@@ -192,3 +192,36 @@ test('front and back tucks rotate in opposite directions and leave bodycam uprig
     }
   }
 });
+
+test('sprint toward a tagged cottage and plant both feet on the roof', () => {
+  for (const hz of [30, 60, 144]) {
+    const { p, builder, state, go } = rig();
+    builder.addColliderLocal(4.2, 0, 2, 10, 3.1, 6).mantle = true;
+    p.keys.ShiftLeft = p.keys.KeyW = true;
+    go();
+    assert.equal(state.move, 'wallcrest');
+    for (let n = 0; n < 2 * hz && state.move; n++) p.update(1 / hz);
+    assert.ok(
+      p.grounded && p.pos.x > 4.2 && Math.abs(p.pos.y - FLOOR_Y - 3.1) < 0.01,
+    );
+  }
+});
+
+test('hold jump to steer a descent, release to drop, with limited airtime', () => {
+  for (const hz of [30, 60, 144]) {
+    const { p, state } = rig();
+    p.pos.y += 8;
+    p.grounded = false;
+    p.keys.KeyW = p.keys.Space = true;
+    for (let n = 0; n < hz * 0.7; n++) p.update(1 / hz);
+    assert.ok(state.gliding);
+    assert.ok(p.vel.y > -1.9 && p.vel.y < -1.3 && p.pos.x > 5);
+    p.keys.Space = false;
+    p.update(1 / hz);
+    assert.ok(!state.gliding);
+    p.keys.KeyW = false;
+    p.keys.Space = true;
+    for (let n = 0; n < hz * 1.6; n++) p.update(1 / hz);
+    assert.ok(!state.gliding && !p.grounded);
+  }
+});

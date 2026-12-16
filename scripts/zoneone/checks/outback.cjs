@@ -23,6 +23,25 @@ module.exports = async ({ page, expect }) => {
       visit(x, -100);
       return Math.abs(p._ground(p.pos, 60) - 59.96) < 0.001;
     });
+    const park = ctx.systems.get('parkour');
+    const hut = state.outback.huts.find((h) => h.x === -3 && h.z === -17);
+    visit(hut.x + hut.w / 2 + 0.6, hut.z + 1.35);
+    p.yaw = Math.PI / 2;
+    p.crouch = 0;
+    p.keys.ShiftLeft = p.keys.KeyW = true;
+    park.onKey(ctx, { code: 'KeyZ' });
+    const crest = state.parkour.move;
+    for (let i = 0; i < 130 && state.parkour.move; i++) p.update(1 / 60);
+    const climbed = crest === 'wallcrest' && p.grounded && p.pos.y > 62.5;
+    const landing = p.pos.toArray();
+    p.yaw = -Math.PI / 2;
+    p.keys.Space = true;
+    let flew = false;
+    for (let i = 0; i < 80; i++) {
+      p.update(1 / 60);
+      flew ||= state.parkour.gliding;
+    }
+    p.keys.KeyW = p.keys.Space = p.keys.ShiftLeft = false;
     const job =
       visit(3.3, -23) && area.onInteract(ctx) && state.trailTrade.first === 1;
     const drink =
@@ -34,6 +53,10 @@ module.exports = async ({ page, expect }) => {
     area.onInteract(ctx);
     return {
       start,
+      crest,
+      climbed,
+      landing,
+      flew,
       drop,
       open,
       job,
@@ -48,6 +71,8 @@ module.exports = async ({ page, expect }) => {
       drop[0] < 0 &&
       Math.abs(drop[1] - 59.96) < 0.001 &&
       drop[2] &&
+      result.climbed &&
+      result.flew &&
       open &&
       job &&
       result.tavern &&

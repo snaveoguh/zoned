@@ -138,18 +138,21 @@ export class Player {
       const wantCrouch = crouching || ceil - this.pos.y < 1.8;
       this.crouch += ((wantCrouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 8);
       const run = (k.ShiftLeft || gp?.run) && !wantCrouch;
-      const maxV = wantCrouch ? 1.2 : run ? 4.4 : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
+      const maxV = this.gliding ? 6.8 : wantCrouch ? 1.2 : run ? 4.4 : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
       const len = Math.hypot(fx, fz) || 1;
       const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
       const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
       const wz = (-cz * fz - sx * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
       // Ease into a sprint, brake more firmly and preserve momentum in air.
       const reversing = wx * this.vel.x + wz * this.vel.z < 0;
-      const rate = !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : run ? 8.5 : 11;
+      const rate = this.gliding ? (fx || fz ? 6 : .54) : !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : run ? 8.5 : 11;
       const response = -Math.expm1(-dt * rate);
       this.vel.x += (wx - this.vel.x) * response;
       this.vel.z += (wz - this.vel.z) * response;
-      this.vel.y -= 9.81 * dt;
+      if (this.gliding) {
+        // Ease toward terminal sink speed without cancelling impacts instantly.
+        this.vel.y = -1.65 + (this.vel.y + 1.65) * Math.exp(-7.8 * dt);
+      } else this.vel.y -= 9.81 * dt;
       if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
     }
     // integrate in substeps

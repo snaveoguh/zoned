@@ -73,7 +73,11 @@ registerSystem({
       box(9, -26.78, 4.4, 0.16, 3.1),
       ...[6.95, 11.05].map((x) => box(x, -25.3, 0.16, 2.6, 2.4)),
       ...[7.55, 10.45].map((x) => box(x, -23.2, 0.52, 0.52, 1.4)),
-      ...village.huts.map(({ x, z, w, d }) => box(x, z, w, d, 3.1)),
+      ...village.huts.flatMap(({ x, z, w, d, roof, tank }) => {
+        const body = box(x, z, w, d, roof ?? 3.1);
+        body.mantle = !!roof;
+        return tank == null ? [body] : [body, box(tank, z, 1.54, 1.54, roof + 1.39, roof)];
+      }),
     ];
     let original,
       street,

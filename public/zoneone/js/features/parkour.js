@@ -46,6 +46,15 @@ registerSystem({
     // Only a ground take-off earns an aerial impulse. Walking off an edge,
     // packing a bicycle or finishing a scripted move cannot manufacture one.
     let airReady = false;
+    let held = 0, flight = 0;
+    function glide(on) {
+      state.gliding = p.gliding = on;
+    }
+    function land() {
+      glide(false);
+      held = flight = 0;
+    }
+    land();
     let jumping = false,
       crouching = false,
       active = null;
@@ -79,6 +88,7 @@ registerSystem({
     const swim = swimming(ctx, bounds);
     let falling = false;
     this.exitWater = () => {
+      land();
       cooldown = 0;
       p.swimming = state.swimming = falling = jumping = crouching = false;
       reset();
@@ -86,6 +96,8 @@ registerSystem({
     const off = ctx.events.on('run:started', this.exitWater);
     this.update = () => {
       if (!ctx.run?.active) return;
+      if (p.grounded || p.bicycle || p.vehicle || p.skate || state.swimming ||
+          ctx.state.hang?.active || ctx.state.grapple?.active) land();
       // The bicycle motor bypasses traverse(). Track the Space brake there
       // too, so packing the bike cannot turn a held brake into a fresh jump.
       if (p.bicycle || p.vehicle || p.skate || ctx.state.hang?.active) {
@@ -162,7 +174,7 @@ registerSystem({
         Math.abs(next.s - s) > 0.001 || Math.abs(next.lateral - lateral) > 0.001
       );
     }
-    ctx.hud?.addKeyHint?.('Space / ↑ pad twice · flip · Z dash · Shift+Z trick');
+    ctx.hud?.addKeyHint?.('Space twice flip · hold to glide · Z dash · Shift+W+Z wall run');
     this.onKey = (_, e) => {
       if (ctx.state.outback?.fall) return false;
       if (
@@ -223,6 +235,8 @@ registerSystem({
       return true;
     };
     p.traverse = (dt, gp) => {
+      glide(false);
+      if (p.grounded) land();
       if (ctx.state.outback?.fall) { p.vel.set(0,0,0); p.speed=0; return true; }
       if (ctx.run?.over && ctx.run.last?.cause === 'fall') return true;
       if (state.swimming) {
@@ -232,6 +246,7 @@ registerSystem({
       cooldown = Math.max(0, cooldown - dt);
       const jump = !!(p.keys.Space || p.keys.Pad12 || gp?.jump),
         down = !!(p.keys.KeyC || p.keys.ControlLeft || gp?.crouch);
+      held = jump ? held + dt : 0;
       p.jumpEdge = jump && !jumping;
       const slide = down && !crouching;
       jumping = jump;
@@ -286,6 +301,12 @@ registerSystem({
             state.side = state.phase = 0;
             p.vel.y = Math.min(4.2, Math.sqrt(2 * 9.81 * clearance));
           }
+        }
+        // One shared budget per descent. Let go to drop, never add lift.
+        if (!state.airFlip && held >= .18 && !down && p.vel.y < -.45 &&
+            !falling && flight < 1.65 && !ctx.state.hud?.paused) {
+          flight += dt;
+          glide(true);
         }
         if (state.airFlip) {
           state.phase = Math.min(1, state.phase + dt / 0.59);
@@ -416,6 +437,7 @@ registerSystem({
       off();
       this.exitWater();
       delete p.traverse;
+      delete p.gliding;
       bounds.forEach((b) => B.removeCollider(b));
       reset();
     };

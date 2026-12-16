@@ -264,7 +264,8 @@ export function settlement(ctx, root) {
       wall = pick([0xe8ba82, 0xc0774b, 0xae563a, 0xdfd3ab]),
       paint = pick(shutters);
     cottage = [x, z, h];
-    huts.push({ x, z, w, d });
+    const hut = { x, z, w, d, roof: h + .095 };
+    huts.push(hut);
     const a = (c, y, u, v, b, f, e, k = 0) =>
       add(0, c, x + u, y, z + v, b, f, e, k);
     a(wall, h / 2, 0, 0, w, h, d, 1);
@@ -277,6 +278,7 @@ export function settlement(ctx, root) {
     const dir = nearest > x ? 1 : -1;
     const style = Math.abs(Math.floor(x * 37 + z * 17)) % 5;
     const shed = r() > 0.6;
+    if (shed) hut.roof = h + d * .111 + .065;
     if (shed) {
       for (const s of [-1, 1])
         add(
@@ -300,6 +302,7 @@ export function settlement(ctx, root) {
       }
       if (r() > 0.32) {
         const tank = x + (style === 0 || z === -17 ? 1 : -dir) * w * 0.234;
+        hut.tank = tank;
         add(1, paint, tank, h + 0.75, z, 1.52, 1.46, 1.52, 2);
         for (const up of [0.24, 0.63, 1.32])
           add(1, coal, tank, h + up, z, 1.56, 0.07, 1.56);
