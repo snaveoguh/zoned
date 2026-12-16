@@ -2,6 +2,7 @@
 // street furniture streamed separately in groups of three stalls.
 import * as T from 'three';
 import { portPoint } from './path.js';
+import { rewind } from './rewind.js';
 import { reed } from '../billboards/script.js';
 
 const chalk = 0xe6c89f,
@@ -394,10 +395,12 @@ export function market(ctx, group) {
       emit(2, 0, 3.05, 9.01, 5.67, 3.23, 1, cladding, 2, 1, 1.29);
       emit(2, 0, 2.45, 7.46, 5.67, 0.34, 1, cladding, 2);
       box(0, 2.59, 7.46, 5.74, 0.057, 0.079, rope);
-      box(0, 3.47, 7.71, 3.59, 1.05, 0.17, tea);
-      emit(2, 0, 3.47, 7.62, 3.37, 0.9, 1, ink, 5, i % names.length);
-      for (const k of [-1, 1])
-        box(1.52 * k, 2.96, 7.71, 0.073, 0.84, 0.096, tea);
+      if (i !== 1) {
+        box(0, 3.47, 7.71, 3.59, 1.05, 0.17, tea);
+        emit(2, 0, 3.47, 7.62, 3.37, 0.9, 1, ink, 5, i % names.length);
+        for (const k of [-1, 1])
+          box(1.52 * k, 2.96, 7.71, 0.073, 0.84, 0.096, tea);
+      }
       // Keep the strip behind the counter free for the moving merchant.
       box(0, 0.43, 8.21, 5.16, 0.824, 0.68, tea);
       for (let n = 0; n < 7; n++)
@@ -413,6 +416,7 @@ export function market(ctx, group) {
           0.76 + rand() * 0.23,
         );
       box(0, 0.84, 8.23, 5.29, 0.082, 0.82, rope);
+      if (i === 1) continue;
       for (let j = -2; j <= 2; j++) {
         const x = j * 1.006;
         box(x, 0.91, 8.18, 0.94, 0.063, 0.6, tea);
@@ -534,12 +538,19 @@ export function market(ctx, group) {
     }
   }
   const shells = build(0, 141, false);
-  let prev = -1;
+  let prev = -1,
+    removeBench;
   return {
     update(dt, time, s) {
       mat.uniforms.t.value = time;
       mat.uniforms.night.value = ctx.state.city?.slot === 'night' ? 1 : 0;
       const blocks = marketBlocks(s);
+      if (blocks.includes(0)) {
+        removeBench ??= rewind(ctx, group);
+      } else if (removeBench) {
+        removeBench();
+        removeBench = null;
+      }
       if (prev === blocks[2]) return;
       prev = blocks[2];
       for (const [i, b] of chunks)
@@ -553,6 +564,7 @@ export function market(ctx, group) {
     dispose() {
       for (const block of chunks.values()) free(block);
       chunks.clear();
+      removeBench?.();
       free(shells);
       shapes.forEach((g) => g.dispose());
       mat.dispose();

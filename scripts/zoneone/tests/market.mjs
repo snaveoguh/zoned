@@ -49,7 +49,14 @@ test('salt quay stalls follow the inland edge and stream across the seam', () =>
       }
     }
     assert.ok(sheets > 120);
-    assert.equal(fruit, 15 * 5 * 21);
+    const repair = marketBlocks(s).includes(0);
+    assert.equal(fruit, (15 - Number(repair)) * 5 * 21);
+    const bench = group.getObjectByName('Salt Quay · night shift');
+    assert.equal(Boolean(bench), repair);
+    if (bench)
+      assert.ok(
+        bench.geometry.attributes.position.array.every(Number.isFinite),
+      );
   }
   bazaar.dispose();
   assert.equal(group.children.length, 0);
