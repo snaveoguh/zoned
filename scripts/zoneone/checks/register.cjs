@@ -1,5 +1,5 @@
 module.exports = async ({ page, expect }) => {
-  const register = await page.context().newPage();
+  const register = await page.context().browser().newPage();
   try {
     await register.goto(new URL('catalog.html', page.url()).href);
     for (const kind of ['person', 'building']) {
