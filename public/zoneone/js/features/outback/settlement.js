@@ -37,10 +37,20 @@ export function settlement(ctx, root) {
       reeds: { value: reeds },
       wall: { value: ctx.mats.wallPaint.map },
       rust: { value: ctx.mats.rust.map },
+      grainMap: { value: ctx.mats.floorWood?.map || ctx.mats.wallPaint.map },
+      plaster: { value: ctx.mats.wallPlaster?.map || ctx.mats.wallPaint.map },
+      relief: {
+        value: ctx.mats.wallPlaster?.normalMap || ctx.mats.wallPaint.normalMap,
+      },
     },
     vertexShader: `
+ attribute vec3 cottage;
+ flat varying vec3 roof;
+ varying vec3 span;
  attribute float kind;varying vec2 st;varying vec3 n,loc,col;flat varying float k;uniform float time;
  void main(){
+   roof=cottage;
+   span=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
    k=kind;st=uv;col=instanceColor;vec3 v=position;
    vec3 p=(instanceMatrix*vec4(v,1.)).xyz;
    if(k==3.||k==4.){
@@ -53,12 +63,50 @@ export function settlement(ctx, root) {
  }`,
     fragmentShader: `
  varying vec2 st;varying vec3 n,loc,col;flat varying float k;
- uniform sampler2D reeds,wall,rust;
+ flat varying vec3 roof;
+ varying vec3 span;
+ uniform sampler2D reeds,wall,rust,grainMap,plaster,relief;
+
+ // World-anchored erosion breaks the repeated scans across neighbouring plots.
+ float saltHash(vec2 x){
+   vec3 q=fract(x.xyx*vec3(.1031,.103,.0973));
+   q+=dot(q,q.yzx+33.33);
+   return fract((q.x+q.y)*q.z);
+ }
+ float stain(vec2 p){
+   vec2 i=floor(p),u=fract(p);
+   u=u*u*(3.-2.*u);
+   return mix(mix(saltHash(i),saltHash(i+vec2(1,0)),u.x),
+              mix(saltHash(i+vec2(0,1)),saltHash(i+1.),u.x),u.y);
+ }
+ // Dark undercuts and a narrow bevel on the exposed lip.
+ float bevel(vec2 uv){
+    vec2 a=min(uv,1.-uv);
+    float border=min(a.x,a.y);
+    return .57+.43*smoothstep(0.,.031,border)+.29*exp(-abs(border-.041)*115.);
+ }
  void main(){
   vec2 t=mix(vec2(loc.x+loc.z,loc.y),loc.xz,step(.6,abs(n.y)));
   vec3 c=col;
-  float light=.51+.77*max(dot(normalize(n),vec3(-.68,.54,.49)),0.);
-  float ao=.56+.44*smoothstep(0.,1.39,loc.y);
+  vec3 sun=normalize(vec3(-.68,.54,.49));
+  vec3 N=normalize(n);
+  float light=.55+.87*max(dot(N,sun),0.)+.16*N.y;
+  float ao=.41+.59*smoothstep(0.,.96,loc.y);
+  vec2 lane=loc.xz-roof.xy;
+  vec2 uv=t+vec2(.237*roof.x,.39*roof.y);
+  float depth=1./gl_FragCoord.w;
+  float nearWeight=1.-smoothstep(18.,76.,depth);
+  // Sun from the left. Roof overhang, window hoods, lintel and front awning
+  // throw separate shadows. Use local elevation so upper rooms stay bright.
+  if(roof.z>0. && loc.y<roof.z && k!=3.){
+    float gap=roof.z-loc.y;
+    float eave=1.-smoothstep(.18,.55,gap+.09*N.x);
+    float stoop=(1.-smoothstep(1.42,1.91,abs(lane.x-.43*(2.6-loc.y))))*
+                 smoothstep(.72,1.45,loc.y)*(1.-smoothstep(2.3,2.64,loc.y))*step(1.4,lane.y);
+    float hood=(1.-smoothstep(.59,.85,abs(abs(lane.y)-1.32)))*
+               smoothstep(1.62,2.12,loc.y)*(1.-smoothstep(2.16,2.25,loc.y))*step(2.,abs(lane.x));
+    ao*=1.-max(eave*.67,max(.56*stoop,.53*hood));
+  }
   if(k==5.){
     // Punched diamond lattice. Keep the rails solid above and below.
     vec2 cell=abs(fract(st*vec2(14.,3.))-.5);
@@ -73,12 +121,16 @@ export function settlement(ctx, root) {
     float star=abs(saw+v-.298);
     float brush=min(min(star,abs(v-.419)),length(vec2(saw,v)));
     c=mix(col,vec3(.98,.78,.43),1.-smoothstep(.012,.058,brush+.029*salt));
-    c*=.53+salt*.9;
+    float chip=texture2D(plaster,uv*.77).g;
+    c=mix(c,vec3(.48,.33,.21),smoothstep(.38,.55,chip+.23*salt));
+    c*=bevel(st)*(.54+salt*1.05);
   } else if(k==7.){
     float blade=fract(st.y*9.);
     float inset=step(.082,st.x)*step(st.x,.918)*step(.07,st.y)*step(st.y,.93);
     c*=mix(1.15,.36+.65*blade,inset);
-    c*=.84+.52*texture2D(rust,t*.55).g;
+    float rubbed=texture2D(grainMap,uv.yx*vec2(.91,.35)).r;
+    c=mix(c,vec3(.53,.26,.116),smoothstep(.184,.39,rubbed));
+    c*=bevel(st)*(.68+2.79*rubbed);
   } else if(k==4.){
    vec4 tuft=texture2D(reeds,st);if(tuft.a<.42)discard;
    c*=tuft.r*(.3+1.35*st.y);light=1.;ao=1.;
@@ -86,16 +138,60 @@ export function settlement(ctx, root) {
    vec2 v=abs(fract(st*vec2(5.,9.))-.5);
    float motif=1.-smoothstep(.014,.075,abs(v.x+v.y-.41));
    c=mix(c,vec3(.89,.61,.25),.64*motif+.29*step(.45,abs(st.y-.5)));
-   c*=.88+.16*sin(33.*st.x+st.y*2.);light=1.;
+   float folds=sin(33.*st.x+st.y*2.+1.34*sin(st.x*7.));
+   float weave=sin(st.x*294.)*sin(st.y*306.);
+   float wear=texture2D(plaster,uv*1.45).r;
+   float hem=1.-smoothstep(.005,.021,abs(st.y-.048));
+   c=mix(c,vec3(.94,.76,.45),hem*.53);
+   c*=(.84+.28*folds+.082*weave*nearWeight)*(.81+.65*wear);
+   light=.86+.26*st.y;
   } else if(k==2.){
-    c*=.77+.47*texture2D(rust,t*vec2(.63,.116)).g+.11*sin(t.x*42.);
+    vec3 oxide=texture2D(rust,uv*vec2(.48,.32)).rgb;
+    float streak=stain(uv*vec2(8.2,.59));
+    float corrosion=smoothstep(.39,.73,.74*oxide.r+.51*streak-.34*oxide.b);
+    float rib=sin(t.x*42.);
+    c=mix(c,vec3(.39,.102,.041)*(.5+oxide.r),corrosion*.83);
+    c*=.55+.94*oxide.g+.16*rib;
+    c+=vec3(.14,.126,.094)*(1.-corrosion)*smoothstep(.8,1.,rib)*nearWeight;
   } else if(k==1.){
-    float lime=texture2D(wall,t*.37).r;
-    c*=.49+.98*lime;
-    vec2 joint=t*vec2(1.73,3.42);joint.x+=.45*mod(floor(joint.y),2.);
-    float seam=smoothstep(.45,.5,max(abs(fract(joint.x)-.5),abs(fract(joint.y)-.5)));
-    c*=1.-seam*smoothstep(.18,.54,.61-lime)*.36;
-    c*=.66+.34*smoothstep(.33,1.46,loc.y+lime);
+    float blot=stain(uv*.81);
+    vec2 scan=uv*.39+vec2(.093,-.16)*blot;
+    vec3 chalk=texture2D(plaster,scan).rgb;
+    float lime=texture2D(wall,mat2(.61,-.79,.79,.61)*uv*.24).r;
+    float streak=stain(uv*vec2(6.34,.51)+2.7);
+    float worn=.52*blot+.37*lime+.43*chalk.b+.15*streak;
+    vec2 joint=t*vec2(1.73,3.42)+.081*(chalk.rg-.25);
+    joint.x+=.5*mod(floor(joint.y),2.);
+    vec2 border=abs(fract(joint)-.5);
+    float seam=smoothstep(.445,.493,max(border.x,border.y));
+    float chip=1.-smoothstep(.355,.414,worn);
+    vec3 brick=mix(vec3(.241,.093,.044),vec3(.58,.313,.19),saltHash(floor(joint)));
+    brick*=.79+.71*chalk.r-.53*seam;
+    float vertical=1.-smoothstep(.31,.71,abs(N.y));
+    c=mix(c,brick,vertical*chip*.88);
+    c*=.55+.98*chalk.r+.63*lime;
+    c*=1.-.3*streak*(1.-blot);
+    float crust=1.-smoothstep(.23,.32,abs(loc.y-.24-.47*blot-.23*chalk.r));
+    c=mix(c,vec3(.84,.674,.47),.21*crust*lime);
+    vec2 reliefXY=texture2D(relief,scan).rg*2.-1.;
+    vec3 grain=vec3(abs(N.z)*reliefXY.x,reliefXY.y,abs(N.x)*reliefXY.x);
+    vec3 lifted=normalize(N+grain*1.34*nearWeight);
+    light=.46+.99*max(dot(lifted,sun),0.)+.19*lifted.y;
+    ao*=.68+.32*smoothstep(.12,.97,loc.y+.28*streak);
+  } else {
+    // Grain follows the long axis of doors, painted beams and market boards.
+    vec2 boardUV=span.y>max(span.x,span.z)?uv:uv.yx;
+    float rough=texture2D(grainMap,boardUV*vec2(.91,.364)).r;
+    float dent=texture2D(wall,uv*.88).g;
+    float raw=smoothstep(.26,.455,rough+.35*dent);
+    c=mix(c,vec3(.42,.236,.112),raw*.67);
+    c*=bevel(st)*(.67+2.75*rough+.53*dent);
+    if(k==8.){
+      float joint=abs(st.x-.5);
+      float rails=min(abs(loc.y-.25),abs(loc.y-1.78));
+      ao*=.44+.56*smoothstep(.047,.145,rails);
+      c+=vec3(.17,.079,.029)*raw*smoothstep(.29,.47,joint);
+    }
   }
   float f=1.-exp(-.004*max(0.,1./gl_FragCoord.w-15.));
   gl_FragColor=vec4(mix(c*ao*light,vec3(.52,.415,.308),f),1.);
@@ -115,6 +211,7 @@ export function settlement(ctx, root) {
     mills = [],
     huts = [],
     o = new T.Object3D();
+  let cottage = null;
   function add(
     shape,
     c,
@@ -133,7 +230,12 @@ export function settlement(ctx, root) {
     o.scale.set(w, h, d);
     o.rotation.set(pitch, yaw, tilt, 'YXZ');
     o.updateMatrix();
-    batches[shape].push({ matrix: o.matrix.clone(), color: new T.Color(c), k });
+    batches[shape].push({
+      matrix: o.matrix.clone(),
+      color: new T.Color(c),
+      k,
+      cottage,
+    });
   }
   const timber = 0x663c2d,
     coal = 0x261d21,
@@ -144,6 +246,7 @@ export function settlement(ctx, root) {
     const h = 2.67 + r() * 0.85,
       wall = pick([0xe8ba82, 0xc0774b, 0xae563a, 0xdfd3ab]),
       paint = pick(shutters);
+    cottage = [x, z, h];
     huts.push({ x, z, w, d });
     const a = (c, y, u, v, b, f, e, k = 0) =>
       add(0, c, x + u, y, z + v, b, f, e, k);
@@ -345,7 +448,7 @@ export function settlement(ctx, root) {
     for (const s of [-1, 1]) {
       a(coal, 1.12, 0, s * (side + 0.026), 1.31, 2.24, 0.066);
       for (let j = -3; j <= 3; j++)
-        a(paint, 1.04, j * 0.15, s * (side + 0.075), 0.143, 2.05, 0.063, 2);
+        a(paint, 1.04, j * 0.15, s * (side + 0.075), 0.143, 2.05, 0.063, 8);
       for (const y of [0.25, 1.78])
         a(timber, y, 0, s * (side + 0.134), 1.09, 0.114, 0.077);
       for (const q of [-1, 1]) {
@@ -440,6 +543,7 @@ export function settlement(ctx, root) {
         3,
       );
     }
+    cottage = null;
   }
   function clear(x, z, pad) {
     if (x > -6 - pad && x < 15 + pad && z > -10 - pad && z < 15 + pad)
@@ -598,11 +702,14 @@ export function settlement(ctx, root) {
   const meshes = batches.map((a, i) => {
     const m = new T.InstancedMesh(geo[i], mat, a.length);
     const kinds = new Float32Array(a.length);
-    a.forEach(({ matrix, color, k }, j) => {
+    const roofs = new Float32Array(a.length * 3);
+    a.forEach(({ matrix, color, k, cottage }, j) => {
+      if (cottage) roofs.set(cottage, 3 * j);
       m.setMatrixAt(j, matrix);
       m.setColorAt(j, color);
       kinds[j] = k;
     });
+    geo[i].setAttribute('cottage', new T.InstancedBufferAttribute(roofs, 3));
     geo[i].setAttribute('kind', new T.InstancedBufferAttribute(kinds, 1));
     m.layers.set(ctx.layers.DYNAMIC);
     group.add(m);
