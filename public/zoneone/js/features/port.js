@@ -1,3 +1,4 @@
+import { mechanic } from './port/mechanic.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { point } from './route/path.js';
@@ -69,7 +70,7 @@ registerSystem({
     const removeSign = sign(ctx, ctx.scene, bay, road, 'SALT QUAY');
     const water = ctx.exterior.water;
     let sea, originalSea;
-    let people, stalls, boat, removeQuay, removeReturn, streetY;
+    let people, stalls, engineer, boat, removeQuay, removeReturn, streetY;
     const info = (state.port = {
       inside: false,
       s: 0,
@@ -92,6 +93,7 @@ registerSystem({
       removeQuay = quay(group);
       removeReturn = sign(ctx, group, home, portPoint(6), 'HOLLOWAY');
       stalls = market(ctx, group);
+      engineer = mechanic(ctx, group);
       people = crowd(ctx, group);
       boat = ferry(ctx, group);
       group.traverse((o) => o.layers.set(ctx.layers.EXTERIOR));
@@ -197,12 +199,16 @@ registerSystem({
       return true;
     };
     let preview =
-      ctx.params.get('tour') === 'port' && ctx.params.get('save') === '0';
+      ['port','repair'].includes(ctx.params.get('tour')) && ctx.params.get('save') === '0';
     this.update = (_, dt, time) => {
       if (state.wilds?.inside) return;
       if (preview && state.awake && ctx.run.active && p.enabled) {
         preview = false;
         this.enter();
+        if(ctx.params.get('tour')==='repair') {
+          place(portPoint(24,5.35), Math.PI/2-24/360, -.06);
+          ctx.hud.toast('SALT QUAY · MARINE REPAIR',2300);
+        }
       }
       if (!info.inside) return;
       const { s, lateral } = portCoords(p.pos);
@@ -214,6 +220,7 @@ registerSystem({
       }
       Object.assign(info, portCoords(p.pos));
       stalls.update(dt, time, s);
+      engineer.update(dt, time, s);
       people.update(dt, time, s);
       boat.update(dt, time, s);
     };
@@ -247,6 +254,7 @@ registerSystem({
       boat?.dispose();
       people?.dispose();
       stalls?.dispose();
+      engineer?.dispose();
       removeQuay?.();
       sea?.dispose();
       removeReturn?.();
