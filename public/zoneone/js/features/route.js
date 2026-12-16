@@ -63,8 +63,12 @@ registerSystem({
     const road = buildPath(ctx, root),
       district = districts(ctx, root),
       crowd = people(ctx, root);
-    let portContact;
+    let portContact, roofContact;
     const combo = chain((beat, style) => {
+      const roof = !!state.robodog?.onRoof?.();
+      if (beat === 1) roofContact = roof;
+      else if (roof !== roofContact) return false;
+      if (roof) return state.robodog.strike(beat, style);
       const port = !!state.port?.inside;
       if (beat === 1) portContact = port;
       else if (port !== portContact) return false;
@@ -114,7 +118,7 @@ registerSystem({
         arrived: info.arrived,
       }),
       set(data) {
-        const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0);
+        const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0) + (state.rebels?.earned || 0) + (state.towns?.earned || 0);
         if (!money.restore(data, state, earnings)) return;
         if (state.lobby?.paid) state.money = Math.max(0, state.money - 2);
         if (
@@ -237,7 +241,7 @@ registerSystem({
       } else return crowd.interact();
       return true;
     };
-    const free = () => ctx.run.active && !ctx.run.dying && (state.port?.inside ? p.enabled : here()) &&
+    const free = () => ctx.run.active && !ctx.run.dying && ((state.port?.inside || state.robodog?.onRoof?.()) ? p.enabled : here()) &&
       p.grounded && !p.vehicle && !p.bicycle && !p.skate && !state.parkour?.move &&
       !state.lobby?.inside && !state.hud?.paused &&
       !['drink', 'pet'].includes(state.worker?.action);
