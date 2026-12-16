@@ -51,6 +51,7 @@ export function ascent(ctx, w) {
       };
       return {
         b: roof,
+        plot: b,
         x,
         z,
         nx,
@@ -124,7 +125,7 @@ export function ascent(ctx, w) {
     path = null;
   }
   function constrain(v) {
-    if (w.climbing) return;
+    if (w.climbing || ctx.state.hang?.active) return;
     if (up && !path.tree) {
       const b = path.b;
       v.x = T.MathUtils.clamp(v.x, b.x - b.w / 2 + 0.36, b.x + b.w / 2 - 0.36);
@@ -140,13 +141,39 @@ export function ascent(ctx, w) {
       }
     }
   }
+  // Hand off just the top wing. The normal descent path is retained if
+  // the player pulls back up and retired if they drop to the street.
+  w.ledge = () => {
+    if (
+      !path ||
+      path.tree ||
+      (!up && !w.climbing) ||
+      Math.abs(progress - path.h) > 2.06
+    )
+      return null;
+    return {
+      roof: path.b,
+      plot: path.plot,
+      height: path.h,
+      reset,
+      releaseClimb() {
+        if (w.climbing) p.traverse = previous;
+        up = true;
+        w.climbing = false;
+        w.deck = w.height = progress = path.h;
+      },
+    };
+  };
   return {
     reset,
     toggle,
     constrain,
     prompt() {
       if (w.climbing) return 'RELEASE · RETURN TO STREET';
-      if (up) return 'DESCEND · HOLD S';
+      if (up)
+        return path.tree || !ctx.state.hang
+          ? 'DESCEND · HOLD S'
+          : 'DESCEND · C AT EDGE TO HANG';
       const near = find();
       return near
         ? (near.tree
