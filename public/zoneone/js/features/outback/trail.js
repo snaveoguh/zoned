@@ -260,37 +260,122 @@ function valley(ctx, group) {
   };
 }
 
-// Folded sprays of needle clusters. Wind bends the tips only.
+// One hand-grown spray for the whole pass. The mip chain integrates small
+// needles into a continuous but ragged silhouette on the distant ridge.
+function needles() {
+  const n = 256,
+    data = new Uint8Array(n * n * 4);
+  let seed = 847;
+  function rand() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function stem(x, y, u, v, thick, light) {
+    const len = Math.ceil(Math.hypot(u - x, v - y));
+    for (let i = 0; i <= len; i++) {
+      const t = i / Math.max(1, len),
+        r = thick * (1 - 0.69 * t);
+      const px = x + (u - x) * t,
+        py = y + (v - y) * t;
+      for (let a = Math.floor(px - r); a <= px + r; a++)
+        for (let b = Math.floor(py - r); b <= py + r; b++) {
+          if (a < 0 || a >= n || b < 0 || b >= n) continue;
+          const off = (a + b * n) * 4;
+          const value = light * (0.74 + 0.26 * t);
+          data[off] = value;
+          data[off + 1] = value * 0.94;
+          data[off + 2] = value * 0.78;
+          data[off + 3] = 255;
+        }
+    }
+  }
+  stem(128, 0, 128, 250, 4, 111);
+  for (let j = 0; j < 36; j++) {
+    const sign = j % 2 ? 1 : -1;
+    const y = j * 5.66 + 7;
+    const spread = sign * (0.56 + 0.44 * rand()) * 104 * (1 - (j / 37) ** 2);
+    const climb = 16 + rand() * 24;
+    stem(128, y, 128 + spread, y + climb, 2, 152);
+    for (let k = 0; k < 22; k++) {
+      const t = rand(),
+        x = 128 + t * spread,
+        base = y + t * climb;
+      const a = rand() * 3.85 - 1.38;
+      const len = (7 + rand() * 21) * (1 - 0.46 * t);
+      stem(
+        x,
+        base,
+        x + sign * len * cos(a),
+        base + len * sin(a),
+        1.6 + rand() * 2,
+        136 + rand() * 119,
+      );
+    }
+  }
+  const map = new T.DataTexture(data, n, n);
+  map.generateMipmaps = true;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.magFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+// Broken, swept boughs around a single leader. Alternate the roll of each
+// frond to reveal branch tips through the gaps from below and from the side.
 function spruce() {
   const pts = [],
-    shade = [];
-  for (let k = 0; k < 12; k++) {
-    const a = k * 2.3999,
-      y = 0.19 + 0.063 * k,
-      r = (1 - y) * (0.34 + 0.07 * sin(k * 12.93));
-    for (let j = 0; j < 5; j++) {
-      const t = a + (2 * PI * j) / 5;
-      const at = (u, b, h) => [u * sin(b), h, u * cos(b)];
-      const v = [
-        at(0, t, y + 0.159),
-        at(r * 0.8, t - 0.69, y),
-        at(
-          r * (0.91 + 0.22 * sin(t * 13.7)),
-          t,
-          y - 0.046 + 0.063 * cos(t * 14.21),
-        ),
-        at(r * 0.79, t + 0.68, y),
-      ];
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        pts.push(...v[i]);
-        const value = i === 0 ? 0.53 : i === 1 ? 0.66 : i === 2 ? 1 : 0.8;
-        shade.push(value, value, value);
+    shade = [],
+    uv = [],
+    indices = [];
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.39996 + 0.34 * sin(12.63 * i),
+      t = i / 46;
+    const start = 0.19 + 0.73 * t + 0.037 * cos(9.1 * i);
+    const radius =
+      (0.121 + 0.111 * (0.5 + 0.5 * sin(i * 17.43))) *
+      (1 - 0.61 * t) *
+      (0.79 + 0.21 * sin(i * 3.11));
+    const lift = 0.017 + 0.067 * t + 0.041 * cos(8.72 * i);
+    for (let k = 0; k <= 2; k++)
+      for (const dir of [-1, 1]) {
+        const d = k * 0.5,
+          w = dir * radius * (0.35 + 0.12 * sin(i * 15.1));
+        const v = pts.length / 3;
+        const x = sin(a) * radius * d + cos(a) * w,
+          z = cos(a) * radius * d - sin(a) * w;
+        const roll = w * (i % 2 ? 0.91 : -0.78);
+        pts.push(x, start + lift * d - 0.042 * sin(PI * d) + roll, z);
+        uv.push(dir > 0 ? 1 : 0, d);
+        const bright = 0.52 + 0.54 * d + 0.22 * t + 0.19 * sin(7.11 * i);
+        shade.push(bright * (0.88 + 0.18 * t), bright, bright * 0.94);
+        if (k && dir > 0) indices.push(v - 3, v - 2, v, v - 3, v, v - 1);
       }
-    }
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(shade, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Scree lies in the hillside, with a wide buried foot and chipped upper edge.
+function outcrop() {
+  const g = new T.IcosahedronGeometry(0.5, 1),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const chip = 0.94 + 0.16 * sin(x * 24 + z * 32 + y * 9);
+    p.setXYZ(
+      i,
+      x * chip + 0.13 * y,
+      y > 0 ? 0.68 * y + 0.091 * sin(x * 9 + z * 5) : y * 1.75,
+      z * (1 - 0.48 * y) * chip,
+    );
+  }
   g.computeVertexNormals();
   return g;
 }
@@ -303,17 +388,17 @@ function tussock() {
       x = 0.32 * sin(a),
       z = 0.32 * cos(a);
     pts.push(
-      x - 0.037,
+      x - 0.012,
       0,
       z - 0.018,
       x * 1.52,
       0.6 + 0.4 * sin(i * 1.8),
       z * 1.56,
-      x + 0.037,
+      x + 0.012,
       0,
       z + 0.018,
     );
-    shade.push(0.29, 0.29, 0.27, 1, 1, 0.81, 0.39, 0.39, 0.37);
+    shade.push(0.53, 0.55, 0.47, 1, 1, 0.81, 0.67, 0.61, 0.49);
   }
   g.setAttribute('position', new T.Float32BufferAttribute(pts, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(shade, 3));
@@ -333,6 +418,7 @@ export function trail(ctx, root) {
     box: new T.BoxGeometry(),
     crag: new T.IcosahedronGeometry(0.5, 0),
     spruce: spruce(),
+    outcrop: outcrop(),
     grass: tussock(),
     ring: new T.TorusGeometry(1, 0.077, 8, 48),
   };
@@ -347,13 +433,14 @@ export function trail(ctx, root) {
     dummy.updateMatrix();
     (rows[k] ??= []).push([dummy.matrix.clone(), c]);
   }
-  const timber = 0x523b29;
+  const spray = needles();
+  const timber = 0x785031;
   function pine(x, z, H) {
-    const y = slope(x, z) - 0.69;
-    add('post', timber, x, y + H * 0.32, z, H * 0.041, H * 0.76, H * 0.041);
+    const y = slope(x, z) - 0.85;
+    add('post', timber, x, y + H * 0.41, z, H * 0.037, H * 1.03, H * 0.037);
     add(
       'spruce',
-      [0x25432d, 0x455c35, 0x274c41, 0x6e763c][Math.floor(random() * 4)],
+      [0x628849, 0x9ca45d, 0x4e845e, 0xa49e56][Math.floor(random() * 4)],
       x,
       y,
       z,
@@ -361,8 +448,8 @@ export function trail(ctx, root) {
       H,
       H * (0.81 + 0.32 * (1 + cos(x))),
       random() * 6,
-      0.053 * sin(z),
-      0.06 * cos(x),
+      0,
+      0,
     );
   }
   for (let i = 0; i < 1300; i++) {
@@ -375,13 +462,13 @@ export function trail(ctx, root) {
     if (distance < 9) continue;
     const r = 4 + random() * 12;
     add(
-      'crag',
-      0x68685d,
+      'outcrop',
+      i % 2 ? 0xa28868 : 0x9c896f,
       x,
-      slope(x, z) - r * 0.17,
+      slope(x, z) - r * 0.105 - 0.43,
       z,
       r,
-      r * 0.71,
+      r * 1.12,
       r * 1.4,
       random() * 6,
       0.14,
@@ -764,9 +851,41 @@ export function trail(ctx, root) {
           );
       };
     }
+    if (k === 'spruce') {
+      mat.map = spray;
+      mat.alphaTest = 0.29;
+      mat.alphaToCoverage = true;
+    }
+    if (k === 'outcrop' || k === 'crag') {
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.grit = { value: ctx.mats.wallPaint.map };
+        sh.uniforms.twilight = tex.dusk;
+        sh.vertexShader =
+          'varying vec3 chipPoint;\n' +
+          sh.vertexShader.replace(
+            '#include <begin_vertex>',
+            `
+          #include <begin_vertex>
+          chipPoint=(instanceMatrix*vec4(position,1.)).xyz;`,
+          );
+        sh.fragmentShader =
+          'uniform sampler2D grit; uniform float twilight;varying vec3 chipPoint;\n' +
+          sh.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `
+          vec2 vein=vec2(chipPoint.x+chipPoint.z*.43,chipPoint.y-.21*chipPoint.z);
+          float coarse=texture2D(grit,vein*.21).g;
+          float ledge=.79+.13*sin(vein.y*6.+coarse*4.);
+          outgoingLight=(outgoingLight+diffuseColor.rgb*mix(vec3(.38,.35,.32),vec3(.036,.061,.105),twilight))*ledge*(.7+coarse);
+          #include <opaque_fragment>`,
+          );
+      };
+    }
     if (plants)
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.windTime = time;
+        sh.uniforms.twilight = tex.dusk;
+        sh.fragmentShader = 'uniform float twilight;\n' + sh.fragmentShader;
         sh.vertexShader =
           'uniform float windTime;\n' +
           sh.vertexShader.replace(
@@ -780,7 +899,7 @@ export function trail(ctx, root) {
         sh.fragmentShader = sh.fragmentShader.replace(
           '#include <opaque_fragment>',
           `
-          outgoingLight=max(outgoingLight,diffuseColor.rgb*vec3(.37,.48,.34));
+          outgoingLight+=diffuseColor.rgb*mix(vec3(.63,.61,.55),vec3(.047,.092,.148),twilight);
           #include <opaque_fragment>`,
         );
       };
@@ -793,7 +912,7 @@ export function trail(ctx, root) {
       mesh.position.set(5, 11.93, -262.43);
       gears.push([mesh, k === 'hour' ? 0.068 : -0.31]);
     }
-    mesh.castShadow = k === 'box' || k === 'spruce';
+    mesh.castShadow = k === 'box' || k === 'spruce' || k === 'outcrop';
     mesh.receiveShadow = true;
     group.add(mesh);
   }
@@ -807,6 +926,7 @@ export function trail(ctx, root) {
     dispose() {
       group.removeFromParent();
       tex.dispose();
+      spray.dispose();
       group.children.forEach((m) => {
         m.material.dispose();
         m.dispose?.();
