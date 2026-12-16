@@ -201,8 +201,8 @@ export function air(ctx, root) {
       vec3 p=source+vec3(.9*t*t,h*t,-sign(source.z)*t*(.58+.21*sin(phase+clock)));
       vec4 mv=modelViewMatrix*vec4(p,1.);
       mv.x+=position.x*(.9+t*h)+t*.19*sin(phase+t*5.-clock*1.3);
-      glow=mix(vec3(.085,.39,.55),vec3(.65,.085,.24),step(0.,source.z));
-      if(mod(phase,7.)<1.5)glow=vec3(.64,.39,.21);
+      glow=mix(vec3(.16,.40,.35),vec3(.45,.23,.17),step(0.,source.z));
+      if(mod(phase,7.)<1.5)glow=vec3(.52,.40,.23);
       glow*=smoothstep(.8,2.9,-mv.z);
       gl_Position=projectionMatrix*mv;
     }`,
@@ -251,10 +251,12 @@ export function air(ctx, root) {
     void main(){
       float seed=fract(position.x*19.41);
       float top=float(gl_VertexID%2);
-      float h=mod(position.y-clock*(7.+seed*4.),13.)+top*(.055+.096*seed);
+      float base=mod(position.y-clock*(7.+seed*4.),13.);
+      float h=base+top*(.055+.096*seed);
+      float envelope=smoothstep(0.,.72,base)*(1.-smoothstep(12.,13.,base));
       vec4 mv=modelViewMatrix*vec4(position.x+.16*h,h,position.z+.046*h,1.);
-      vec3 light=mix(vec3(.21,.76,1.),vec3(1.,.24,.46),smoothstep(-2.,2.,position.z));
-      glow=light*mix(.13,.01,top)*smoothstep(.5,1.5,-mv.z)*(1.-smoothstep(6.,28.,-mv.z));
+      vec3 light=mix(vec3(.42,.86,.73),vec3(.88,.58,.46),smoothstep(-2.,2.,position.z));
+      glow=light*mix(.10,.005,top)*envelope*smoothstep(.5,1.5,-mv.z)*(1.-smoothstep(6.,28.,-mv.z));
       gl_Position=projectionMatrix*mv;
     }`,
         fragmentShader: `varying vec3 glow;void main(){gl_FragColor=vec4(glow,1.);}`,

@@ -216,14 +216,12 @@ export function neon(ctx, root) {
   const group = new T.Group();
   group.name = 'Night Swim · illuminated marquees';
   root.add(group);
-  const time = { value: 0 };
   const lights = [],
     supports = [];
   function batch(halo) {
     const position = [],
       uv = [],
-      tint = [],
-      phase = [];
+      tint = [];
     for (const L of lights) {
       const { x, y, z, w, h, angle, id } = L,
         A = art[id],
@@ -240,7 +238,7 @@ export function neon(ctx, root) {
         const p = new T.Vector3(
           (u - 0.5) * (w + (halo ? 4 : 0)),
           (v - 0.5) * (h + (halo ? 4 : 0)),
-          halo ? 0.24 : 0.122,
+          halo ? 0.24 : 0.1175,
         ).applyMatrix4(m);
         position.push(p.x + x, p.y + y, p.z + z);
         if (halo) uv.push(u, v);
@@ -250,7 +248,6 @@ export function neon(ctx, root) {
             1 - (A.y + 3 + (1 - v) * (A.h - 6)) / 2048,
           );
         tint.push(c.r, c.g, c.b);
-        phase.push(x);
       }
     }
     const g = new T.BufferGeometry();
@@ -258,27 +255,27 @@ export function neon(ctx, root) {
       ['position', position, 3],
       ['uv', uv, 2],
       ['tint', tint, 3],
-      ['phase', phase, 1],
     ])
       g.setAttribute(k, new T.Float32BufferAttribute(v, n));
     const mat = new T.ShaderMaterial({
-      uniforms: { atlas: { value: tex }, clock: time },
-      vertexShader: `attribute float phase;attribute vec3 tint;
-      varying vec2 v;varying vec3 col;varying float seed;
-      void main(){v=uv;col=tint;seed=phase;
+      uniforms: { atlas: { value: tex } },
+      vertexShader: `attribute vec3 tint;
+      varying vec2 v;varying vec3 col;
+      void main(){v=uv;col=tint;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `uniform sampler2D atlas; uniform float clock;varying vec2 v;varying vec3 col;varying float seed;
+      fragmentShader: `uniform sampler2D atlas; varying vec2 v;varying vec3 col;
       void main(){
-        float pulse=.97+.03*sin(clock*4.+seed);
-        if(mod(seed,7.)<1.)pulse-=.42*step(.92,sin(clock*7.3+seed))*step(.7,cos(clock*31.));
         ${
           halo
             ? `vec2 d=2.*v-1.;float fade=max(0.,1.-dot(d,d));
-          gl_FragColor=vec4(col*.36*fade*fade*pulse,1.);`
+          gl_FragColor=vec4(col*.29*fade*fade,1.);`
             : `
           vec3 rgb=texture2D(atlas,v).rgb;
-          float scan=1.-.13*sin(v.y*3200.)+.17*smoothstep(.92,1.,sin(v.y*60.+clock*2.));
-          gl_FragColor=vec4(rgb*3.8*scan*pulse,1.);`
+          // Suppress the phosphor grille before a row spans less than two
+          // pixels. The reflected view hits this cutoff sooner than the main one.
+          float row=v.y*3200.;
+          float detail=1.-smoothstep(1.,3.14,fwidth(row));
+          gl_FragColor=vec4(rgb*3.6*(1.-.09*detail*sin(row)),1.);`
         }
       }`,
       depthWrite: !halo,
@@ -293,8 +290,30 @@ export function neon(ctx, root) {
       { x, y, z, w, h, angle, id },
       { x, y, z, w, h, angle: angle + Math.PI, id },
     );
-    supports.push([x, y, z, w + 0.08, h + 0.1, 0.235, angle, 0x201e2a]);
+    // A solid housing 4.5 mm behind the lit faces competed for depth at
+    // the far end of the street. Frame both faces with open-backed rails.
     for (const dir of [-1, 1]) {
+      const edge = dir * (w * 0.5 + 0.02);
+      supports.push([
+        x + edge * Math.cos(angle),
+        y,
+        z - edge * Math.sin(angle),
+        0.04,
+        h,
+        0.235,
+        angle,
+        0x201e2a,
+      ]);
+      supports.push([
+        x,
+        y + dir * (h * 0.5 + 0.01),
+        z,
+        w + 0.08,
+        0.02,
+        0.235,
+        angle,
+        0x201e2a,
+      ]);
       supports.push([
         x,
         y + dir * (h * 0.5 + 0.04),
@@ -368,9 +387,7 @@ export function neon(ctx, root) {
   batch(true);
   group.children.forEach((m) => m.layers.set(ctx.layers.EXTERIOR));
   return {
-    update(t) {
-      time.value = t;
-    },
+    update() {},
     dispose() {
       group.removeFromParent();
       tex.dispose();
