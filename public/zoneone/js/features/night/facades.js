@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { pasteups } from './pasteups.js';
 
 // Salt-stained concrete podiums, cantilevered glass bays and service bridges.
 // Draw the whole street in two instanced batches. Coordinates are local metres.
@@ -7,6 +8,7 @@ export function facades(ctx, root) {
   const mat = new T.ShaderMaterial({
     uniforms: {
       clock,
+      printMap: { value: null },
       paint: { value: ctx.mats.wallPaint.map },
       oxide: { value: ctx.mats.rust.map },
     },
@@ -44,7 +46,7 @@ export function facades(ctx, root) {
       varying vec2 st;
       flat varying float kind;
       uniform float clock;
-      uniform sampler2D paint,oxide;
+      uniform sampler2D paint,oxide,printMap;
       float hash(vec2 seed){vec3 q=fract(vec3(seed.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       void main(){
         vec3 N=normalize(n), V=normalize(eye);
@@ -87,6 +89,17 @@ export function facades(ctx, root) {
           float a=atan(q.y,q.x)+clock*2.;
           c*=.24+.45*step(.25,sin(8.*a+length(q)*5.))*step(length(q),.43);
           c+=(spill+ambient)*.4*step(.74,fract(st.y*21.));
+        }
+        if(kind>=5. && abs(N.z)>.9){
+          float id=kind-5.;
+          vec2 tile=vec2(mod(id,4.),1.-floor(id*.25));
+          vec2 t=(tile+.015+.97*st)/vec2(4.,2.);
+          vec3 paper=texture2D(printMap,t).rgb;
+          float wear=smoothstep(.22,.73,dirt+flake*.25);
+          vec3 lamp=vec3(.37,.46,.39)+.52*spill;
+          c=mix(paper,vec3(.08,.06,.043),wear*.73)*lamp;
+          c*=.64+.54*flake+.24*dirt;
+          c+=edge*.047*lamp;
         }
         float haze=1.-exp(-dist*.0065);
         c=mix(c,vec3(.057,.073,.105)+.042*spill,haze);
@@ -355,6 +368,7 @@ export function facades(ctx, root) {
         );
     }
   }
+  mat.uniforms.printMap.value = pasteups(add, pipe);
   const meshes = parts.map((list, i) => {
     const g = i ? new T.CylinderGeometry(0.5, 0.5, 1, 10) : new T.BoxGeometry();
     g.setAttribute(
@@ -384,6 +398,7 @@ export function facades(ctx, root) {
         m.dispose();
         m.geometry.dispose();
       }
+      mat.uniforms.printMap.value.dispose();
       mat.dispose();
     },
   };
