@@ -1,3 +1,4 @@
+import { defend } from '../player/combo.js';
 import * as T from 'three';
 import { pursue } from './pursuit.js';
 import { streetY, quarters, point, coords, gates, length } from './path.js';
@@ -94,7 +95,8 @@ export function people(ctx, root) {
     }),
     48,
   );
-  const base = new T.Matrix4(),
+  const recoilTilt = new T.Matrix4(),
+    base = new T.Matrix4(),
     obj = new T.Object3D(),
     rgb = new T.Color();
   const cold = new T.Color(0.12, 1.5, 2.4),
@@ -383,7 +385,7 @@ export function people(ctx, root) {
     ctx.hud.toast(typeof spoken === 'string' ? spoken : line, 3700);
     return true;
   }
-  function attack(beat = 1) {
+  function attack(beat = 1, style = 'straight') {
     if (beat === 1) focus = null;
     if (cooldown > 0) return false;
     const target = nearest();
@@ -395,18 +397,20 @@ export function people(ctx, root) {
     cooldown = 0.24;
     quiet = 14;
     const hostile = target.active;
-    const counter = hostile && target.contact >= 0.2;
+    const counter = hostile && (target.contact >= 0.2 || style === 'reversal');
     if (hostile) {
       // Break an attempted theft. A timed counter or finisher ends pursuit.
       target.contact = 0;
       if (counter || target.loot || beat === 3) target.stun = 3;
       else {
-        target.stagger = 0.32;
+        target.stagger = style === 'rise' ? 0.45 : 0.32;
         target.push = Math.sign(target.s - s) || 1;
       }
     } else if (!target.stun) wanted(state.wanted + (target.guard ? 2 : 1));
     else return false;
     target.recoil = 1;
+    target.arc = style === 'left' ? -1 : style === 'right' ? 1 : 0;
+    target.lift = style === 'rise' || style === 'reversal';
     for (const a of actors) if (Math.abs(a.s - s) < 16) a.alarm = 4.2;
     const id = target.voice ?? actors.indexOf(target);
     ctx.events.emit('route:talk', {
@@ -426,15 +430,22 @@ export function people(ctx, root) {
     const report = target.guard ? 'SENTRY ALERT' : 'ASSAULT REPORTED';
     const reaction = state.voices?.subtitle?.(id);
     ctx.hud.toast(reaction ? report + ' · ' + reaction : report, 2600);
-    if (state.wanted === 5) {
+    lockdown();
+    return true;
+  }
+  function report() {
+    quiet = 14;
+    wanted(state.wanted + 1);
+    lockdown();
+  }
+  function lockdown() {
+    if (state.wanted === 5 && !deadline) {
       deadline = 2;
       ctx.run.ending('arrest');
       ctx.hud.toast('LOCKDOWN · DETAINED', 1900);
     }
-    return true;
   }
-  function update(dt, time) {
-    const { s, lateral } = coords(p.pos);
+  function tickWanted(dt) {
     if (ctx.run.active && dt > 0) {
       cooldown = Math.max(0, cooldown - dt);
       if (deadline > 0) {
@@ -445,6 +456,10 @@ export function people(ctx, root) {
         quiet = 9;
       }
     }
+  }
+  function update(dt, time) {
+    const { s, lateral } = coords(p.pos);
+    tickWanted(dt);
     for (const b of batches) b.count = 0;
     for (const a of actors) {
       if (Math.abs(s - a.home) > 101) {
@@ -453,6 +468,14 @@ export function people(ctx, root) {
       }
       const prev = a.s;
       if (a.pos) {
+        if (ctx.run.active && dt > 0 && a.active && !a.stun && !a.loot &&
+            a.contact >= 0.2 && Math.hypot(a.s - s, a.lane - lateral) < 2.4 && defend(ctx)) {
+          a.contact = 0;
+          a.stagger = 0.45;
+          a.push = Math.sign(a.s - s) || 1;
+          a.recoil = 1;
+          a.arc = a.lift = 0;
+        }
         if (ctx.run.active && dt > 0 && a.stagger > 0 && !a.stun) {
           a.s = clamp(a.s + a.push * Math.min(dt, a.stagger) * 2.1, a.low, a.high);
           a.stagger = Math.max(0, a.stagger - dt);
@@ -507,6 +530,11 @@ export function people(ctx, root) {
       if (a.stun > 0) base.scale(obj.scale.set(1, 0.42, 1));
       base.setPosition(point(a.s, a.lane));
       part(shadow, 0, 0, 0.023, 0, 0.68, 0.3, a.guard ? 1.17 : 0.53);
+      if (a.recoil > 0) {
+        const bounce = Math.sin(a.recoil * Math.PI);
+        if (a.arc) base.multiply(recoilTilt.makeRotationZ(a.arc * bounce * 0.29));
+        if (a.lift) base.elements[13] += 0.18 * bounce;
+      }
       if (a.guard) guard(a, time);
       else pedestrian(a, time);
     }
@@ -530,5 +558,5 @@ export function people(ctx, root) {
     wanted(Number.isInteger(stars) ? clamp(stars, 0, 4) : 0);
     quiet = 14;
   }
-  return { hostiles, attack, prompt, interact, reset, resume, update, dispose };
+  return { hostiles, attack, report, tickWanted, prompt, interact, reset, resume, update, dispose };
 }

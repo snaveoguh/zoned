@@ -1,3 +1,4 @@
+import { defend } from './player/combo.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 
@@ -125,7 +126,7 @@ registerSystem({
       recharge = 0,
       glow = 0,
       flash = 0;
-    const hostiles = () => state.route?.hostiles || EMPTY;
+    const hostiles = () => state.port?.inside ? EMPTY : state.route?.hostiles || EMPTY;
     const playing = () => run.active && p.enabled && !state.hud?.paused;
     function point() {
       playerPoint.copy(p.pos);
@@ -273,7 +274,8 @@ registerSystem({
           prev > 0.25 &&
           returnTime <= 0.25 &&
           destination.distanceTo(playerPoint) < 0.85 &&
-          clear(incoming, playerPoint)
+          clear(incoming, playerPoint) &&
+          !defend(ctx)
         ) {
           fight.health = Math.max(0, fight.health - 25);
           flash = 0.38;

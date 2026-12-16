@@ -55,7 +55,7 @@ function salvage(caches, root) {
 
 registerSystem({
   id: 'route',
-  keys: ['KeyQ'],
+  keys: ['KeyQ', 'KeyU'],
   init(ctx) {
     const { player: p, state, hud, events } = ctx,
       root = new T.Group();
@@ -63,11 +63,19 @@ registerSystem({
     const road = buildPath(ctx, root),
       district = districts(ctx, root),
       crowd = people(ctx, root);
-    const combo = chain((beat) => crowd.attack(beat));
+    let portContact;
+    const combo = chain((beat, style) => {
+      const port = !!state.port?.inside;
+      if (beat === 1) portContact = port;
+      else if (port !== portContact) return false;
+      return port ? !!state.port.strike?.(beat, style) : crowd.attack(beat, style);
+    });
+    hud.addKeyHint('Q chain · U guard');
     const money = economy(gates),
       refresh = salvage(money.caches, root);
     const info = (state.route = {
       combo: combo.state,
+      report: crowd.report,
       s: 0,
       paid: 0,
       arrived: false,
@@ -106,7 +114,8 @@ registerSystem({
         arrived: info.arrived,
       }),
       set(data) {
-        if (!money.restore(data, state, state.neighbours?.earned)) return;
+        const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0);
+        if (!money.restore(data, state, earnings)) return;
         if (
           Array.isArray(data.losses) &&
           data.losses.length === crowd.hostiles.length
@@ -138,7 +147,7 @@ registerSystem({
       ? 'CALL IN A FAVOUR · CROSS FREE'
       : 'BRIBE PATROL · ' + tolls[i] + ' CR';
     function nearby() {
-      if (!here()) return null;
+      if (state.port?.inside || !here()) return null;
       const { s, lateral } = coords(p.pos);
       if (s < 0 || s > length + 1) return null;
       if (p.vehicle) {
@@ -227,19 +236,31 @@ registerSystem({
       } else return crowd.interact();
       return true;
     };
-    const free = () => ctx.run.active && !ctx.run.dying && here() &&
-      p.grounded && !p.vehicle && !p.bicycle && !state.parkour?.move &&
-      !state.lobby?.inside && !state.hud.paused &&
+    const free = () => ctx.run.active && !ctx.run.dying && (state.port?.inside ? p.enabled : here()) &&
+      p.grounded && !p.vehicle && !p.bicycle && !p.skate && !state.parkour?.move &&
+      !state.lobby?.inside && !state.hud?.paused &&
       !['drink', 'pet'].includes(state.worker?.action);
     this.onKey = (_, e) => {
-      if (e.code !== 'KeyQ' || e.repeat || !free()) return false;
-      combo.press();
+      if (e.repeat || !free()) return false;
+      if (e.code === 'KeyU') return combo.guard();
+      if (e.code !== 'KeyQ') return false;
+      const k = p.keys;
+      combo.press(k.KeyA ? 'left' : k.KeyD ? 'right' : k.KeyW ? 'rise' : 'straight');
       return true;
     };
     this.update = (_, dt, time) => {
-      if (combo.state.beat) {
-        if (free()) combo.advance(dt);
-        else combo.reset();
+      if (dt > 0 && !state.hud?.paused) {
+        if ((combo.state.beat || combo.state.guard) && !free()) {
+          combo.clearBeat();
+          combo.state.guard = 0;
+        }
+        combo.advance(dt);
+      }
+      if (state.port?.inside) {
+        panel.hidden = true;
+        speech.update();
+        crowd.tickWanted(dt);
+        return;
       }
       if (preview && ctx.run.active && p.enabled && state.awake) {
         preview = false;
