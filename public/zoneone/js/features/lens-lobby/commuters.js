@@ -1,3 +1,5 @@
+import { finishing } from './finishing.js';
+import { streetLook } from './street-look.js';
 // Lens office staff. Reuse the original worker's rig, hands and facial features,
 // tailoring the clothing in the same bind space. One skinned draw per person.
 import * as T from 'three';
@@ -46,7 +48,8 @@ const wardrobe = [
   [0x32405a, 0xdde5ff, 0x493241, 1.92, 0x9b8468],
 ];
 export function tailor(worker, keep, id, material, outfit) {
-  const [coat, shirt, tie, skin, hair] = outfit?.palette ?? wardrobe[id % wardrobe.length];
+  const [coat, shirt, tie, skin, hair] =
+    outfit?.palette ?? wardrobe[id % wardrobe.length];
   const leather = 0x251f21,
     gold = 0xb98a50;
   const pelvis = worker.getObjectByName('Pelvis').clone();
@@ -72,7 +75,10 @@ export function tailor(worker, keep, id, material, outfit) {
       const x = p.getX(i),
         y = p.getY(i),
         z = p.getZ(i);
-      if (c) color.fromBufferAttribute(c, i).multiplyScalar(skin);
+      if (c)
+        color
+          .fromBufferAttribute(c, i)
+          .multiplyScalar(outfit ? skin : [1.5, 1, 1.95, 1.28][id % 4]);
       else color.set(tint);
       vertices.push(x, y, z);
       normals.push(n.getX(i), n.getY(i), n.getZ(i));
@@ -88,7 +94,8 @@ export function tailor(worker, keep, id, material, outfit) {
       indices.push(map[ix[i]], map[ix[i + 1]], map[ix[i + 2]]);
     }
   }
-  attach('Skull', worker.getObjectByName('Face').geometry, null, keep);
+  if (outfit)
+    attach('Skull', worker.getObjectByName('Face').geometry, null, keep);
   const hands = worker.getObjectByName('Hands').geometry;
   attach(null, hands, null, (i) => hands.attributes.position.getY(i) < 0.875);
   const box = (joint, x, y, z, w, h, d, c, a = 0) =>
@@ -115,229 +122,209 @@ export function tailor(worker, keep, id, material, outfit) {
     g.computeVertexNormals();
     attach(joint, g, c);
   }
-  const face = new T.Color(0x975f44).multiplyScalar(skin);
-  const beard = id % 3 === 0 ? new T.Color(hair).lerp(face, 0.21) : face;
-  cut(
-    'Skull',
-    0,
-    [
-      [1.45, 0.061, 0.058],
-      [1.558, 0.056, 0.062, 0.005],
-      [1.631, 0.061, 0.061],
-    ],
-    face,
-  );
-  cut(
-    'Skull',
-    0,
-    [
-      [1.562, 0.01, 0.012, 0.08],
-      [1.568, 0.038, 0.051, 0.055],
-      [1.583, 0.064, 0.088, 0.024],
-      [1.608, 0.07, 0.1, 0.013],
-      [1.633, 0.074, 0.097, 0.009],
-      [1.643, 0.057, 0.07, 0.012],
-    ],
-    beard,
-  );
-  oval('Skull', 0, 1.607, 0.112, 0.026, 0.005, 0.004, 0x693630);
-  oval('Skull', 0, 1.609, 0.115, 0.024, 0.0015, 0.001, 0x31191a);
-  oval('Skull', 0, 1.724, 0.001, 0.093, 0.096, 0.114, hair);
-  oval('Skull', 0, 1.664, -0.035, 0.083, 0.094, 0.075, hair);
-  const part = id % 2 ? 1 : -1;
-  for (let j = 0; j < 7; j++)
-    oval(
+  if (!outfit) {
+    const tools = { attach, oval, box, cut };
+    streetLook(id % 4, tools);
+    finishing(id % 4, tools);
+  } else {
+    const face = new T.Color(0x975f44).multiplyScalar(skin);
+    const beard = id % 3 === 0 ? new T.Color(hair).lerp(face, 0.21) : face;
+    cut(
       'Skull',
-      part * (j - 3) * 0.018,
-      1.783 - 0.003 * (j - 3) ** 2,
-      0.038,
-      0.035,
-      0.036 + 0.004 * (id % 4),
-      0.081,
-      hair,
-      0.31 * part,
+      0,
+      [
+        [1.45, 0.061, 0.058],
+        [1.558, 0.056, 0.062, 0.005],
+        [1.631, 0.061, 0.061],
+      ],
+      face,
     );
-  if (id % 4 === 3) oval('Skull', 0, 1.72, -0.101, 0.069, 0.058, 0.057, hair);
-  if (id % 3 === 1) {
-    for (const side of [-1, 1]) {
-      attach(
+    cut(
+      'Skull',
+      0,
+      [
+        [1.562, 0.01, 0.012, 0.08],
+        [1.568, 0.038, 0.051, 0.055],
+        [1.583, 0.064, 0.088, 0.024],
+        [1.608, 0.07, 0.1, 0.013],
+        [1.633, 0.074, 0.097, 0.009],
+        [1.643, 0.057, 0.07, 0.012],
+      ],
+      beard,
+    );
+    oval('Skull', 0, 1.607, 0.112, 0.026, 0.005, 0.004, 0x693630);
+    oval('Skull', 0, 1.609, 0.115, 0.024, 0.0015, 0.001, 0x31191a);
+    oval('Skull', 0, 1.724, 0.001, 0.093, 0.096, 0.114, hair);
+    oval('Skull', 0, 1.664, -0.035, 0.083, 0.094, 0.075, hair);
+    const part = id % 2 ? 1 : -1;
+    for (let j = 0; j < 7; j++)
+      oval(
         'Skull',
-        new T.TorusGeometry(0.028, 0.0023, 5, 24)
-          .scale(1, 0.78, 1)
-          .translate(0.035 * side, 1.686, 0.141),
-        gold,
+        part * (j - 3) * 0.018,
+        1.783 - 0.003 * (j - 3) ** 2,
+        0.038,
+        0.035,
+        0.036 + 0.004 * (id % 4),
+        0.081,
+        hair,
+        0.31 * part,
       );
-      box('Skull', 0.069 * side, 1.691, 0.083, 0.003, 0.004, 0.12, leather);
-    }
-    box('Skull', 0, 1.69, 0.142, 0.016, 0.003, 0.004, gold);
-  }
-  cut(
-    'Spine',
-    0,
-    [
-      [0.851, 0.162, 0.112],
-      [0.872, 0.182, 0.128],
-      [1.002, 0.166, 0.112],
-      [1.118, 0.153, 0.106],
-      [1.31, 0.187, 0.126],
-      [1.42, 0.209, 0.109],
-      [1.465, 0.207, 0.096],
-      [1.492, 0.116, 0.082],
-      [1.505, 0.072, 0.073],
-    ],
-    coat,
-  );
-  cut(
-    'Spine',
-    0,
-    [
-      [1.473, 0.074, 0.079],
-      [1.522, 0.069, 0.073],
-    ],
-    shirt,
-  );
-  // Pressed shirt front, folded lapels and a narrow silk tie.
-  function panel(c, offset, width, centre = () => 0) {
-    const points = [],
-      faces = [];
-    for (let j = 0; j <= 10; j++) {
-      const u = j / 10;
-      const y = 1.18 + 0.318 * u,
-        z = 0.119 + 0.019 * Math.sin(Math.PI * u) - 0.033 * u ** 3 + offset;
-      for (const d of [-1, 1]) {
-        const x = centre(u) + d * width(u);
-        points.push(x, y, z - x * x * 1.1);
+    if (id % 4 === 3) oval('Skull', 0, 1.72, -0.101, 0.069, 0.058, 0.057, hair);
+    if (id % 3 === 1) {
+      for (const side of [-1, 1]) {
+        attach(
+          'Skull',
+          new T.TorusGeometry(0.028, 0.0023, 5, 24)
+            .scale(1, 0.78, 1)
+            .translate(0.035 * side, 1.686, 0.141),
+          gold,
+        );
+        box('Skull', 0.069 * side, 1.691, 0.083, 0.003, 0.004, 0.12, leather);
       }
-      const i = j * 2;
-      if (i) faces.push(i - 2, i - 1, i, i - 1, i + 1, i);
+      box('Skull', 0, 1.69, 0.142, 0.016, 0.003, 0.004, gold);
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
-    g.setIndex(faces);
-    g.computeVertexNormals();
-    attach('Spine', g, c);
-  }
-  panel(shirt, 0.001, (u) => 0.012 + 0.052 * u);
-  panel(tie, 0.005, (u) => 0.015 - 0.007 * u);
-  for (const d of [-1, 1])
-    panel(
-      new T.Color(coat).multiplyScalar(1.32),
-      0.006,
-      (u) => 0.006 + 0.02 * Math.sin(u * Math.PI),
-      (u) => d * (0.016 + 0.054 * u),
-    );
-  box('Spine', 0, 1.464, 0.116, 0.025, 0.027, 0.016, tie, 0.78);
-  for (const h of [1.002, 1.093, 1.184])
-    oval('Spine', 0.005, h, 0.119, 0.007, 0.007, 0.005, gold);
-  box('Spine', 0.108, 1.349, 0.109, 0.066, 0.009, 0.015, shirt, 0.085);
-  box('Spine', 0.106, 1.323, 0.112, 0.047, 0.021, 0.005, gold);
-  box('Spine', 0.11, 1.323, 0.116, 0.032, 0.008, 0.003, leather);
-  for (const side of [-1, 1]) {
-    const k = side === 1 ? 'R' : 'L',
-      x = 0.1 * side,
-      a = 0.207 * side;
     cut(
-      k + 'Hip',
-      x,
+      'Spine',
+      0,
       [
-        [0.462, 0.075, 0.079],
-        [0.51, 0.079, 0.084],
-        [0.54, 0.074, 0.082],
-        [0.65, 0.085, 0.092],
-        [0.837, 0.097, 0.114],
-        [0.937, 0.097, 0.111],
+        [0.851, 0.162, 0.112],
+        [0.872, 0.182, 0.128],
+        [1.002, 0.166, 0.112],
+        [1.118, 0.153, 0.106],
+        [1.31, 0.187, 0.126],
+        [1.42, 0.209, 0.109],
+        [1.465, 0.207, 0.096],
+        [1.492, 0.116, 0.082],
+        [1.505, 0.072, 0.073],
       ],
       coat,
     );
     cut(
-      k + 'Knee',
-      x,
+      'Spine',
+      0,
       [
-        [0.071, 0.068, 0.072],
-        [0.11, 0.071, 0.071],
-        [0.124, 0.069, 0.069],
-        [0.135, 0.072, 0.071],
-        [0.28, 0.073, 0.074],
-        [0.47, 0.075, 0.08],
-        [0.526, 0.073, 0.08],
-      ],
-      coat,
-    );
-    oval(k + 'Ankle', x, 0.052, 0.048, 0.066, 0.052, 0.143, leather);
-    oval(k + 'Ankle', x, 0.023, 0.05, 0.069, 0.021, 0.147, 0x1a1817);
-    cut(
-      k + 'Shoulder',
-      a,
-      [
-        [1.11, 0.056, 0.062],
-        [1.16, 0.061, 0.061],
-        [1.24, 0.062, 0.067],
-        [1.389, 0.073, 0.078],
-        [1.431, 0.067, 0.069],
-        [1.46, 0.052, 0.053],
-        [1.469, 0.012, 0.019],
-      ],
-      coat,
-    );
-    cut(
-      k + 'Elbow',
-      a,
-      [
-        [0.872, 0.048, 0.044],
-        [0.926, 0.051, 0.046],
-        [1.04, 0.058, 0.059],
-        [1.142, 0.058, 0.059],
-        [1.169, 0.053, 0.057],
-      ],
-      coat,
-    );
-    cut(
-      k + 'Elbow',
-      a,
-      [
-        [0.854, 0.041, 0.039],
-        [0.882, 0.044, 0.042],
+        [1.473, 0.074, 0.079],
+        [1.522, 0.069, 0.073],
       ],
       shirt,
     );
-    box(
-      'Spine',
-      0.129 * side,
-      1.02,
-      0.072,
-      0.074,
-      0.011,
-      0.016,
-      leather,
-      0.06 * side,
-    );
-  }
-  if (outfit) outfit.finish({attach, oval, box, cut});
-  else if (id < 4) {
-    box('RWrist', 0.211, 0.625, 0.012, 0.088, 0.27, 0.367, leather);
-    box('RWrist', 0.211, 0.788, 0.012, 0.02, 0.016, 0.135, leather);
+    // Pressed shirt front, folded lapels and a narrow silk tie.
+    function panel(c, offset, width, centre = () => 0) {
+      const points = [],
+        faces = [];
+      for (let j = 0; j <= 10; j++) {
+        const u = j / 10;
+        const y = 1.18 + 0.318 * u,
+          z = 0.119 + 0.019 * Math.sin(Math.PI * u) - 0.033 * u ** 3 + offset;
+        for (const d of [-1, 1]) {
+          const x = centre(u) + d * width(u);
+          points.push(x, y, z - x * x * 1.1);
+        }
+        const i = j * 2;
+        if (i) faces.push(i - 2, i - 1, i, i - 1, i + 1, i);
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+      g.setIndex(faces);
+      g.computeVertexNormals();
+      attach('Spine', g, c);
+    }
+    panel(shirt, 0.001, (u) => 0.012 + 0.052 * u);
+    panel(tie, 0.005, (u) => 0.015 - 0.007 * u);
+    for (const d of [-1, 1])
+      panel(
+        new T.Color(coat).multiplyScalar(1.32),
+        0.006,
+        (u) => 0.006 + 0.02 * Math.sin(u * Math.PI),
+        (u) => d * (0.016 + 0.054 * u),
+      );
+    box('Spine', 0, 1.464, 0.116, 0.025, 0.027, 0.016, tie, 0.78);
+    for (const h of [1.002, 1.093, 1.184])
+      oval('Spine', 0.005, h, 0.119, 0.007, 0.007, 0.005, gold);
+    box('Spine', 0.108, 1.349, 0.109, 0.066, 0.009, 0.015, shirt, 0.085);
+    box('Spine', 0.106, 1.323, 0.112, 0.047, 0.021, 0.005, gold);
+    box('Spine', 0.11, 1.323, 0.116, 0.032, 0.008, 0.003, leather);
     for (const side of [-1, 1]) {
-      box(
-        'RWrist',
-        0.211,
-        0.771,
-        0.012 + 0.065 * side,
-        0.018,
-        0.056,
-        0.014,
-        gold,
+      const k = side === 1 ? 'R' : 'L',
+        x = 0.1 * side,
+        a = 0.207 * side;
+      cut(
+        k + 'Hip',
+        x,
+        [
+          [0.462, 0.075, 0.079],
+          [0.51, 0.079, 0.084],
+          [0.54, 0.074, 0.082],
+          [0.65, 0.085, 0.092],
+          [0.837, 0.097, 0.114],
+          [0.937, 0.097, 0.111],
+        ],
+        coat,
+      );
+      cut(
+        k + 'Knee',
+        x,
+        [
+          [0.071, 0.068, 0.072],
+          [0.11, 0.071, 0.071],
+          [0.124, 0.069, 0.069],
+          [0.135, 0.072, 0.071],
+          [0.28, 0.073, 0.074],
+          [0.47, 0.075, 0.08],
+          [0.526, 0.073, 0.08],
+        ],
+        coat,
+      );
+      oval(k + 'Ankle', x, 0.052, 0.048, 0.066, 0.052, 0.143, leather);
+      oval(k + 'Ankle', x, 0.023, 0.05, 0.069, 0.021, 0.147, 0x1a1817);
+      cut(
+        k + 'Shoulder',
+        a,
+        [
+          [1.11, 0.056, 0.062],
+          [1.16, 0.061, 0.061],
+          [1.24, 0.062, 0.067],
+          [1.389, 0.073, 0.078],
+          [1.431, 0.067, 0.069],
+          [1.46, 0.052, 0.053],
+          [1.469, 0.012, 0.019],
+        ],
+        coat,
+      );
+      cut(
+        k + 'Elbow',
+        a,
+        [
+          [0.872, 0.048, 0.044],
+          [0.926, 0.051, 0.046],
+          [1.04, 0.058, 0.059],
+          [1.142, 0.058, 0.059],
+          [1.169, 0.053, 0.057],
+        ],
+        coat,
+      );
+      cut(
+        k + 'Elbow',
+        a,
+        [
+          [0.854, 0.041, 0.039],
+          [0.882, 0.044, 0.042],
+        ],
+        shirt,
       );
       box(
-        'RWrist',
-        0.258,
-        0.693,
-        0.012 + 0.115 * side,
-        0.009,
-        0.042,
-        0.024,
-        gold,
+        'Spine',
+        0.129 * side,
+        1.02,
+        0.072,
+        0.074,
+        0.011,
+        0.016,
+        leather,
+        0.06 * side,
       );
     }
+    outfit.finish({ attach, oval, box, cut });
   }
   const geo = new T.BufferGeometry();
   const weights = new Float32Array(binding.length);
@@ -353,6 +340,10 @@ export function tailor(worker, keep, id, material, outfit) {
   actor.add(pelvis);
   actor.updateMatrixWorld();
   actor.bind(new T.Skeleton(bones));
+  if (!outfit) {
+    pelvis.getObjectByName('RShoulder').rotation.z = 0.17;
+    pelvis.getObjectByName('LShoulder').rotation.z = -0.17;
+  }
   actor.castShadow = actor.receiveShadow = true;
   actor.boundingSphere = new T.Sphere(new T.Vector3(0, 0.91, 0), 1.24);
   actor.scale.set(0.91 + 0.05 * (id % 3), 0.92 + 0.028 * (id % 5), 0.96);
@@ -414,7 +405,7 @@ function animate({ actor, parts: b }, i, t) {
         ? swing.shoulder * (carry ? 0.27 : 0.71)
         : -0.26 + 0.13 * Math.sin(time + side),
       0,
-      side * (carry ? 0.184 : 0.103),
+      side * (carry ? 0.184 : 0.158),
     );
     b[k + 'Elbow'].rotation.x =
       i < 4
@@ -440,31 +431,7 @@ export function commuters(ctx, root) {
     loading = false,
     disposed = false,
     time = 0;
-  const material = ctx.patchMaterial(
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.78,
-      envMapIntensity: 0.022,
-    }),
-    { boxProj: false },
-  );
-  const patch = material.onBeforeCompile;
-  material.customProgramCacheKey = () => 'lens-staff-1';
-  material.onBeforeCompile = function (sh, renderer) {
-    patch.call(this, sh, renderer);
-    // The transfer hall sits beyond the baked volume. Supplement the engine's
-    // probe result with the ivory ceiling strips and cool archive backlight.
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <lights_fragment_end>',
-      `
-    vec3 worldN=inverseTransformDirection(geometryNormal,viewMatrix);
-    float rim=1.-clamp(dot(geometryNormal,geometryViewDir),0.,1.);
-    irradiance+=vec3(.78,.89,1.04)+vec3(1.6,1.31,1.08)*max(0.,dot(worldN,normalize(vec3(.47,1.,.48))));
-    #include <lights_fragment_end>
-    reflectedLight.indirectSpecular+=vec3(.075,.13,.16)*pow(rim,3.);
-  `,
-    );
-  };
+  const material = streetMaterial(ctx);
   const mask = new T.DataTexture(
     Uint8Array.from({ length: 32 * 32 * 4 }, (_, i) => {
       if (i % 4 !== 3) return 0;
@@ -523,7 +490,7 @@ export function commuters(ctx, root) {
       release(scene);
       return;
     }
-    keep = faceSurface(scene.getObjectByName('Face').geometry);
+    keep = null;
     source = scene;
   }
   return {
@@ -576,4 +543,34 @@ export function commuters(ctx, root) {
       material.dispose();
     },
   };
+}
+
+export function streetMaterial(ctx) {
+  const mat = ctx.patchMaterial(
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.88,
+      side: T.DoubleSide,
+      envMapIntensity: 0.016,
+    }),
+    { boxProj: false },
+  );
+  const patch = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => 'lens-ink-2';
+  mat.onBeforeCompile = function (sh, renderer) {
+    patch.call(this, sh, renderer);
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+    float key=dot(geometryNormal,normalize(vec3(-.54,.83,.5)));
+    float edge=abs(dot(geometryNormal,geometryViewDir));
+    vec3 ink=diffuseColor.rgb*(vec3(.2,.18,.29)+vec3(.51,.5,.43)*smoothstep(-.05,.015,key)+vec3(.49,.44,.36)*smoothstep(.59,.65,key));
+    outgoingLight=ink+.15*min(vec3(1.),outgoingLight);
+    outgoingLight+=vec3(.12,.24,.32)*smoothstep(.34,.8,geometryNormal.x)*(1.-smoothstep(.15,.49,edge));
+    outgoingLight*=.23+.77*smoothstep(.025,.13,edge);
+    #include <opaque_fragment>
+   `,
+    );
+  };
+  return mat;
 }

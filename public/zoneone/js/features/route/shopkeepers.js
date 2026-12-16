@@ -1,215 +1,13 @@
-// Close-range shop workers. Keep the worker's original face and hands and
-// fit a wrapped head cloth, shawl and work apron to the commuter skeleton.
+// Close-range shop workers. Share the four street cuts and the worker rig.
 import * as T from 'three';
-import { tailor, faceSurface } from '../lens-lobby/commuters.js';
+import { tailor, streetMaterial } from '../lens-lobby/commuters.js';
 import { characters } from '../catalog/people.js';
 
 // Spice trader, tide reader, radio repairer, roof gardener and tailor.
 const staff = [24, 43, 265, 8, 147];
-function dress(profile, i) {
-  const cloth = new T.Color(profile.cloth);
-  const accent = new T.Color(profile.trim);
-  const lining = accent.clone().lerp(cloth, 0.29);
-  const shade = cloth.clone().multiplyScalar(0.42);
-  const skin = T.MathUtils.clamp(
-    new T.Color(profile.skin).r / 0.31,
-    0.44,
-    2.18,
-  );
-  const brass = 0xddaa56;
-  return {
-    palette: [cloth, lining, shade, skin, profile.hair],
-    finish({ attach, oval, box, cut }) {
-      // Profiled strips follow the skull in overlapping courses. Every bind
-      // vertex carries the colour of the folded seam, trim or fabric.
-      function band(joint, y, rx, rz, depth, tilt, twist, tint, edge) {
-        const g = new T.TorusGeometry(1, 0.08, 12, 52);
-        const p = g.attributes.position;
-        const colors = [];
-        for (let k = 0; k < p.count; k++) {
-          const a = ((k % 53) * Math.PI) / 26,
-            b = (Math.floor(k / 53) * Math.PI) / 6;
-          const ripple =
-            0.002 * Math.sin(10 * a + 3 * y) + 0.0013 * Math.sin(21 * a + b);
-          const r = depth * Math.cos(b) + ripple;
-          p.setXYZ(
-            k,
-            (rx + r) * Math.sin(a),
-            y +
-              depth * 0.82 * Math.sin(b) +
-              tilt * Math.sin(a) +
-              twist * Math.cos(a * 2 + 0.6),
-            (rz + r) * Math.cos(a) + 0.006,
-          );
-          const hem = edge && Math.abs(Math.sin(b) - 0.5) < 0.15;
-          colors.push(
-            ...(hem ? accent : tint)
-              .clone()
-              .multiplyScalar(
-                (0.7 + 0.27 * Math.cos(b) + 0.04 * Math.sin(a * 9)) / skin,
-              )
-              .toArray(),
-          );
-        }
-        if (joint.endsWith('Elbow'))
-          g.translate(joint === 'RElbow' ? 0.207 : -0.207, 0, 0);
-        g.computeVertexNormals();
-        g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-        attach(joint, g);
-      }
-      const side = i % 2 ? -1 : 1;
-      const low = profile.headwear === 'hijab' || profile.headwear === 'scarf';
-      oval('Skull', 0, 1.759, -0.004, 0.118, 0.095, 0.137, shade);
-      for (let k = 0; k < (low ? 4 : 6); k++) {
-        const width = 1 - Math.pow(k / 7, 2) * 0.34;
-        band(
-          'Skull',
-          1.728 + 0.023 * k,
-          0.112 * width,
-          0.132 * width,
-          0.025,
-          Math.sin(1.22 * k + 0.4) * 0.026 * side,
-          -0.007,
-          k === 2 ? lining : cloth,
-          k === 0 || k === 3,
-        );
-      }
-      oval('Skull', 0, low ? 1.813 : 1.837, 0, 0.088, 0.037, 0.102, cloth);
-      oval('Skull', side * 0.105, 1.757, 0.075, 0.026, 0.025, 0.022, brass);
-      oval('Skull', side * 0.112, 1.759, 0.088, 0.014, 0.014, 0.014, 0x175555);
-      for (let k = 0; k < 5; k++) {
-        band(
-          'Spine',
-          1.411 + 0.031 * k,
-          0.183 - 0.017 * k,
-          0.138 - 0.009 * k,
-          0.031,
-          side * (0.024 - 0.009 * k),
-          -0.041 + 0.006 * k,
-          k === 1 ? lining : cloth,
-          k === 2 || k === 4,
-        );
-      }
-      if (low) oval('Skull', 0, 1.647, -0.079, 0.12, 0.168, 0.092, cloth);
-      // Broad work bib wraps the torso, with biased pocket and brass eyelets.
-      const bib = shade.clone().lerp(new T.Color(profile.trousers), 0.44);
-      cut(
-        'Spine',
-        0,
-        [
-          [0.808, 0.191, 0.148],
-          [0.826, 0.204, 0.15],
-          [1.025, 0.18, 0.134],
-          [1.219, 0.179, 0.159],
-          [1.337, 0.192, 0.155],
-          [1.355, 0.185, 0.152],
-        ],
-        bib,
-      );
-      for (const d of [-1, 1]) {
-        box(
-          'Spine',
-          d * 0.093,
-          1.37,
-          0.135,
-          0.027,
-          0.128,
-          0.017,
-          lining,
-          -d * 0.27,
-        );
-        oval('Spine', d * 0.086, 1.338, 0.147, 0.008, 0.008, 0.006, brass);
-        oval(
-          d > 0 ? 'RWrist' : 'LWrist',
-          d * 0.207,
-          0.858,
-          0,
-          0.043,
-          0.067,
-          0.044,
-          lining,
-        );
-        band(
-          d > 0 ? 'RElbow' : 'LElbow',
-          0.944,
-          0.052,
-          0.047,
-          0.007,
-          0,
-          0,
-          lining,
-          true,
-        );
-      }
-      box('Spine', 0.062, 1.237, 0.151, 0.115, 0.092, 0.012, cloth, -0.05);
-      box('Spine', 0.061, 1.279, 0.16, 0.119, 0.009, 0.006, accent, -0.05);
-      for (let j = 0; j < 5; j++)
-        box(
-          'Spine',
-          0.026 + j * 0.014,
-          1.243,
-          0.161,
-          0.006,
-          0.02 + j * 0.006,
-          0.004,
-          brass,
-          0.19,
-        );
-    },
-  };
-}
-
-function woven(ctx) {
-  const m = ctx.patchMaterial(
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.83,
-      envMapIntensity: 0.025,
-    }),
-    { boxProj: false },
-  );
-  const patch = m.onBeforeCompile;
-  m.customProgramCacheKey = () => 'counter-weave-1';
-  m.onBeforeCompile = function (sh, r) {
-    patch.call(this, sh, r);
-    sh.vertexShader =
-      'varying vec3 bolt;\n' +
-      sh.vertexShader.replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nbolt=position;',
-      );
-    sh.fragmentShader =
-      'varying vec3 bolt;\n' +
-      sh.fragmentShader
-        .replace(
-          '#include <color_fragment>',
-          `
-      #include <color_fragment>
-      vec2 threads=vec2(bolt.x+.48*bolt.z,bolt.y-.33*bolt.x);
-      vec2 pitch=fwidth(threads);
-      float linen=(sin(threads.x*957.)+sin(threads.y*1310.))*.055;
-      float fold=sin(121.*bolt.y+sin(29.*bolt.x)+bolt.z*46.)*.047;
-      float fabric=1.-step(1.542,bolt.y)*step(bolt.y,1.718);
-      diffuseColor.rgb*=1.+fabric*(fold+linen*(1.-smoothstep(.001,.005,max(pitch.x,pitch.y))));
-    `,
-        )
-        .replace(
-          '#include <lights_fragment_end>',
-          `
-      float edge=1.-clamp(dot(geometryNormal,geometryViewDir),0.,1.);
-      irradiance+=vec3(.85,.76,.65)+vec3(2.2,1.78,1.45)*max(0.,dot(geometryNormal,normalize(vec3(.48,.81,.46))));
-      #include <lights_fragment_end>
-      reflectedLight.indirectSpecular+=vec3(.062,.17,.19)*pow(edge,3.);
-    `,
-        );
-  };
-  return m;
-}
-
 export function counters(ctx) {
   const stations = [];
   let source,
-    keep,
     loading = false,
     disposed = false,
     material;
@@ -233,9 +31,8 @@ export function counters(ctx) {
       .setMeshoptDecoder(MeshoptDecoder)
       .loadAsync('./assets/player/worker.glb');
     if (disposed) return release(scene);
-    keep = faceSurface(scene.getObjectByName('Face').geometry);
     source = scene;
-    material = woven(ctx);
+    material = streetMaterial(ctx);
   }
   function register(group, index, s) {
     stations.push({ group, index, s, gesture: 0 });
@@ -251,7 +48,7 @@ export function counters(ctx) {
       if (!source) continue;
       if (!shop.person) {
         const profile = characters[staff[i]];
-        shop.person = tailor(source, keep, i + 4, material, dress(profile, i));
+        shop.person = tailor(source, null, profile.id, material);
         const actor = shop.person.actor;
         actor.name = 'Shopkeeper · ' + profile.name;
         actor.userData.characterId = profile.id;
