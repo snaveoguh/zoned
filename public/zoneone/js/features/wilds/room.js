@@ -222,6 +222,7 @@ void main(){
   }
   b(4, 2.46, 0, 0.03, 0.05, 2, ice);
   for (let i = 0; i < 3; i++) {
+    if (!batches[i].length) continue;
     const mesh = new T.InstancedMesh(
       [
         () => new T.BoxGeometry(),
