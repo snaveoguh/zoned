@@ -6,7 +6,7 @@ import { tolls, items, halls } from './route/economy.js';
 import { shops } from './route/districts.js';
 import { names } from './driving/junctions.js';
 
-// A live strip map. Use only the run's authoritative state, even after resume.
+// A live road map. Use only the run's authoritative state, even after resume.
 registerSystem({
   id: 'journey',
   keys: ['KeyM', 'Equal', 'Minus'],
@@ -54,20 +54,28 @@ registerSystem({
     let prev,
       map,
       draw,
-      zoom = 1,
       roadZoom = 0;
     this.update = () => {
       const r = state.route;
       if (panel.hidden || !r) return;
-      const world =
-        !state.port?.inside && !state.driving?.highway && !state.lobby?.inside;
+      const network = state.driving?.network;
+      const local =
+        roadZoom >= 2 &&
+        (network === 'fold' ||
+          network === 'quay' ||
+          (!network && (state.wilds?.inside || state.port?.inside)));
       const valley =
-        world &&
+        !network &&
+        !local &&
         state.outback?.active &&
         !state.driving?.spine &&
         roadZoom === 3;
       const chart =
-        !valley && (world || (state.port?.inside && !state.wilds?.interior));
+        !valley &&
+        !state.driving?.highway &&
+        !state.lobby?.inside &&
+        !state.wilds?.interior;
+      const zoom = local ? roadZoom - 1 : roadZoom;
       panel.classList.toggle('chart', !!chart);
       if (valley) {
         map ??= valleyMap(panel, state.outback.huts);
@@ -76,11 +84,12 @@ registerSystem({
         return;
       }
       map = null;
-      if (!state.wilds?.inside && zoom < 0) zoom = 0;
+
       const trip = state.driving;
       const key = [
         chart,
-        world,
+        local,
+        network,
         state.wilds?.inside,
         state.wilds?.interior?.name,
         state.zone,
@@ -94,7 +103,7 @@ registerSystem({
         state.lobby?.complete,
       ].join('/');
       if (key === prev) {
-        if (chart) draw(ctx, world ? roadZoom : zoom);
+        if (chart) draw(ctx, zoom);
         return;
       }
       prev = key;
@@ -135,9 +144,8 @@ registerSystem({
         : trip?.active
           ? 'Y joins the Halo. Brake with Space and park with T. Maya rides with you.'
           : 'E to help neighbours or sell amber salvage. B for the hoverboard. T beside a coupe. First car left of the roof crossing.';
-      const links = world
-        ? '<div class="links">Kilima → Sun Gate → West crossing<br>Village coupe collects salvage and pays gates</div>'
-        : '<div class="links">Kilima → Sun Gate → The Fold<br>Salt Quay → Holloway → West crossing</div>';
+      const links =
+        '<div class="links">From Kilima, pass Sun Gate and hold D at the fork for Night Swim. Stay straight for the Lens.</div>';
       if (chart) {
         panel.innerHTML =
           '<figure><small>Live map &nbsp; · &nbsp; M close</small><h2></h2><canvas aria-label="Street map with live position, facing and nearby landmarks"></canvas><figcaption></figcaption></figure><article><small>Route to the Lens</small><b>' +
@@ -146,14 +154,10 @@ registerSystem({
           links +
           rows +
           '<footer>' +
-          (world
-            ? 'Mint · Open road &nbsp; / &nbsp; Amber · Transfers<br>Sun Gate for the Fold and rail towns.<br>Salt Quay for Night Swim.'
-            : state.wilds?.inside
-              ? '− twice for rail & district gates<br>Amber loop · Suggested drive<br>L on foot to return to your entry gate.'
-              : 'E at the rail platform for a night train. E at Holloway for the crossing.') +
+          'At the Fold, go south for Salt Quay or east past Night Swim. Turn south at Three Towns.<br>− / + &nbsp; World to street level' +
           '</footer></article>';
-        draw = world ? worldChart(panel) : atlas(panel);
-        draw(ctx, world ? roadZoom : zoom);
+        draw = local ? atlas(panel) : worldChart(panel);
+        draw(ctx, zoom);
         return;
       }
       panel.innerHTML =
@@ -178,26 +182,19 @@ registerSystem({
         !e.ctrlKey &&
         !e.metaKey
       ) {
-        if (!state.port?.inside) {
-          roadZoom = Math.max(
-            0,
-            Math.min(3, roadZoom + (e.code === 'Equal' ? 1 : -1)),
-          );
-          this.update();
-          return true;
-        }
-        zoom = Math.min(
-          3,
-          Math.max(
-            state.wilds?.inside ? -1 : 0,
-            zoom + (e.code === 'Equal' ? 1 : -1),
-          ),
+        roadZoom = Math.max(
+          0,
+          Math.min(3, roadZoom + (e.code === 'Equal' ? 1 : -1)),
         );
+        this.update();
         return true;
       }
       if (e.code !== 'KeyM' || !ctx.run.active || !state.awake || !state.route)
         return false;
-      if (!e.repeat) panel.hidden = !panel.hidden;
+      if (!e.repeat) {
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden) roadZoom = 0;
+      }
       this.update();
       // The guide is non-modal. Other input listeners still receive M.
       return false;

@@ -14,7 +14,7 @@ register(
   }
 `),
 );
-const { worldChart, worldFrame } =
+const { worldChart, worldFrame, worldPosition } =
   await import('../../../public/zoneone/js/features/route/world-chart.js');
 const { village, gate, join, position } =
   await import('../../../public/zoneone/js/features/outback/viaduct.js');
@@ -61,7 +61,41 @@ test('Road markers, gate progress and remaining distance track the same drive', 
     );
     assert.ok(footer.textContent.includes(paid + '/4 gates'));
   }
-  for (const n of ['KILIMA', 'SUN GATE', 'SALT QUAY', 'LENS', '01  ✓'])
+  for (const n of [
+    'KILIMA',
+    'SUN GATE',
+    'SALT QUAY',
+    'NIGHT SWIM',
+    'THE FOLD',
+    'BRINEGLASS',
+    'ROOTWAKE',
+    'NIGHT LOOM',
+    'FORK',
+    'LENS',
+    '01  ✓',
+  ])
     assert.ok(labels.includes(n));
   assert.ok(footer.textContent.includes('Lens  0 m'));
+});
+
+test('East road and every Fold destination use scene metres even after a rebase', async () => {
+  const { east, extent } =
+    await import('../../../public/zoneone/js/features/outback/east.js');
+  const { stops } =
+    await import('../../../public/zoneone/js/features/towns/stops.js');
+  const frame = worldFrame(position(village), 0);
+  const visible = ({ x, z }) =>
+    assert.ok(
+      frame.x(x) > 0 && frame.x(x) < 560 && frame.z(z) > 0 && frame.z(z) < 400,
+    );
+  for (let i = 0; i <= extent; i++) visible(east(i));
+  for (const { x, z } of [...stops, { x: 11, z: -2 }, { x: 0, z: 13 }]) {
+    const base = { x: 5100, z: 5100 };
+    const state = { wilds: { inside: true, x, z, base } };
+    const pos = worldPosition(state, { x: 5118, z: 5130 });
+    assert.deepEqual(pos, { x: 1180 + x * 36 + 18, z: 182 + z * 36 + 30 });
+    visible(pos);
+    state.driving = { network: 'fold' };
+    assert.deepEqual(worldPosition(state, pos), pos);
+  }
 });

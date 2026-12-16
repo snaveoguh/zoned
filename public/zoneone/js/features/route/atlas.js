@@ -4,8 +4,10 @@ import { stops } from '../towns/stops.js';
 import { portPoint, radius } from '../port/path.js';
 import { quarters, gates } from './path.js';
 
-// All gates and rail landings physically in the Fold, at their true spacing.
-// The other regions connect via the gates and are listed in the route column.
+import { east, extent } from '../outback/east.js';
+const entry = east(extent);
+export const foldOrigin = { x: Math.round(entry.x), z: entry.z + 2 * size };
+// Legacy parcel index for callers of the standalone Fold atlas.
 function overview(c, at, yaw, paid, text, dot) {
   const west = Math.min(-150, at.x),
     east = Math.max(1500, at.x);
@@ -93,6 +95,7 @@ export function atlas(panel) {
   const title = panel.querySelector('h2'),
     caption = panel.querySelector('figcaption');
   let last = -1,
+    level = -1,
     cache = new Map();
   const dot = (x, y, r, t) => {
     c.beginPath();
@@ -109,11 +112,23 @@ export function atlas(panel) {
     c.fillText(str, x, y);
   }
   return ({ state, player: p, time }, zoom) => {
-    if (time >= last && time - last < 0.066) return;
+    if (time >= last && time - last < 0.066 && zoom === level) return;
     last = time;
-    const w = state.wilds,
-      fold = w?.inside;
-    const at = fold ? position(w, p.pos) : p.pos;
+    level = zoom;
+    const connected = state.driving?.network === 'fold';
+    const fold = connected || (!state.driving?.network && state.wilds?.inside);
+    const at = connected
+      ? { x: p.pos.x - foldOrigin.x, z: p.pos.z - foldOrigin.z }
+      : fold
+        ? position(state.wilds, p.pos)
+        : p.pos;
+    const w = connected
+      ? {
+          x: Math.floor(at.x / size),
+          z: Math.floor(at.z / size),
+          name: 'The Fold',
+        }
+      : state.wilds;
     const scale = (fold ? [0.78, 2.2, 4.8, 8] : [0.48, 2.2, 4.8, 8])[
       Math.max(0, zoom)
     ];
@@ -136,7 +151,11 @@ export function atlas(panel) {
       if (cache.size > 1500) cache.clear();
       const dx = Math.ceil(W / (2 * scale * size)),
         dz = Math.ceil(H / (2 * scale * size));
-      for (let i = w.x - dx; i <= w.x + dx; i++)
+      for (
+        let i = connected ? Math.max(0, w.x - dx) : w.x - dx;
+        i <= w.x + dx;
+        i++
+      )
         for (let j = w.z - dz; j <= w.z + dz; j++) {
           const id = i + ',' + j;
           if (!cache.has(id)) cache.set(id, parcel(i, j));
@@ -173,6 +192,11 @@ export function atlas(panel) {
             if (zoom > 0) text('CANOPY', x + 18 * scale, z + 18 * scale + 4);
           }
         }
+      if (connected) {
+        c.fillStyle = '#375a51';
+        c.fillRect(X(-180), Y(13 * size - 5), 180 * scale, 10 * scale);
+        c.fillRect(X(-160), Y(nz - 4), 160 * scale, 8 * scale);
+      }
       const sx = X(nx),
         sy = Y(nz);
       c.beginPath();
@@ -236,8 +260,9 @@ export function atlas(panel) {
         c.restore();
       }
       for (const [x, z, label] of locations) {
+        if (connected && x === 0 && z < 0) continue;
         const a = X(x),
-          b = Y(z);
+          b = Y(connected && label === 'SALT QUAY' ? 13 * size : z);
         if (a < 0 || a > W || b < 0 || b > H) continue;
         if (
           x === 0 &&
@@ -254,16 +279,17 @@ export function atlas(panel) {
         }
       }
       // The quay gate always remains locatable, including on distant rail landings.
-      if (X(0) < 0 || X(0) > W || Y(0) < 0 || Y(0) > H) {
+      const dzQuay = at.z - (connected ? 13 * size : 0);
+      if (Math.abs(at.x * scale) > W / 2 || Math.abs(dzQuay * scale) > H / 2) {
         const k = Math.max(
           Math.abs(at.x) / (W / 2 - 78),
-          Math.abs(at.z) / (H / 2 - 44),
+          Math.abs(dzQuay) / (H / 2 - 44),
         );
         const a = W / 2 - at.x / k,
-          b = H / 2 - at.z / k;
+          b = H / 2 - dzQuay / k;
         dot(a, b, 3, jade);
         text(
-          'QUAY ' + Math.round(Math.hypot(at.x, at.z)) + ' m',
+          'QUAY ' + Math.round(Math.hypot(at.x, dzQuay)) + ' m',
           a,
           b + 17,
           jade,
@@ -278,6 +304,15 @@ export function atlas(panel) {
       c.strokeStyle = '#375a51';
       c.lineWidth = 18 * scale;
       c.stroke();
+      const bridge = portPoint(0);
+      c.fillStyle = '#375a51';
+      c.fillRect(
+        X(bridge.x),
+        Y(bridge.z - 5),
+        (foldOrigin.x - bridge.x) * scale,
+        10 * scale,
+      );
+      text('THE FOLD →', X(foldOrigin.x - 32), Y(bridge.z) - 10, gold);
       for (const [s, d, label] of [
         [0, 0, 'HOLLOWAY'],
         [14, -8.7, 'RAIL'],
@@ -298,7 +333,7 @@ export function atlas(panel) {
           );
       }
       title.textContent = 'Salt Quay';
-      note = 'E at the ring to enter Night Swim';
+      note = 'East bridge to The Fold · North to Night Swim';
     }
     // Player faces -Z at yaw zero.
     c.save();
