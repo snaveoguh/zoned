@@ -81,7 +81,8 @@ export function quay(parent) {
     }
     void main(){
       float s=st.x, x=st.y;
-      bool timber=x< -4.75 && x> -9.65;
+      bool junction=world.x>999.&&abs(world.z-650.)<5.8&&x<0.;
+      bool timber=!junction&&x< -4.75 && x> -9.65;
       vec2 p=vec2(s,x)/(timber?vec2(.208,3.7):vec2(1.25,.64));
       if(timber)p.y+=floor(p.x)*.31;else p.x+=.5*mod(floor(p.y),2.);
       vec2 f=fract(p), edge=min(f,1.-f);
@@ -103,6 +104,18 @@ export function quay(parent) {
       float pool=length(vec2(mod(s+9.43,18.85)-9.43,x+6.1));
       c+=vec3(.39,.162,.049)*exp(-pool*.52);
       c+=vec3(.025,.092,.109)*exp(-abs(x-6.)*.84)*(.75+.25*sin(.7*s));
+      // A through road cut into the stone, opening onto the eastern span.
+      if(abs(x)<4.35||junction){
+        float line=abs(x);
+        float edgeFade=smoothstep(.0,.03,fwidth(x));
+        float dash=step(mod(s,6.),2.3)*step(line,.075);
+        float stripe=step(abs(line-4.07),.073);
+        vec3 asphalt=vec3(.036,.049,.051)*(.65+wear+.34*grit*fine);
+        asphalt+=vec3(.038,.082,.079)*puddle*pow(1.-abs(view.y),3.);
+        asphalt*=1.-.29*exp(-abs(line-2.1)*3.);
+        float paint=world.x>994.&&world.x<1010.&&abs(world.z-650.)<5.8 ? 0. : max(stripe,dash);
+        c=mix(asphalt, vec3(.85,.60,.27),paint*(.38+wear)*(1.-edgeFade*.63));
+      }
       if(world.y<2.99)c*=.21+.45*smoothstep(1.4,2.9,world.y);
       gl_FragColor=vec4(mix(c,vec3(.10,.135,.159),smoothstep(80.,460.,length(cameraPosition-world))*.7),1.);
     }`,
@@ -134,6 +147,30 @@ export function quay(parent) {
   const slab = new T.Mesh(g, mat);
   slab.name = 'Quay · salt stone and timber';
   parent.add(slab);
+  // Extend the same surface across to the Fold. Cut the west edge to
+  // match the quay vertices exactly, so there is no overlapping pavement.
+  const span = new T.BufferGeometry(),
+    points = [],
+    surface = [],
+    faces = [];
+  let last;
+  for (const k of [-3, -2, -1, 0, 1, 2, 3]) {
+    const q = portPoint((k * circumference) / 1152, -10);
+    const row = points.length / 3;
+    for (const x of [q.x, 1180]) {
+      points.push(x, 3, q.z);
+      surface.push(x - 1010, q.z - 650);
+    }
+    if (last !== undefined)
+      faces.push(last, row, row + 1, last, row + 1, last + 1);
+    last = row;
+  }
+  span.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  span.setAttribute('uv', new T.Float32BufferAttribute(surface, 2));
+  span.setIndex(faces);
+  const deck = new T.Mesh(span, mat);
+  deck.name = 'Quay · eastern span';
+  parent.add(deck);
   const box = new T.BoxGeometry(),
     metal = new T.MeshBasicMaterial();
   const rows = [],
@@ -150,6 +187,7 @@ export function quay(parent) {
     brass = [0.48, 0.24, 0.086],
     warm = [3.2, 1.46, 0.48];
   for (let i = 0; i < 120; i++) {
+    if (!i) continue; // east bridge replaces the first tide steps
     const landing = (i * circumference) / 120;
     const s = landing + (i % 10 === 0 ? 1.88 : 0);
     add(s, -9.95, -0.76, 0.4, 2.3, 0.52, iron);
@@ -198,5 +236,6 @@ export function quay(parent) {
     metal.dispose();
     mat.dispose();
     g.dispose();
+    span.dispose();
   };
 }

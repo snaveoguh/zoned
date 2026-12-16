@@ -11,3 +11,11 @@ The quay loads on first arrival. Coordinates are metres of arc and inland offset
 The circular mesh, worn sandstone and plank shader, lights, stairways and taxi boards are original code in `features/port.js` and `features/port/path.js`. The water uses the existing exterior surface. No external assets were added for the quay. The player uses the normal motor with a local ground sampler. Shop fronts constrain movement. Smaller lights and bollards remain decorative.
 
 Run `node --test scripts/zoneone/tests/port.mjs` to exercise coordinates, market bounds, stairs and water. The port smoke check covers the crossing, an obstructed stall, a swim, the climb and the trip back.
+
+### Eastern span
+
+The quay street continues east into the Fold along z=650. The wet road is part
+of the quay shader, with the span stitched to the same vertex spacing and
+the stays and lamp rails batched into one instanced mesh. Both are original
+procedural geometry, adding two draw calls while visible. The optional water
+taxi still works. The port node tests raycast both lanes and the junction.

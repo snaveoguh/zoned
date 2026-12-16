@@ -96,7 +96,7 @@ export function population() {
     add(s - (s === garage ? 4.7 : 2.1), 6.46, 0, -Math.PI / 2 - 0.35);
     add(s + 5, -7.2, 0, -0.85);
     add(s + 6.25, -6.86, 0, -3.66);
-    for (const lane of [-5.35, -3.92, -2.38, 1.85, 3.44, 5.06]) {
+    for (const lane of [-8.45, -6.02, -4.95, 4.81, 5.57, 6.03]) {
       const direction = lane > 0 ? 1 : -1;
       // A common pace per stream preserves irregular gaps around the seam.
       add(

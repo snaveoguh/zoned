@@ -1,3 +1,4 @@
+import { harbourSpan } from './port/link.js';
 import { mechanic } from './port/mechanic.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
@@ -69,7 +70,10 @@ registerSystem({
       home = portPoint(0);
     const removeSign = sign(ctx, ctx.scene, bay, road, 'SALT QUAY');
     const water = ctx.exterior.water;
-    let sea, originalSea;
+    let sea,
+      originalSea,
+      removeSpan,
+      approaching = false;
     let people, stalls, engineer, boat, removeQuay, removeReturn, streetY;
     const info = (state.port = {
       inside: false,
@@ -91,7 +95,14 @@ registerSystem({
       const group = new T.Group();
       group.name = 'Salt Quay';
       removeQuay = quay(group);
-      removeReturn = sign(ctx, group, home, portPoint(6), 'HOLLOWAY');
+      removeSpan = harbourSpan(group);
+      removeReturn = sign(
+        ctx,
+        group,
+        portPoint(0, 6.8),
+        portPoint(6, 6.8),
+        'HOLLOWAY',
+      );
       stalls = market(ctx, group);
       engineer = mechanic(ctx, group);
       people = crowd(ctx, group);
@@ -117,7 +128,26 @@ registerSystem({
         if (dog) dog.position.copy(target).add(new T.Vector3(0, 0.008, -0.65));
       }
     }
-    this.enter = (resume = false) => {
+    this.approach = (visible) => {
+      approaching = !!visible;
+      if (approaching) build();
+      if (info.group)
+        info.group.visible =
+          approaching || (info.inside && !state.wilds?.inside);
+    };
+    function deckGround(pos, from) {
+      if (boat.riding) return p.pos.y;
+      if (
+        pos.x >= 1000 &&
+        pos.x <= 1180 &&
+        Math.abs(pos.z - 650) < 5.73 &&
+        from >= 2.66
+      )
+        return 3;
+      return portGround(pos, from);
+    }
+    this.road = (active) => {
+      if (!active) return leave();
       build();
       if (!info.inside) {
         streetY = p.streetY;
@@ -126,9 +156,15 @@ registerSystem({
         water.geometry = sea;
       }
       info.inside = info.group.visible = true;
-      p.streetY = () => 3;
-      p.portGround = (pos, from) =>
-        boat.riding ? p.pos.y : portGround(pos, from);
+      p.streetY = quayLevel;
+      p.portGround = deckGround;
+      Object.assign(info, portCoords(p.pos));
+    };
+    function quayLevel() {
+      return 3;
+    }
+    this.enter = (resume = false) => {
+      this.road(true);
       if (resume) {
         const { s, lateral } = portCoords(p.pos);
         place(
@@ -154,7 +190,8 @@ registerSystem({
         p.yaw = yaw;
         p.pitch = pitch;
       }
-      info.inside = info.group.visible = false;
+      info.inside = false;
+      info.group.visible = approaching;
       delete p.portGround;
       p.streetY = streetY;
       if (water.geometry === sea) water.geometry = originalSea;
@@ -204,6 +241,15 @@ registerSystem({
       ['port', 'repair', 'person'].includes(ctx.params.get('tour')) &&
       ctx.params.get('save') === '0';
     this.update = (_, dt, time) => {
+      if (approaching && (!info.inside || state.wilds?.inside)) {
+        info.group.visible = true;
+        const { s } = portCoords(p.pos);
+        stalls.update(dt, time, s);
+        engineer.update(dt, time, s);
+        people.update(dt, time, s);
+        boat.update(dt, time, s);
+        return;
+      }
       if (state.wilds?.inside) return;
       if (preview && state.awake && ctx.run.active && p.enabled) {
         preview = false;
@@ -232,7 +278,7 @@ registerSystem({
       if (!info.inside) return;
       const { s, lateral } = portCoords(p.pos);
       const limit = inlandLimit(s);
-      if (!boat.riding && !p.swimming && lateral > limit) {
+      if (!p.vehicle && !boat.riding && !p.swimming && lateral > limit) {
         const diff = portPoint(s, limit).sub(p.pos).setY(0);
         p.pos.add(diff);
         p.cam.position.add(diff);
@@ -254,6 +300,7 @@ registerSystem({
     const off = [
       events.on('run:started', () => {
         resume = false;
+        this.approach(false);
         leave();
       }),
       events.on('run:resumed', () => {
@@ -274,6 +321,7 @@ registerSystem({
       people?.dispose();
       stalls?.dispose();
       engineer?.dispose();
+      removeSpan?.();
       removeQuay?.();
       sea?.dispose();
       removeReturn?.();

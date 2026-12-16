@@ -101,3 +101,26 @@ test('coastal water stops at the foundation around the entire island', async () 
   mesh.geometry.dispose();
   mesh.material.dispose();
 });
+
+test('eastbound and westbound lanes meet the Fold at grade with clear headroom', async () => {
+  const { harbourSpan } =
+    await import('../../../public/zoneone/js/features/port/link.js');
+  const group = new T.Group();
+  const removeQuay = quay(group),
+    removeSpan = harbourSpan(group);
+  group.updateMatrixWorld();
+  const ray = new T.Raycaster();
+  ray.ray.direction.set(0, -1, 0);
+  for (const z of [646.4, 647.4, 650, 652.6, 653.6]) {
+    for (let x = 1000; x < 1180; x += 0.75) {
+      ray.ray.origin.set(x, 7, z);
+      const [surface] = ray.intersectObject(group);
+      assert.ok(
+        surface && Math.abs(surface.point.y - 3) < 0.0001,
+        'deck hole or obstruction at ' + x + ', ' + z,
+      );
+    }
+  }
+  removeSpan();
+  removeQuay();
+});
