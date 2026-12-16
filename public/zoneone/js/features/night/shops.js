@@ -136,14 +136,20 @@ export function shops(ctx, root) {
  vec3 L=vec3(.092,.116,.184)+spill*(.36+.19*sin(p.x*1.56));
  float source=dot(N,normalize(vec3(.17,1.,-sign(p.z)*.44)));
  float lamp=max(0.,.4+.6*cos(3.2*p.x));
- L+=vec3(1.9,.9,.38)*(.33+.67*lamp)*(.3+.7*max(source,0.))/(.47+pow(abs(p.y-2.42),2.)+pow(abs(d-5.8),2.));
+ L+=vec3(3.4,1.5,.6)*(.33+.67*lamp)*(.3+.7*max(source,0.))/(.47+pow(abs(p.y-2.42),2.)+pow(abs(d-5.8),2.));
  L+=spill*(.34+.66*max(source,0.))*exp(-abs(p.y-3.25)*2.);
  float occlusion=smoothstep(0.,.36,p.y)*.8+.2;
  float fres=pow(1.-clamp(dot(N,E),0.,1.),4.);
  vec3 rgb=c*(L*(.21+1.3*grain+.66*grit))*occlusion;
  rgb+=spill*fres*(.14+.43*grain)*occlusion;
- if(c.r<0.){
- float i=-c.r-1.;
+ // A strip of reflected neon sweeps the smoked door panes as the camera turns.
+ if(c.b<0. && abs(N.z)>.9){
+ vec3 R=reflect(-E,N);
+ float streak=abs(fract((R.x+.12*R.y)*2.7+.17*p.y+grain*.021)-.5);
+ float grille=smoothstep(.38,.43,abs(fract(uv.y*6.)-.5));
+ rgb=.016+spill*(.03+.18*fres+.28*exp(-streak*43.))*(1.-grille*.65);
+ }else if(c.r<0.){
+ float i=floor(.5-c.r-1.);
  vec2 t=(vec2(mod(i,4.),7.-floor(i*.25))+mix(vec2(.004),vec2(.996),st))/vec2(4.,8.);
  vec3 ink=texture2D(atlas,t).rgb;
  rgb=ink*ink*(1.6+.24*sin(clock*3.+i)+.06*sin(st.y*193.));
@@ -201,7 +207,15 @@ export function shops(ctx, root) {
       b(x + j * 0.91, 1.37, 6.82, 0.25, 2.74, 2.16, ink);
       b(x + j * 0.83, 1.3, 5.68, 0.049, 2.55, 0.065, neon);
       b(x + j * 0.39, 1.31, 5.92, 0.77, 2.59, 0.1, steel);
-      b(x + j * 0.39, 1.63, 5.846, 0.64, 1.43, 0.046, black);
+      b(
+        x + j * 0.39,
+        1.63,
+        5.846,
+        0.64,
+        1.43,
+        0.046,
+        new T.Color(0.01, 0.01, -0.01),
+      );
       b(x + j * 0.14, 1.16, 5.79, 0.045, 0.47, 0.064, brass);
       for (let k = 0; k < 5; k++)
         b(x + j * 0.39, 0.34 + k * 0.082, 5.845, 0.61, 0.043, 0.045, ink);
