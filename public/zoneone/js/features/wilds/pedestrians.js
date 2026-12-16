@@ -1,3 +1,4 @@
+import { streetReactions } from './reaction.js';
 import { walkers } from '../night/walkers.js';
 import * as T from 'three';
 import { character } from '../catalog/people.js';
@@ -46,6 +47,12 @@ function locals(x, z) {
 }
 
 export function pedestrians(ctx, root) {
+  const reactions = streetReactions(ctx, root);
+  const off = ctx.events?.on('run:started', () => {
+    blocks.clear();
+    reactions.reset();
+    nearest = null;
+  });
   const blocks = new Map(),
     batches = [],
     max = 25 * 32;
@@ -159,7 +166,13 @@ export function pedestrians(ctx, root) {
     const accent = [0x55edff, 0xff5d77, 0xffcb44, 0xb899ff][id % 4];
     base.scale.set(width, height, 1);
     base.updateMatrix();
-    part(shade, 0x050415, 0, 0.016, 0, 0.82, 1, 0.55);
+    const down = a.down || 0;
+    part(shade, 0x050415, 0, 0.016, -down * 0.82, 0.82, 1, 0.55 + down * 1.49);
+    if (a.fall) {
+      base.position.y += a.lift;
+      base.rotation.x = -1.53 * down;
+      base.updateMatrix();
+    }
     part(
       coat,
       cloth,
@@ -227,7 +240,7 @@ export function pedestrians(ctx, root) {
     for (const s of [-1, 1]) {
       const x = 0.107 * s,
         foot = 0.32 * step * s,
-        lift = a.talk ? 0 : Math.max(0, s * Math.cos(cycle)) * 0.146;
+        lift = a.talk || a.angry ? 0 : Math.max(0, s * Math.cos(cycle)) * 0.146;
       const knee = 0.485 + lift * 0.47,
         bend = foot * 0.5 + 0.043 + lift * 0.73;
       part(
@@ -270,10 +283,10 @@ export function pedestrians(ctx, root) {
         );
       }
       const elbow = -s * step * 0.136,
-        wave = a.talk && s === 1;
+        wave = !a.fall && ((a.talk && s === 1) || a.angry);
       const hand = wave ? 0.32 : elbow * 2 + 0.111;
       const hy = wave
-        ? 0.36 + 0.07 * Math.sin(time * 9)
+        ? (a.angry ? 0.48 : 0.36) + 0.09 * Math.sin(time * 9 + s)
         : -0.098 + 0.064 * step * step;
       part(
         limb,
@@ -309,7 +322,7 @@ export function pedestrians(ctx, root) {
   const forward = new T.Vector3();
   function renderWalker(a, time) {
     base.position.set(a.X, a.floor, a.Z);
-    base.rotation.y = a.heading;
+    base.rotation.set(0, a.heading, 0, 'YXZ');
     draw(a, time, a.distance);
   }
   function update(x, z, dt, time) {
@@ -323,6 +336,7 @@ export function pedestrians(ctx, root) {
     }
     const px = ctx.player.pos.x - root.position.x,
       pz = ctx.player.pos.z - root.position.z;
+    reactions.begin(dt);
     nearby.length = 0;
     let best = 2.55 ** 2;
     nearest = null;
@@ -335,7 +349,9 @@ export function pedestrians(ctx, root) {
         if (!blocks.has(key)) blocks.set(key, { i, j, list: locals(i, j) });
         for (const a of blocks.get(key).list) {
           const { quarter: q, straight, depth, centre, half, dir } = a;
-          a.pace += ((a.talk ? 0 : 1) - a.pace) * (1 - Math.exp(-dt * 10));
+          if (a.angry) a.angry = Math.max(0, a.angry - dt);
+          a.pace +=
+            ((a.talk || a.angry ? 0 : 1) - a.pace) * (1 - Math.exp(-dt * 10));
           a.delay += dt * (1 - a.pace);
           a.talk = Math.max(0, a.talk - dt);
           const u = (a.offset + (time - a.delay) * a.speed) / (2 * half);
@@ -363,20 +379,28 @@ export function pedestrians(ctx, root) {
             a.detailed = false;
             continue;
           }
-          if (d2 < best && Math.abs(ctx.player.pos.y - root.position.y) < 1.3) {
-            best = d2;
-            nearest = a;
-          }
+
           const heading = ((dir - edge) * Math.PI) / 2 - angle;
           const delta = Math.atan2(px - X, pz - Z) - heading;
           a.turn +=
-            ((a.talk ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0) -
+            ((a.talk || a.angry
+              ? Math.atan2(Math.sin(delta), Math.cos(delta))
+              : 0) -
               a.turn) *
             (1 - Math.exp(-dt * 9));
           a.X = X;
           a.Z = Z;
           a.heading = heading + a.turn;
           a.distance = d2;
+          reactions.visit(a, dt);
+          if (
+            !a.fall &&
+            d2 < best &&
+            Math.abs(ctx.player.pos.y - root.position.y) < 1.3
+          ) {
+            best = d2;
+            nearest = a;
+          }
           const lateral = Math.abs(Z + 36 * (z + 2));
           a.floor =
             distanceX > 0 && distanceX < 108 && lateral < 6
@@ -402,6 +426,7 @@ export function pedestrians(ctx, root) {
           }
         }
       }
+    reactions.finish();
     // Spend the finite skeleton pool on the nearest walkers first, regardless
     // of which parcel they came from. The rest retain their batched meshes.
     nearby.sort((a, b) => a.priority - b.priority);
@@ -421,6 +446,8 @@ export function pedestrians(ctx, root) {
   return {
     update,
     prompt() {
+      if (nearest?.angry)
+        return 'APOLOGISE · ' + nearest.profile.name.toUpperCase();
       return nearest
         ? (
             'Talk · ' +
@@ -431,7 +458,13 @@ export function pedestrians(ctx, root) {
         : null;
     },
     interact() {
-      if (!nearest) return false;
+      if (!nearest || nearest.fall) return false;
+      if (nearest.angry) {
+        nearest.angry = 0;
+        nearest.talk = 1.4;
+        ctx.hud.toast(nearest.profile.name + ' · Just leave me alone.', 2300);
+        return true;
+      }
       nearest.talk = 4;
       const p = nearest.profile;
       ctx.hud.toast(
@@ -441,6 +474,8 @@ export function pedestrians(ctx, root) {
       return true;
     },
     dispose() {
+      off?.();
+      reactions.dispose();
       closePeople?.dispose();
       for (const m of batches) {
         m.removeFromParent();

@@ -110,16 +110,27 @@ function coat() {
 
 function pose({ actor, parts: b }, a, time) {
   const move = a.pace ?? 1;
+  const down = a.down || 0,
+    brace = a.brace || 0;
+  const angry = a.angry && !a.fall ? Math.min(1, a.angry * 3) : 0;
   const phase =
     ((time - a.delay) * Math.abs(a.speed) * Math.PI) / (0.614 * actor.scale.z) +
     a.offset;
   const t = time + a.profile.id;
   const walk = stroll(phase, move);
   const height = 0.916 - 0.046 * move * Math.sin(phase) ** 2 - walk.settle;
-  b.Pelvis.position.set(walk.sway + 0.006 * move * Math.cos(phase), height, 0);
+  b.Pelvis.position.set(
+    walk.sway + 0.006 * move * Math.cos(phase),
+    height - 0.21 * brace,
+    0,
+  );
   b.Pelvis.rotation.y = walk.turn;
   b.Spine.rotation.set(
-    0.045 + 0.045 * move + 0.016 * Math.sin(t * 1.5),
+    0.54 * brace +
+      0.16 * angry +
+      0.045 +
+      0.045 * move +
+      0.016 * Math.sin(t * 1.5),
     0.106 * move * Math.sin(phase - 0.23) - walk.turn,
     walk.shoulder + 0.011 * Math.cos(t),
   );
@@ -139,18 +150,35 @@ function pose({ actor, parts: b }, a, time) {
       side * 0.01,
       0.307 * reach * move,
     );
-    b[k + 'Hip'].rotation.set(hip, 0, roll);
-    b[k + 'Knee'].rotation.x = knee;
+    b[k + 'Hip'].rotation.set(
+      hip - 0.8 * brace - down * (side > 0 ? 0.38 : 0.15),
+      0,
+      roll + side * 0.13 * down,
+    );
+    b[k + 'Knee'].rotation.x =
+      knee + 1.4 * brace + down * (side > 0 ? 0.72 : 0.31);
     b[k + 'Ankle'].rotation.x = -hip - knee - 0.14 * lift * reach * move;
     const swing = armSwing(phase, side, move, 0, 1);
-    const gesture = side > 0 ? 1 - move : 0;
+    const gesture = side > 0 && !a.fall && !angry ? 1 - move : 0;
+    const protest = angry * (1 + 0.23 * Math.sin(7 * t + side));
     b[k + 'Shoulder'].rotation.set(
-      -0.45 * gesture + swing.shoulder * (0.64 + 0.22 * a.profile.stride),
+      -0.98 * protest -
+        0.33 * brace -
+        0.45 * gesture +
+        swing.shoulder * (0.64 + 0.22 * a.profile.stride),
       0,
-      side * (0.16 + 0.23 * gesture + 0.021 * Math.sin(phase - 0.51) * move),
+      side *
+        (0.65 * down +
+          0.31 * protest +
+          0.16 +
+          0.23 * gesture +
+          0.021 * Math.sin(phase - 0.51) * move),
     );
     b[k + 'Elbow'].rotation.x =
-      -0.2 + swing.elbow + gesture * (-0.86 + 0.32 * Math.cos(t * 4));
+      -0.83 * protest -
+      0.2 +
+      swing.elbow +
+      gesture * (-0.86 + 0.32 * Math.cos(t * 4));
     b[k + 'Wrist'].rotation.x = 0.05 * Math.sin(t) + swing.wrist;
   }
 }
@@ -175,7 +203,8 @@ export function walkers(ctx, root) {
   shadow.frustumCulled = false;
   shadow.count = 0;
   group.add(shadow);
-  const matrix = new T.Matrix4();
+  const matrix = new T.Matrix4(),
+    shadowSize = new T.Vector3();
   let source,
     clone,
     closed = false,
@@ -246,8 +275,9 @@ export function walkers(ctx, root) {
       const person = list[index],
         { actor } = person;
       actor.visible = true;
-      actor.position.set(X, floor, Z);
-      actor.rotation.y = heading;
+      const down = a.down || 0;
+      actor.position.set(X, floor + (a.lift || 0), Z);
+      actor.rotation.set(-1.53 * down, heading, 0, 'YXZ');
       actor.scale.set(
         0.84 + 0.43 * (a.profile.width - 1),
         0.98 * a.profile.height,
@@ -265,7 +295,14 @@ export function walkers(ctx, root) {
       pose(person, a, time);
       shadow.setMatrixAt(
         shadow.count++,
-        matrix.makeTranslation(X, floor + 0.009, Z),
+        matrix
+          .makeRotationY(heading)
+          .scale(shadowSize.set(1, 1, 1 + down * 1.7))
+          .setPosition(
+            X - Math.sin(heading) * down * 0.8,
+            floor + 0.009,
+            Z - Math.cos(heading) * down * 0.8,
+          ),
       );
       shadow.instanceMatrix.needsUpdate = true;
       return true;
