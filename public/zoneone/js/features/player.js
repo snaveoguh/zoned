@@ -15,6 +15,7 @@ function worn(ctx, canvas, hideChest) {
   const m = ctx.patchMaterial(
     new T.MeshStandardMaterial({
       vertexColors: true,
+      side: canvas ? T.DoubleSide : T.FrontSide,
       envMapIntensity: canvas ? 0.035 : 0.07,
       roughness: canvas ? 0.83 : 0.58,
     }),
@@ -22,7 +23,7 @@ function worn(ctx, canvas, hideChest) {
   );
   const patch = m.onBeforeCompile;
   m.customProgramCacheKey = () =>
-    canvas ? 'worker-cloth-bodycam2' : 'worker-skin-sky1';
+    canvas ? 'worker-cloth-reverse3' : 'worker-skin-sky1';
   m.onBeforeCompile = (sh) => {
     patch(sh);
     sh.vertexShader =
@@ -59,6 +60,7 @@ function worn(ctx, canvas, hideChest) {
         canvas
           ? `
 #include <color_fragment>
+ if (!gl_FrontFacing && runnerTorso>.99 && restP.y<.99) diffuseColor.rgb=vec3(.39,.008,.024);
  float worn=vnoise(restP.xy*12.+restP.z*7.)*.5+vnoise(restP.yz*33.+restP.x*12.)*.35+vnoise(restP.xy*131.)*.15;
  float thread=sin(restP.y*1140.)*sin((restP.x+restP.z)*920.);
  diffuseColor.rgb*=.59+.78*worn+.09*thread;
