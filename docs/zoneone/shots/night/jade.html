@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang=en>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Night Swim — Zone 5</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#070e0d;color:#fcf7ef;font:15px system-ui}
+main{width:min(95vw,160vh,1920px);margin:3vh auto}
+header,footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin:18px 0}
+h1{font:900 clamp(20px,3vw,46px)/1 system-ui;letter-spacing:-.05em;margin:0}
+a{color:#bbf5cd;text-underline-offset:4px}
+header a{background:#ace7c7;color:#160712;font-weight:750;text-decoration:none;padding:10px 16px}
+figure{position:relative;aspect-ratio:16/9;margin:0;overflow:hidden;--edge:36%;background:#131d19}
+img,input,.line{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#new{clip-path:inset(0 0 0 var(--edge))}
+.line{left:var(--edge);width:2px;background:white;display:grid;place-items:center}
+.line b{position:absolute;border-radius:100%;padding:8px 10px;color:#111;background:white;font:700 19px system-ui}
+span{position:absolute;top:3%;padding:5px 8px;background:#070514cb;font:600 12px monospace;letter-spacing:.09em}
+.left{left:2%}.right{right:2%}
+input{cursor:ew-resize;opacity:0;touch-action:pan-y}
+figure:focus-within{outline:2px solid #ace7c7}
+footer{color:#c2bac3}
+nav{display:flex;gap:1.2em}
+</style>
+<main>
+<header><h1>ZONE 5 / NIGHT SWIM</h1><a href="/zoneone/?gi=fast&amp;tour=night&amp;wake=0&amp;save=0">Play the street ↗</a></header>
+<figure>
+<img src="before.png" alt="The original pink and blue street lights">
+<img id=new src="jade.png" alt="The same view with rain on the road, illuminated shops, parked coupes and a canopy of neon signs">
+<span class=left>BEFORE</span><span class=right>AFTER</span>
+<div class=line><b>↔</b></div>
+<input type=range min=0 max=100 value=36 aria-label="Show more of the original street" oninput="this.parentNode.style.setProperty('--edge',this.value+'%')">
+</figure>
+<footer>Drag to compare the same in-game view.<nav><a href="jade.png">Street</a><a href="jadeshop.png">Shops</a><a href="jadewalk.png">Pavement</a></nav></footer>
+</main>
+</html>

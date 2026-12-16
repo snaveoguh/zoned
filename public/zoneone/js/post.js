@@ -160,7 +160,20 @@ uniform sampler2D streetDepth;
 uniform mat4 streetProj, streetInv;
 uniform mat3 streetWorld;
 uniform vec3 streetEye;
-uniform float streetWet;
+uniform float streetWet, nightStock;
+// Split-tone after AgX. Shift blue fluorescents toward verdigris, keep
+// sodium lamps and stop lights warm, let the hottest whites go neutral.
+vec3 nightPrint(vec3 rgb){
+  float y=dot(rgb,vec3(.26,.62,.12));
+  float warm=smoothstep(.025,.26,rgb.r-max(rgb.g,rgb.b));
+  float paper=smoothstep(.35,.98,y);
+  vec3 tint=mix(vec3(.56,1.04,.88),vec3(.81,1.08,.79),smoothstep(.02,.32,y));
+  vec3 silver=mix(rgb,vec3(y),.55-.18*warm);
+  silver.g+=.27*max(0.,rgb.b-rgb.g)+.17*max(0.,rgb.r-rgb.g);
+  silver.b-=.32*max(0.,rgb.b-rgb.g);
+  silver*=mix(tint,vec3(1.02,.94,.63),warm);
+  return mix(silver*(.77+.27*smoothstep(.006,.23,y)),rgb,paper);
+}
 // Reconstruct the flat deck in view space. March reflected rays only over
 // nearby wet pavement, rejecting foreground silhouettes and screen edges.
 float wetNoise(vec2 p){
@@ -231,7 +244,7 @@ void main() {
   vec2 q = p * axes; float r2 = dot(q, q);
   float zoom = min(.6, min(axes.x, axes.y) * min(axes.x, axes.y));
   vec2 uv = (p * (1.0 - distort * r2) * (1.0 + distort * zoom)) * 0.5 + 0.5;   // barrel
-  vec2 dir = (uv - .5) * ca * r2;
+  vec2 dir = (uv - .5) * ca * r2 * (1.-.75*nightStock);
 #if CA == 2
   vec3 c = vec3(scene(uv + dir).r, scene(uv).g, scene(uv - dir).b);
 #elif CA == 1
@@ -247,6 +260,7 @@ void main() {
   // sensor: slight lift in shadows, cooler blacks (cheap CMOS)
   c = inkLine(tHdr,uv,agx(c));
   c = mix(c, c * vec3(0.96, 1.0, 1.04), 0.4);
+  if(nightStock>0.) c=mix(c,nightPrint(c),nightStock);
   float vg = 1. - smoothstep(0.25, 1.25, length(p * vec2(1., 1.15)));
   c *= mix(1.0, vg, vig);
   // thirst: the edges of your vision going grey and soft
@@ -257,7 +271,7 @@ void main() {
   // Bound grain in display space. Linear noise used to clip individual
   // shadow channels to black before the sRGB transfer amplified the rest.
   c = srgb(clamp(c, 0., 1.));
-  c += mix(vec3(g.x), g, .22) * grain * (0.35 + 0.65 * (1.0 - lumg));
+  c += mix(vec3(g.x), g, .22) * grain * (1.-.56*nightStock) * (0.35 + 0.65 * (1.0 - lumg));
   c = clamp(c, 0., 1.) * (1.0 - fade);
   o = vec4(c, 1.);
 }`;
@@ -303,7 +317,7 @@ export class Post {
     this.adapt = pass(ADAPT_FS, { avg: { value: null }, prev: { value: null }, dt: { value: 0 }, ev: { value: 0 }, speed: { value: 1.4 }, init: { value: 1 } });
     this.final = pass(FINAL_FS, {
       streetDepth: { value: null }, streetEye: {value:new THREE.Vector3()}, streetWorld:{value:new THREE.Matrix3()},
-      streetProj:{value:new THREE.Matrix4()}, streetInv:{value:new THREE.Matrix4()}, streetWet:{value:0},
+      streetProj:{value:new THREE.Matrix4()}, streetInv:{value:new THREE.Matrix4()}, streetWet:{value:0}, nightStock:{value:0},
       tHdr: { value: null }, tFog: { value: null }, tBloom: { value: null }, tExp: { value: null }, bloomK: { value: 0.03 },
       time: { value: 0 }, grain: { value: 0.035 }, distort: { value: 0.11 }, ca: { value: 0.006 }, vig: { value: 0.55 },
       fade: { value: 0 }, thirst: { value: 0 }, hit: { value: 0 }, res: { value: new THREE.Vector2() },
@@ -409,6 +423,7 @@ export class Post {
     P && P.mark('exposure');
     // final
     const u = this.final.u;
+    u.nightStock.value = this.nightStock || 0;
     u.streetDepth.value = this.hdr.depthTexture;
     u.streetEye.value.copy(camera.position);
     u.streetWorld.value.setFromMatrix4(camera.matrixWorld);

@@ -443,7 +443,13 @@ registerSystem({
           dash.textContent =
             (driver.speed < -0.1 ? 'R · ' : '') +
             Math.round(Math.abs(driver.speed) * 3.6) +
-            ' KM/H · SPACE BRAKE · T EXIT';
+            ' KM/H' +
+            (driver.breakaway > 0.32 && Math.abs(driver.slip) > 0.18
+              ? ' · DRIFT ' +
+                Math.round((Math.abs(driver.slip) * 180) / Math.PI) +
+                '°'
+              : '') +
+            ' · SPACE BRAKE · T EXIT';
         else if (nearby)
           dash.textContent = nearby.auto ? 'T · TAKE OVER' : 'T · DRIVE';
         return;

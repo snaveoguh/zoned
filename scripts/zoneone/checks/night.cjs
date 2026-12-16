@@ -13,7 +13,8 @@ module.exports = async ({ page, expect }) => {
     if (!wilds.onInteract()) return 'ring';
     wilds.update(ctx, 0.02, 2);
     const w = ctx.state.wilds;
-    if (w.name !== 'Night Swim' || !ctx.post.quay) return 'arrival';
+    if (w.name !== 'Night Swim' || !ctx.post.quay || ctx.post.nightStock !== 1)
+      return 'arrival';
     const origin = w.base.clone(),
       visited = new Set();
     for (const [i, bay] of bays.entries()) {
@@ -23,6 +24,9 @@ module.exports = async ({ page, expect }) => {
       if (entry?.spec.name !== names[i]) return 'wrong door ' + i;
       visited.add(entry.key);
     }
+    p.pos.copy(origin).add({ x: 54, y: 0, z: -36 });
+    wilds.update(ctx, 0.02, 3.5);
+    if (ctx.post.nightStock !== 1 || ctx.post.quay) return 'return road grade';
     const { keySystems } = await import('./js/systems.js');
     const toggle = () => keySystems(ctx, { code: 'KeyT', repeat: false });
     const ride = ctx.state.quayRide;
@@ -50,7 +54,8 @@ module.exports = async ({ page, expect }) => {
       visited.size === 26 &&
       !w.inside &&
       ctx.state.port.inside &&
-      !ctx.post.quay
+      !ctx.post.quay &&
+      !ctx.post.nightStock
     );
   });
   expect(

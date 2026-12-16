@@ -63,8 +63,20 @@ export function nightBlock(ctx, parent) {
   function reset() {
     bloom.value = base;
     ctx.post.quay = 0;
+    ctx.post.nightStock = 0;
   }
   return {
+    hasCarNearby(x, z) {
+      return (
+        street.driver ||
+        street.fleet.some(
+          (car) =>
+            !car.auto &&
+            Math.abs(car.x - (x - 11) * 36) < 100 &&
+            Math.abs(car.z - (z + 2) * 36) < 100,
+        )
+      );
+    },
     place(x, z, dt) {
       root.position.set((11 - x) * 36, 0, (-2 - z) * 36);
       const p = local();
@@ -94,6 +106,8 @@ export function nightBlock(ctx, parent) {
           Math.max(0, p.y - 6),
         );
       const influence = 1 - T.MathUtils.smoothstep(distance, 0, 11);
+      // Keep the stock across the parallel street, feather before tile unload.
+      ctx.post.nightStock = 1 - T.MathUtils.smoothstep(48, 68, distance);
       ctx.post.quay = influence;
       bloom.value = base + 0.015 * influence;
       for (const part of parts) part.update(time);

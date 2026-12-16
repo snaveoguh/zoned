@@ -137,7 +137,7 @@ export function road(ctx, root, mirror) {
         float spec=(.105+.60*wet)*fres*(.52+.66*grain+.82*fleck);
         vec3 color=base+spec*mix(vec3(.021,.036,.062),clamp(sky,0.,8.),valid);
         // Spill pools from the two banks of neon, interrupted by dark bays.
-        vec3 spill=mix(vec3(.024,.38,.65),vec3(.68,.016,.095),smoothstep(-2.,2.,p.y));
+        vec3 spill=mix(vec3(.038,.44,.31),vec3(.49,.17,.042),smoothstep(-2.,2.,p.y));
         float along=sin(.343*x+p.y*.19)*.5+.5;
         color+=spill*exp(-.58*abs(z-4.3))*(.04+.48*along*along)
               *(grain+.46*wet)*(1.-.74*curb*(1.-joint));

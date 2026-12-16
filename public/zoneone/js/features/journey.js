@@ -36,7 +36,7 @@ registerSystem({
       #journey.chart{width:min(950px,92vw);display:grid;grid-template-columns:minmax(0,1fr) 284px;gap:22px;background:#061310f7;border-color:#9edcb6}
       #journey[hidden]{display:none!important}
       #journey figure{margin:0;display:flex;flex-direction:column;justify-content:center;min-width:0}
-      #journey canvas{width:100%;border:1px solid #305046}
+      #journey canvas{width:100%;height:auto;max-height:68vh;object-fit:contain;border:1px solid #305046}
       #journey figcaption{color:#cbe7db;font:12px/1.4 monospace;margin-top:10px;white-space:pre-wrap}
       #journey .links{color:#a8d5bb;margin:8px 0 15px;font-size:12px}
       #journey.chart section{padding-bottom:10px}

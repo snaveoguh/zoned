@@ -1,3 +1,4 @@
+import { pursuit } from './wilds/pursuit.js';
 import { nightBlock } from './night/block.js';
 import { skytraffic } from './wilds/skytraffic.js';
 import { pedestrians } from './wilds/pedestrians.js';
@@ -27,6 +28,15 @@ registerSystem({
   init(ctx) {
     const { player: p, state, scene } = ctx;
     const w = (state.wilds = { inside: false, name: '', found: 0 });
+    const patrol = pursuit(ctx);
+    state.streetAlarm = (kind, person) => {
+      if (!w.inside || w.interior) return;
+      state.respect?.earn(
+        kind === 'car' ? -6 : -3,
+        kind === 'car' ? 'Hit pedestrian' : 'Street fight',
+      );
+      patrol.alarm(kind, person);
+    };
     const climb = ascent(ctx, w);
     climb.reset();
     let village, folk, activeId, forest;
@@ -246,6 +256,7 @@ registerSystem({
           ctx.hud.toast('THE SOUNDINGS · E AT THE LADDER · W TO CLIMB', 3900);
         }
       }
+      if (w.interior || !w.inside) patrol.update(dt, time);
       gatesRoot.visible = !w.interior;
       if (city) city.root.visible = w.inside && !w.interior;
       if (w.interior) {
@@ -337,7 +348,10 @@ registerSystem({
           : names[tile.kind];
       w.x = x;
       w.z = z;
-      if (x >= 8 && x <= 16 && z >= -5 && z <= 0) {
+      if (
+        (x >= 8 && x <= 16 && z >= -5 && z <= 0) ||
+        night?.hasCarNearby(x, z)
+      ) {
         night ??= nightBlock(ctx, city.root);
         night.place(x, z, dt);
         if (
@@ -354,6 +368,7 @@ registerSystem({
       crowd.update(x, z, dt, time);
       traffic.update(x, z, dt, time);
       night?.update(time);
+      patrol.update(dt, time);
       w.loaded = city.tiles.size;
     };
     const clear = () => {
@@ -365,11 +380,14 @@ registerSystem({
         if (state.port?.inside) p.portGround = ground;
         else delete p.portGround;
       }
+      patrol.reset();
       found.clear();
       w.found = 0;
     };
     const stop = ctx.events.on('run:started', clear);
     this.dispose = () => {
+      patrol.dispose();
+      delete state.streetAlarm;
       stop();
       clear();
       folk?.dispose();

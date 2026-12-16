@@ -65,6 +65,7 @@ registerSystem({
       crowd = people(ctx, root);
     let portContact, roofContact;
     const combo = chain((beat, style) => {
+      if (state.wilds?.inside) return !state.wilds.interior && !!state.streetHit?.(beat, style);
       const roof = !!state.robodog?.onRoof?.();
       if (state.outback?.active && !roof) return state.outback.strike(beat,style);
       if (beat === 1) roofContact = roof;

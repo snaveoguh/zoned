@@ -1,9 +1,9 @@
 import * as T from 'three';
 
-const rose = '#ff105d',
-  magenta = '#ff17a8',
-  cyan = '#0df2ff',
-  blue = '#1875ff',
+const ember = '#ff6129',
+  sodium = '#eb9435',
+  jade = '#42ffc0',
+  patina = '#228579',
   gold = '#ff8121',
   ice = '#d4ffff',
   paper = '#ffe4be',
@@ -83,24 +83,24 @@ function paint() {
     fn();
     pen.restore();
   }
-  panel(0, 0, 1024, 320, magenta, () => {
+  panel(0, 0, 1024, 320, sodium, () => {
     // A diver with a swept-back mane, cut from five solid inks.
-    path('M0 0H1024V320H0Z', '#351044');
+    path('M0 0H1024V320H0Z', '#0d3029');
     for (let i = 0; i < 14; i++)
       path(
         'M' + (440 + i * 53) + ' -10l-220 345',
-        i % 2 ? '#66124f' : '#4a204f',
+        i % 2 ? '#255142' : '#15392e',
         13,
       );
-    ring(281, 167, 150, magenta);
-    path('M0 292Q210 180 207 77Q282 -52 434 74L509 3L450 135L330 320H0Z', blue);
+    ring(281, 167, 150, sodium);
+    path('M0 292Q210 180 207 77Q282 -52 434 74L509 3L450 135L330 320H0Z', patina);
     path(
       'M256 0 Q333 -20 430 68L366 89L369 134L398 166L366 173L357 189L344 193L352 202L336 229L287 220L252 320H130L214 190Z',
       ice,
     );
     path(
       'M309 216L245 201L266 240Z M353 177L334 189L351 190Z M380 161L355 162L366 168Z',
-      blue,
+      patina,
     );
     path(
       'M0 119Q163 118 205 0H464L403 98L367 61L296 179L302 110Q254 247 105 259L157 205Q120 232 0 231L0 207Q165 205 220 47Q154 201 0 186Z',
@@ -108,47 +108,47 @@ function paint() {
     );
     path(
       'M0 94Q206 146 244 -19M0 279Q201 268 286 72M0 303Q177 271 227 209',
-      cyan,
+      jade,
       7,
     );
     path('M267 92L430 100L389 151L255 137Z', ink);
-    glow(rose, 15, () => path('M270 110L408 119L377 136L298 121', rose, 6));
+    glow(ember, 15, () => path('M270 110L408 119L377 136L298 121', ember, 6));
     ring(253, 109, 54, ink);
-    ring(253, 109, 41, cyan, 6);
-    ring(253, 109, 27, blue, 5);
+    ring(253, 109, 41, jade, 6);
+    ring(253, 109, 27, patina, 5);
     ring(253, 109, 12, ice);
     path('M24 333L232 237L253 273L320 252L379 337Z', ink);
-    path('M185 287L224 268L244 307M249 307L316 277', magenta, 8);
-    glow(magenta, 18, () => {
-      type('NIGHT', 712, 103, 126, 448, magenta, 'italic 900');
-      type('SWIM', 761, 210, 138, 435, '#ff93e8', 'italic 900');
+    path('M185 287L224 268L244 307M249 307L316 277', sodium, 8);
+    glow(sodium, 18, () => {
+      type('NIGHT', 712, 103, 126, 448, sodium, 'italic 900');
+      type('SWIM', 761, 210, 138, 435, '#dcffbc', 'italic 900');
     });
     type('深 夜 放 送    /    0 5    F M', 724, 291, 32, 444, ice);
     path('M486 160H985', ice, 3);
   });
-  panel(1024, 0, 1024, 320, rose, () => {
-    path('M8 290V20H1014V290ZM28 269V38H994V269Z', rose, 7);
+  panel(1024, 0, 1024, 320, ember, () => {
+    path('M8 290V20H1014V290ZM28 269V38H994V269Z', ember, 7);
     for (let i = 0; i < 10; i++) ring(57 + i * 101, 282, 6, paper);
-    glow(rose, 22, () =>
-      type('MOTEL', 524, 145, 212, 810, rose, '900', 'sans-serif', 8),
+    glow(ember, 22, () =>
+      type('MOTEL', 524, 145, 212, 810, ember, '900', 'sans-serif', 8),
     );
-    type('MOTEL', 524, 145, 212, 810, '#ffa7bf', '900', 'sans-serif', 3);
+    type('MOTEL', 524, 145, 212, 810, '#ffcc88', '900', 'sans-serif', 3);
     path('M324 230H782V291H324Z', ink);
-    glow(cyan, 11, () => type('V A C A N C Y', 550, 263, 49, 422, cyan));
+    glow(jade, 11, () => type('V A C A N C Y', 550, 263, 49, 422, jade));
   });
-  panel(0, 320, 1024, 320, cyan, () => {
+  panel(0, 320, 1024, 320, jade, () => {
     for (let i = 0; i < 120; i++) path('M' + i * 9 + ' 0v320', '#102d44', 4);
-    ring(166, 160, 133, blue);
+    ring(166, 160, 133, patina);
     for (let i = 0; i < 5; i++)
-      path('M65 ' + (107 + i * 29) + 'q51 -39 104 0t98 0', cyan, 11);
-    glow(cyan, 23, () => type('潮  流  電  気', 660, 131, 149, 620, ice));
-    type('T I D A L     E L E C T R I C', 660, 248, 38, 624, cyan);
-    path('M16 12H1010V308H16Z', cyan, 6);
+      path('M65 ' + (107 + i * 29) + 'q51 -39 104 0t98 0', jade, 11);
+    glow(jade, 23, () => type('潮  流  電  気', 660, 131, 149, 620, ice));
+    type('T I D A L     E L E C T R I C', 660, 248, 38, 624, jade);
+    path('M16 12H1010V308H16Z', jade, 6);
   });
   panel(1024, 320, 1024, 320, gold, () => {
     for (let i = 0; i < 10; i++)
-      path('M' + i * 114 + ' 0l-230 320', '#341224', 42);
-    path('M10 28H1014M10 290H1014', rose, 8);
+      path('M' + i * 114 + ' 0l-230 320', '#301c13', 42);
+    path('M10 28H1014M10 290H1014', ember, 8);
     glow(gold, 15, () =>
       type('LAST   FERRY', 512, 135, 173, 950, gold, 'italic 900'),
     );
@@ -168,7 +168,7 @@ function paint() {
     'M68 66L193 188M102 53L201 149M58 100L156 197M55 143L112 199M149 52L201 105',
   ];
   for (let i = 0; i < 4; i++) {
-    const c = [cyan, gold, rose, cyan][i];
+    const c = [jade, gold, ember, jade][i];
     panel(i * 256, 640, 256, 256, c, () =>
       glow(c, 19, () => {
         ring(128, 128, 114, c, 6);
@@ -186,7 +186,7 @@ function paint() {
     '美容室',
     '港町',
   ].forEach((words, i) => {
-    const c = [cyan, magenta, gold, rose, cyan, blue, rose, gold][i];
+    const c = [jade, sodium, gold, ember, jade, patina, ember, gold][i];
     panel(i * 256, 960, 256, 1024, c, () => {
       path('M12 16H244V1004H12Z', c, 5);
       for (let j = 0; j < 7; j++) ring(47 + j * 27, 948, 7, c);

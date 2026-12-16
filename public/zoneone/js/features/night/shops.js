@@ -108,7 +108,6 @@ export function shops(ctx, root) {
   const map = marquees();
   const uniforms = {
     atlas: { value: map },
-    clock: { value: 0 },
     rust: { value: ctx.mats.rust.map },
     plaster: { value: ctx.mats.wallPaint.map },
   };
@@ -125,14 +124,14 @@ export function shops(ctx, root) {
  }`,
     fragmentShader: `
  varying vec3 p,n,c,eye; varying vec2 st;
- uniform sampler2D rust,plaster,atlas; uniform float clock;
+ uniform sampler2D rust,plaster,atlas;
  void main(){
  vec3 N=normalize(n);
  vec3 E=normalize(eye);
  vec2 uv=abs(N.y)>.65?p.xz:vec2(p.x+p.z,p.y);
  float grain=texture2D(rust,uv*vec2(.34,.6)).g;
  float grit=texture2D(plaster,.27*uv).r;
- vec3 spill=p.z<0.?vec3(.01,.72,1.):vec3(1.,.014,.13);
+ vec3 spill=p.z<0.?vec3(.052,.68,.52):vec3(.75,.29,.072);
  float d=abs(p.z);
  vec3 L=vec3(.092,.116,.184)+spill*(.36+.19*sin(p.x*1.56));
  float source=dot(N,normalize(vec3(.17,1.,-sign(p.z)*.44)));
@@ -153,7 +152,7 @@ export function shops(ctx, root) {
  float i=floor(.5-c.r-1.);
  vec2 t=(vec2(mod(i,4.),7.-floor(i*.25))+mix(vec2(.004),vec2(.996),st))/vec2(4.,8.);
  vec3 ink=texture2D(atlas,t).rgb;
- rgb=ink*ink*(1.6+.24*sin(clock*3.+i)+.06*sin(st.y*193.));
+ rgb=ink*ink*1.54;
  }else if(max(max(c.r,c.g),c.b)>1.)rgb=c;
  gl_FragColor=vec4(mix(rgb,vec3(.06,.052,.104),.55*smoothstep(30.,115.,length(eye))),1.);
  }`,
@@ -339,7 +338,6 @@ export function shops(ctx, root) {
   return {
     update(time) {
       staff.update(time);
-      uniforms.clock.value = time;
     },
     dispose() {
       staff.dispose();

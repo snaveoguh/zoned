@@ -17,7 +17,7 @@ register(
 const T = await import('three');
 const { ride } =
   await import('../../../public/zoneone/js/features/night/ride.js');
-const { project, contain } =
+const { project, streetBounds } =
   await import('../../../public/zoneone/js/features/night/circuit.js');
 const { drive } =
   await import('../../../public/zoneone/js/features/night/handling.js');
@@ -99,11 +99,33 @@ test('Circuit allows a full lap with the wet tyre model under steering and throt
       },
       1 / 60,
     );
-    contain(car);
+    streetBounds(car);
     if (car.x > 136) seen.add('east');
     if (car.z < -32) seen.add('north');
     if (car.x < -28) seen.add('west');
     if (seen.size === 3 && car.x >= 4 && car.z > -2) return;
   }
   assert.fail(JSON.stringify([car, [...seen]]));
+});
+test('Drive past either circuit end and up a cross street without snapping to the loop', () => {
+  const car = { speed: 15, slip: 0, yaw: Math.PI / 2, z: 0 };
+  for (let x = -1080; x <= 1080; x++) {
+    car.x = x;
+    streetBounds(car);
+    assert.equal(car.x, x);
+    assert.equal(car.z, 0);
+  }
+  car.yaw = Math.PI;
+  car.x = 180;
+  for (let z = 0; z >= -900; z--) {
+    car.z = z;
+    streetBounds(car);
+    assert.equal(car.z, z);
+    assert.equal(car.x, 180);
+  }
+  car.x = 15;
+  car.z = -2.3;
+  streetBounds(car);
+  assert.ok(car.z > -2.3);
+  assert.equal(car.speed, 0);
 });

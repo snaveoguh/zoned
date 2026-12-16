@@ -1,3 +1,5 @@
+import { parcel, size } from '../wilds/plan.js';
+import { forestTrunks } from '../catalog/buildings.js';
 import * as T from 'three';
 
 // Rounded rectangle through the four open streets around the market blocks.
@@ -20,26 +22,6 @@ export function project(x, z) {
     nz: dz,
     offset: len ? len - 8 : Math.max(Math.abs(a) - 78, Math.abs(b) - 10) - 8,
   };
-}
-
-export function contain(car) {
-  const { nx, nz, offset } = project(car.x, car.z);
-  const normal = nx * Math.sin(car.yaw) + nz * Math.cos(car.yaw);
-  const reach =
-    2.28 * Math.abs(normal) +
-    1.04 * Math.abs(nx * Math.cos(car.yaw) - nz * Math.sin(car.yaw));
-  const over = Math.abs(offset) + reach - 4.23;
-  if (over <= 0) return;
-  const side = Math.sign(offset);
-  car.x -= nx * over * side;
-  car.z -= nz * over * side;
-  if (normal * car.speed * side > 0) {
-    // Glancing contact scrubs speed and guides the nose along the edge.
-    car.speed *= Math.max(0, 1 - normal * normal);
-    const cross = nx * Math.cos(car.yaw) - nz * Math.sin(car.yaw);
-    car.yaw -= normal * Math.sign(cross) * Math.min(0.14, over * 0.9);
-    car.slip *= 0.7;
-  }
 }
 
 export function circuit(ctx, root) {
@@ -101,4 +83,53 @@ export function circuit(ctx, root) {
     stripe.material.dispose();
     stripe.dispose();
   };
+}
+
+// Fleet coordinates stay relative to Night Swim even when the world rebases.
+// Only the current parcel can overlap the car (plots are inset at least 4 m).
+const blocks = new Map();
+export function streetBounds(car) {
+  const i = Math.floor(car.x / size),
+    j = Math.floor(car.z / size);
+  const key = i + ',' + j;
+  let boxes = blocks.get(key);
+  if (!boxes) {
+    const cell = parcel(i + 11, j - 2);
+    const plots = cell.forest ? forestTrunks(i + 11, j - 2) : cell.plots;
+    boxes = plots.map((b) => ({ ...b, x: b.x + i * size, z: b.z + j * size }));
+    if (cell.village)
+      boxes.push({ x: 18 + i * size, z: 18 + j * size, w: 9, d: 9 });
+    if (blocks.size >= 32) blocks.delete(blocks.keys().next().value);
+    blocks.set(key, boxes);
+  }
+  const s = Math.sin(car.yaw),
+    c = Math.cos(car.yaw);
+  const w = 2.28 * Math.abs(s) + 1.04 * Math.abs(c);
+  const d = 2.28 * Math.abs(c) + 1.04 * Math.abs(s);
+  const stop = (axis, shift, normal) => {
+    car[axis] += shift;
+    if (normal * car.speed * shift < 0) {
+      car.speed *= Math.max(0, 1 - 1.06 * normal * normal);
+      car.slip *= 0.5;
+    }
+  };
+  if (car.x > -w && car.x < 108 + w && Math.abs(car.z) < 10 + d) {
+    const inner = Math.abs(car.z) + d - 4.35;
+    const outer = 10 + d - Math.abs(car.z);
+    const edge = Math.min(inner, outer);
+    if (edge > 0) {
+      const end = Math.min(car.x + w, 108 + w - car.x);
+      if (end < edge) stop('x', car.x < 54 ? -end : end, s);
+      else stop('z', (inner < outer ? -1 : 1) * Math.sign(car.z) * edge, c);
+    }
+  }
+  for (const box of boxes) {
+    const dx = car.x - box.x,
+      dz = car.z - box.z;
+    const a = box.w / 2 + w - Math.abs(dx),
+      b = box.d / 2 + d - Math.abs(dz);
+    if (a <= 0 || b <= 0) continue;
+    if (a < b) stop('x', Math.sign(dx || 1) * a, s);
+    else stop('z', Math.sign(dz || 1) * b, c);
+  }
 }

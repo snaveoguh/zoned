@@ -13,7 +13,6 @@ const bays = [
 function lacquer() {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
-    uniforms: { clock: { value: 0 } },
     vertexShader: `
       attribute vec3 tone;
       attribute float finish, axle;
@@ -59,7 +58,6 @@ function lacquer() {
     fragmentShader: `
       varying vec3 L,P,N,base,dye,eye;
       varying float f, brake;
-      uniform float clock;
       const vec3 pink=vec3(1.,.032,.23), cyan=vec3(.032,.69,1.);
       float bar(float d,float halfWidth){
         float w=max(.003,fwidth(d)*.6);
@@ -118,7 +116,7 @@ function lacquer() {
         if(f>3.5){
           rgb=base*1.25;
           if(L.z< -1.5 && base.g<.1){
-            float sweep=.64+.36*cos(L.x*6.-clock*1.6);
+            float sweep=.72+.12*cos(L.x*6.);
             rgb*=mix(L.y>.6?sweep:.66,2.35,brake);
           }
         }
@@ -294,8 +292,7 @@ export function cars(ctx, root, fleet) {
   sync();
   return {
     bounds,
-    update(time) {
-      body.material.uniforms.clock.value = time;
+    update() {
       if (fleet) sync();
     },
     dispose() {
