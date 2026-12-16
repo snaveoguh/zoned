@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { grip } from './limits.js';
 
 // The visual double for the final ascent. The street-scale citadel encloses
 // the playable spaces, so trade it for this local shell while upstairs.
@@ -142,12 +143,23 @@ export function ascent(ctx, origin, info) {
     flush(root, glass());
   }
   const eyes = new T.Group(),
+    shutter = new T.Group(),
     dial = new T.Group();
   let label, last;
   function shell() {
     box(0, -38.1, 0, 24, 75.8, 32, [0.67, 0.7, 8]);
     box(0, 76.25, 0, 24, 135.5, 32, [0.67, 0.7, 8]);
     flush(root, glass());
+    // The office interior unloads during the climb. Close its access gate
+    // and continue the elevation down to the archive's window line.
+    box(0, 4.15, 0, 24, 8.7, 32, [0.67, 0.7, 8]);
+    flush(shutter, glass());
+    for (let i = 1; i < 4; i++) {
+      box(0, i, -16.27, 4.9, 0.17, 0.55, black);
+      box(0, i, -16.554, 1.3, 0.066, 0.025, cyan);
+    }
+    flush(shutter);
+    root.add(shutter);
     box(0, -0.16, -17, 5, 0.32, 2, black);
     box(0, -0.05, -18, 5, 0.07, 0.055, cyan);
     for (const sign of [-1, 1]) {
@@ -162,14 +174,13 @@ export function ascent(ctx, origin, info) {
         box(sign * 4, k, -16.6, 0.18, 1.74, 0.13, cyan);
       }
     }
-    const stops = [0, 2, 0, -2];
     for (let i = 0; i < 144; i++) {
       const segment = Math.floor(i / 12),
         t = i / 12 - segment;
       const x = T.MathUtils.lerp(
-        stops[segment % 4],
-        stops[(segment + 1) % 4],
-        t,
+        grip(segment),
+        grip(segment + 1),
+        T.MathUtils.smoothstep(t, 0, 1),
       );
       if (i < 4) continue;
       const w = i % 12 === 0 ? 3 : 1.33;
@@ -268,6 +279,12 @@ export function ascent(ctx, origin, info) {
       box(0, h, -16.8, 1.12, 1.12, 0.88, black, Math.PI / 4);
       box(0, h, -16.8, 0.27, 1.06, 1.04, red);
     }
+    // Warning bands carry the red light past the current handhold, even
+    // when the watcher itself sits outside the first-person field of view.
+    for (const h of [40, 88, 136]) {
+      box(-3.72, h, -16.8, 5, 0.045, 0.04, red);
+      box(-3.72, h + 0.13, -16.8, 5, 0.02, 0.04, red);
+    }
     flush(eyes);
     eyes.scale.x = 0.58;
     eyes.scale.z = 0.36;
@@ -353,6 +370,7 @@ export function ascent(ctx, origin, info) {
           ? 0.37
           : 1;
     clock.value = time;
+    shutter.visible = info.stage !== 'office';
     eyes.visible = !(info.eyeOff > 0);
     eyes.position.y = 0.34 * Math.sin(time * 1.37);
     eyes.position.x = 1.4 + 0.18 * Math.sin(time * 0.75);
