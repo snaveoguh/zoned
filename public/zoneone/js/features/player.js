@@ -1,6 +1,7 @@
 import { cel } from '../ink.js';
 import {climbPose} from './lens-lobby/limits.js';
 // A skinned maintenance worker, driven by the existing motor and camera.
+import { glidePose } from './player/glide.js';
 import { tumble } from './player/tumble.js';
 import { drape } from './player/drape.js';
 import { comboPose } from './player/combo.js';
@@ -101,6 +102,7 @@ registerSystem({
     const hideChest = { value: 0 };
     const state = (ctx.state.worker = { ready: false, action: 'idle' });
     let disposed = false,
+      glide = 0,
       drink = 0,
       pet = 0,
       model,
@@ -110,7 +112,7 @@ registerSystem({
       ctx.events.on('thirst:drank', () => (drink = 2.6)),
       ctx.events.on('maya:pet', () => (pet = 1.65)),
       ctx.events.on('run:started', () => {
-        drink = pet = 0;
+        glide = drink = pet = 0;
         travel.reset();
         fabric?.reset();
       }),
@@ -159,6 +161,9 @@ registerSystem({
       const c = p.crouch;
       const route = ctx.state.parkour;
       const swimming = !!route?.swimming;
+      const flying = route?.gliding && !p.grounded;
+      if (swimming || route?.move || p.bicycle || p.skate || ctx.state.hang?.active) glide = 0;
+      else glide += ((flying ? 1 : 0) - glide) * -Math.expm1(-dt * (flying ? 12 : 18));
       const gaitPose = travel.advance(p, dt, swimming);
       const {
         move,
@@ -530,6 +535,8 @@ registerSystem({
           );
         }
       }
+      if (flying) state.action = 'glide';
+      glidePose(parts, glide, time, bank, lateral, fp);
       const fall = ctx.state.outback?.fall;
       if (fall > 0 && p.grounded && !swimming && !route?.move && !ctx.state.hang?.active) {
         state.action = 'tumble';
