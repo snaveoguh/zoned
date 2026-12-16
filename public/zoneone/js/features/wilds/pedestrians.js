@@ -1,0 +1,361 @@
+import * as T from 'three';
+import { character } from '../catalog/people.js';
+import { size, noise, parcel } from './plan.js';
+
+// Two counter-flowing lanes with circular corners, parametrised in metres.
+const radius = 2,
+  arc = (radius * Math.PI) / 2;
+function locals(x, z) {
+  const place = parcel(x, z),
+    list = [];
+  if (place.village || place.forest) return list;
+  for (const dir of [-1, 1]) {
+    const inset = dir > 0 ? 1.35 : 2.75;
+    const straight = size - 2 * (inset + radius),
+      quarter = straight + arc;
+    const n = 6 + Math.floor(noise(x, z, dir + 22) * 5);
+    for (let i = 0; i < n; i++) {
+      const seed = noise(x, z, i + dir * 30);
+      list.push({
+        straight,
+        quarter,
+        inset,
+        dir,
+        offset: ((i + seed * 0.6) * 4 * quarter) / n,
+        speed: dir * (1.13 + 0.51 * noise(x, z, dir + 33)),
+        delay: 0,
+        talk: 0,
+        turn: 0,
+        profile: character(seed * 500),
+        chats: 0,
+      });
+    }
+  }
+  return list;
+}
+
+export function pedestrians(ctx, root) {
+  const blocks = new Map(),
+    batches = [],
+    max = 25 * 20;
+  const fabric = new T.MeshLambertMaterial({ emissive: 0x090811 });
+  function batch(shape, n, material = fabric) {
+    const mesh = new T.InstancedMesh(shape, material, n * max);
+    mesh.layers.set(ctx.layers.EXTERIOR);
+    mesh.frustumCulled = false;
+    mesh.name = 'Fold · street crowd';
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.count = 0;
+    root.add(mesh);
+    batches.push(mesh);
+    return mesh;
+  }
+  const shape = (rows) =>
+    new T.LatheGeometry(
+      rows.map(([x, y]) => new T.Vector2(x, y)),
+      8,
+    );
+  const coat = batch(
+    shape([
+      [0, -0.5],
+      [0.51, -0.49],
+      [0.43, -0.32],
+      [0.36, 0.01],
+      [0.47, 0.34],
+      [0.46, 0.41],
+      [0.23, 0.5],
+      [0, 0.5],
+    ]),
+    1,
+  );
+  const limb = batch(
+    shape([
+      [0, -0.5],
+      [0.39, -0.49],
+      [0.5, -0.37],
+      [0.42, 0.2],
+      [0.5, 0.37],
+      [0.32, 0.5],
+      [0, 0.5],
+    ]),
+    10,
+  );
+  const soft = batch(new T.SphereGeometry(0.5, 9, 6), 12);
+  const box = batch(new T.BoxGeometry(), 16);
+  const lights = batch(new T.BoxGeometry(), 4, new T.MeshBasicMaterial());
+  const shade = batch(
+    new T.CircleGeometry(0.5, 12).rotateX(-Math.PI / 2),
+    1,
+    new T.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    }),
+  );
+  const base = new T.Object3D(),
+    piece = new T.Object3D(),
+    color = new T.Color(),
+    matrix = new T.Matrix4();
+  function part(mesh, c, x, y, z, w, h, d, rx = 0, rz = 0) {
+    piece.position.set(x, y, z);
+    piece.rotation.set(rx, 0, rz);
+    piece.scale.set(w, h, d);
+    piece.updateMatrix();
+    mesh.setMatrixAt(
+      mesh.count,
+      matrix.multiplyMatrices(base.matrix, piece.matrix),
+    );
+    mesh.setColorAt(mesh.count++, color.setHex(c));
+  }
+  const dark = 0x17151e;
+  function draw(a, time, d2) {
+    const { id, height, width, cloth, trim, trousers, skin, hair, headwear } =
+      a.profile;
+    const close = d2 < 17 * 17,
+      mid = d2 < 31 * 31;
+    const cycle = (time - a.delay) * Math.abs(a.speed) * 4.6 + id;
+    const step = a.talk ? 0 : Math.sin(cycle);
+    const hip = 0.92 - 0.04 * step * step;
+    const long = id % 3 === 1;
+    const accent = [0x55edff, 0xff5d77, 0xffcb44, 0xb899ff][id % 4];
+    base.scale.set(width, height, 1);
+    base.updateMatrix();
+    part(shade, 0x050415, 0, 0.016, 0, 0.82, 1, 0.55);
+    part(
+      coat,
+      cloth,
+      0,
+      hip + (long ? 0.13 : 0.26),
+      0,
+      0.52,
+      long ? 0.86 : 0.62,
+      0.36,
+      0.055,
+    );
+    part(soft, skin, 0, hip + 0.73, 0.04, 0.214, 0.284, 0.223);
+    const wrap = ['hijab', 'scarf', 'wrap', 'turban'].includes(headwear);
+    part(
+      soft,
+      wrap ? trim : hair,
+      0,
+      hip + 0.795,
+      -0.007,
+      0.25,
+      wrap ? 0.288 : 0.187,
+      0.27,
+    );
+    part(
+      soft,
+      wrap ? trim : trousers,
+      0,
+      hip + 0.566,
+      0.02,
+      0.326,
+      0.174,
+      0.314,
+    );
+    if (mid) {
+      part(box, dark, 0, hip + 0.747, 0.126, 0.219, 0.061, 0.067);
+      part(lights, accent, 0.02, hip + 0.75, 0.162, 0.148, 0.012, 0.006);
+      part(box, trousers, 0, hip + 0.293, -0.184, 0.311, 0.413, 0.14, -0.08);
+      part(box, trim, 0, hip + 0.305, -0.265, 0.32, 0.078, 0.036, -0.08);
+      part(box, trim, 0, hip + 0.29, 0.166, 0.036, 0.45, 0.02, 0, -0.62);
+      if (headwear === 'cap')
+        part(box, cloth, 0, hip + 0.823, 0.154, 0.23, 0.027, 0.149, 0.09);
+      if (wrap) part(soft, trim, 0, hip + 0.692, -0.067, 0.28, 0.38, 0.235);
+      else if (id % 2)
+        part(soft, hair, 0, hip + 0.874, -0.106, 0.17, 0.176, 0.163);
+    }
+    if (close) {
+      part(soft, skin, 0, hip + 0.69, 0.15, 0.037, 0.039, 0.035);
+      part(box, 0x58302f, 0, hip + 0.66, 0.138, 0.066, 0.009, 0.012);
+      part(lights, accent, -0.061, hip + 0.245, -0.277, 0.094, 0.017, 0.009);
+      part(
+        soft,
+        trim,
+        0,
+        hip + (long ? -0.277 : -0.027),
+        -0.016,
+        0.534,
+        0.056,
+        0.375,
+      );
+      if (id % 4 === 0) {
+        part(box, cloth, 0.025, hip + 0.597, -0.21, 0.21, 0.21, 0.298, 0.12);
+        part(box, trim, 0.025, hip + 0.598, -0.21, 0.044, 0.22, 0.31, 0.12);
+      }
+    }
+    for (const s of [-1, 1]) {
+      const x = 0.107 * s,
+        foot = 0.32 * step * s,
+        lift = a.talk ? 0 : Math.max(0, s * Math.cos(cycle)) * 0.146;
+      const knee = 0.485 + lift * 0.47,
+        bend = foot * 0.5 + 0.043 + lift * 0.73;
+      part(
+        limb,
+        trousers,
+        x,
+        (hip + knee) / 2,
+        bend / 2,
+        0.206,
+        Math.hypot(hip - knee, bend) + 0.12,
+        0.227,
+        -Math.atan2(bend, hip - knee),
+      );
+      part(
+        limb,
+        trousers,
+        x,
+        (knee + 0.1 + lift) / 2,
+        (bend + foot) / 2,
+        long ? 0.147 : 0.182,
+        Math.hypot(knee - 0.1 - lift, foot - bend) + 0.085,
+        0.192,
+        -Math.atan2(foot - bend, knee - 0.1 - lift),
+      );
+      if (mid)
+        part(box, dark, x, 0.086 + lift, foot + 0.056, 0.153, 0.14, 0.316);
+      if (close) {
+        part(box, trim, x, 0.032 + lift, foot + 0.056, 0.158, 0.042, 0.321);
+        part(soft, trim, s * 0.117, hip + 0.723, -0.007, 0.054, 0.133, 0.12);
+        part(
+          box,
+          cloth,
+          x * 1.66,
+          (hip + knee) / 2,
+          bend / 2,
+          0.098,
+          0.18,
+          0.156,
+          -0.13,
+        );
+      }
+      const elbow = -s * step * 0.136,
+        wave = a.talk && s === 1;
+      const hand = wave ? 0.32 : elbow * 2 + 0.111;
+      const hy = wave
+        ? 0.36 + 0.07 * Math.sin(time * 9)
+        : -0.098 + 0.064 * step * step;
+      part(
+        limb,
+        cloth,
+        s * 0.245,
+        hip + 0.343,
+        elbow / 2,
+        0.176,
+        0.395,
+        0.198,
+        -Math.atan2(elbow, 0.32),
+        s * 0.152,
+      );
+      part(
+        limb,
+        long ? cloth : trousers,
+        s * 0.27,
+        hip + (0.2 + hy) / 2,
+        (elbow + hand) / 2,
+        0.125,
+        Math.hypot(0.2 - hy, hand - elbow) + 0.064,
+        0.134,
+        -Math.atan2(hand - elbow, 0.2 - hy),
+      );
+      if (mid) part(soft, skin, s * 0.27, hip + hy, hand, 0.102, 0.142, 0.11);
+      if (close)
+        part(soft, trim, s * 0.27, hip + 0.2, elbow, 0.15, 0.064, 0.159);
+    }
+  }
+  let nearest;
+  function update(x, z, dt, time) {
+    const px = ctx.player.pos.x - root.position.x,
+      pz = ctx.player.pos.z - root.position.z;
+    let best = 2.55 ** 2;
+    nearest = null;
+    for (const m of batches) m.count = 0;
+    for (const [key, b] of blocks)
+      if (Math.abs(b.i - x) > 2 || Math.abs(b.j - z) > 2) blocks.delete(key);
+    for (let i = x - 2; i <= x + 2; i++)
+      for (let j = z - 2; j <= z + 2; j++) {
+        const key = i + ',' + j;
+        if (!blocks.has(key)) blocks.set(key, { i, j, list: locals(i, j) });
+        for (const a of blocks.get(key).list) {
+          const { quarter: q, straight, inset, dir } = a;
+          if (a.talk > 0) {
+            a.delay += Math.min(dt, a.talk);
+            a.talk = Math.max(0, a.talk - dt);
+          }
+          const u = (a.offset + (time - a.delay) * a.speed) / (4 * q);
+          const dist = (u - Math.floor(u)) * 4 * q;
+          const edge = Math.floor(dist / q),
+            along = dist - edge * q;
+          const angle = Math.max(0, along - straight) / radius;
+          const h = size / 2 - inset - radius;
+          const dx = -h + Math.min(straight, along) + radius * Math.sin(angle),
+            dz = -h - radius * Math.cos(angle);
+          const X =
+            (i - x) * size +
+            size / 2 +
+            (edge === 0 ? dx : edge === 1 ? -dz : edge === 2 ? -dx : dz);
+          const Z =
+            (j - z) * size +
+            size / 2 +
+            (edge === 0 ? dz : edge === 1 ? dx : edge === 2 ? -dz : -dx);
+          const d2 = (px - X) ** 2 + (pz - Z) ** 2;
+          if (d2 > 52 * 52) continue;
+          if (d2 < best && Math.abs(ctx.player.pos.y - root.position.y) < 1.3) {
+            best = d2;
+            nearest = a;
+          }
+          const heading = ((dir - edge) * Math.PI) / 2 - angle;
+          const delta = Math.atan2(px - X, pz - Z) - heading;
+          a.turn +=
+            ((a.talk ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0) -
+              a.turn) *
+            (1 - Math.exp(-dt * 9));
+          base.position.set(X, 0, Z);
+          base.rotation.y = heading + a.turn;
+          draw(a, time, d2);
+        }
+      }
+    for (const m of batches)
+      if (m.count) {
+        for (const attr of [m.instanceMatrix, m.instanceColor]) {
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(0, m.count * attr.itemSize);
+          attr.needsUpdate = true;
+        }
+      }
+  }
+  return {
+    update,
+    prompt() {
+      return nearest
+        ? (
+            'Talk · ' +
+            nearest.profile.name +
+            ' · ' +
+            nearest.profile.occupation
+          ).toUpperCase()
+        : null;
+    },
+    interact() {
+      if (!nearest) return false;
+      nearest.talk = 4;
+      const p = nearest.profile;
+      ctx.hud.toast(
+        p.name + ' · ' + (nearest.chats++ % 2 ? p.history : p.line),
+        4800,
+      );
+      return true;
+    },
+    dispose() {
+      for (const m of batches) {
+        m.removeFromParent();
+        m.dispose();
+        m.geometry.dispose();
+        if (m.material !== fabric) m.material.dispose();
+      }
+      fabric.dispose();
+      blocks.clear();
+    },
+  };
+}
