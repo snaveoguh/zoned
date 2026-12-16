@@ -46,13 +46,19 @@ function coat() {
       float head=smoothstep(1.52,1.585,position.y);
       transformed.x*=1.+head*(detail.z-.5)*(.08+.13*(1.-smoothstep(1.55,1.66,position.y)));
       // Let loose fabric trail slightly behind each step without moving skin.
-      float hem=(1.-smoothstep(.68,.97,position.y))*smoothstep(.26,.66,position.y)
-                 *smoothstep(.115,.19,abs(position.z));
-      transformed.z+=hem*.024*sin(4.*t+position.y*11.+position.x*4.);
+      // Bind-space weights keep a continuous wave across seams, anchored
+      // at the shoulder. The lower train lags behind the gust at the waist.
+      float hem=(1.-smoothstep(.34,1.43,position.y))*smoothstep(.12,.23,-position.z);
+      float gust=1.91*t+position.y*3.7+position.x*1.9;
+      transformed.x+=hem*(.06*sin(gust)+.017*sin(gust*2.25));
+      transformed.z+=hem*(.036*cos(gust)+.009*sin(gust*2.6)-.025);
+      transformed.y+=hem*.019*(1.+cos(gust*.91));
       #include <skinning_vertex>
-      n=mat3(modelMatrix)*objectNormal;
-      vec4 world=modelMatrix*vec4(transformed,1.);
-      eye=cameraPosition-world.xyz;
+      // The Fold is 5 km from the origin. Keep submillimetre seams
+      // camera-relative for projection and correct the nonuniform scale.
+      n=transpose(mat3(viewMatrix))*normalMatrix*objectNormal;
+      vec4 mv=modelViewMatrix*vec4(transformed,1.);
+      eye=transpose(mat3(viewMatrix))*(-mv.xyz);
       float brightness=max(max(color.r,color.b),color.g);
       float garment=1.-smoothstep(1.44,1.54,position.y);
       float skin=step(.14,color.r)*step(.025,color.g)*step(color.g*1.85,color.r)
@@ -64,7 +70,7 @@ function coat() {
       base=mix(color,mix(dyed,reflective,smoothstep(.68,.98,brightness)),garment);
       base=mix(base,mix(color,complexion,.82),skin);
       surface=vec2(garment,eyes);
-      gl_Position=projectionMatrix*viewMatrix*world;
+      gl_Position=projectionMatrix*mv;
     }`,
     fragmentShader: `
     varying vec3 n,eye,base,rest;
@@ -83,18 +89,19 @@ function coat() {
       // pattern before it is smaller than a screen pixel.
       float near=1.-smoothstep(3.,14.,length(eye));
       float u=rest.y*31.+sin(rest.x*17.+detail.y)+rest.z*7.;
-      float weave=.5+.5*cos(u*3.5);
+      float weave=.5+.5*cos(u*3.5)*(1.-smoothstep(.55,2.8,fwidth(u)*3.5));
       float cloth=surface.x*near;
       float band=1.-smoothstep(.18,.24,abs(rest.y-1.24));
-      float stripe=smoothstep(.7,.95,sin(rest.x*59.+u));
-      if(detail.w>1.5)stripe*=smoothstep(-.45,.25,sin(u*2.));
-      vec3 albedo=mix(base,trim,band*stripe*.18*cloth*step(.5,detail.w));
+      float phase=rest.x*59.+u;
+      float stripe=mix(smoothstep(.7,.95,sin(phase)),.19,smoothstep(.35,2.35,fwidth(phase)));
+      if(detail.w>1.5)stripe*=mix(smoothstep(-.45,.25,sin(u*2.)),.53,smoothstep(.4,2.4,fwidth(u)*2.));
+      vec3 albedo=mix(base,trim,band*stripe*.095*cloth*step(.5,detail.w));
       albedo*=1.+cloth*(.085*weave+.055*sin(u));
       float soft=1.-surface.x;
       light+=soft*vec3(.72,.49,.36)*max(dot(N,E),0.);
-      vec3 c=albedo*light+rim*(.02+.56*edge*edge*edge)*(.16+left+right);
+      vec3 c=albedo*light+rim*(.02+.21*edge*edge*edge)*(.16+left+right);
       float glint=pow(max(0.,dot(reflect(-E,N),normalize(vec3(-.3,.67,.8)))),21.);
-      c+=glint*(.14+.44*surface.y)*vec3(.95,.76,.48);
+      c+=glint*(.045+.53*surface.y)*vec3(.95,.76,.48);
       c*=.41+.59*smoothstep(.02,.48,rest.y);
       gl_FragColor=vec4(mix(c,vec3(.065,.102,.15),smoothstep(24.,145.,length(eye))),1.);
     }`,

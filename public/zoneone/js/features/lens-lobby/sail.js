@@ -145,38 +145,6 @@ export function sail({ attach, box, cut }) {
       panel(spine, k % 2 ? blue : midnight, points);
       line(spine, bronze, 0.0025, points.slice(-2), 1);
     }
-    // Tiered rear train, opening to the centre in front of the hip.
-    for (let tier = 0; tier < 3; tier++) {
-      const top = 1.123 - tier * 0.207;
-      for (let k = 0; k < 12; k++) {
-        const sailPoint = (i, t) => {
-          const u = i / 12;
-          const a = u * 2.67 + 0.05 * t;
-          const ripple = (i % 2 ? 0.016 : -0.007) * (t + 0.48);
-          const width = 0.225 + tier * 0.034 + t * 0.079 + ripple;
-          return [
-            s * width * Math.sin(a),
-            top - t * (0.295 + 0.14 * Math.sin(a) + 0.048 * s) - 0.081 * u,
-            -0.061 -
-              (0.179 + 0.078 * t + 0.046 * tier + ripple) * Math.cos(a) -
-              0.053 * tier * t,
-          ];
-        };
-        const face = [];
-        for (const t of [0, 0.39, 0.79, 1])
-          face.push(sailPoint(k, t), sailPoint(k + 1, t));
-        panel(spine, k % 2 ? midnight : blue, face);
-        line(spine, k % 2 ? rope : bronze, 0.0021, [face[6], face[7]], 1);
-        const inner = face
-          .slice(4)
-          .map(([x, y, z], i) => [
-            x * 0.962,
-            y - (i > 1 ? 0.064 : 0),
-            z * 0.96,
-          ]);
-        panel(spine, k % 2 ? saffron : gold, inner);
-      }
-    }
     for (let j = 0; j < 3; j++) {
       const y = 0.836 + 0.018 * j;
       cut(
@@ -240,23 +208,33 @@ export function sail({ attach, box, cut }) {
       line('LShoulder', k ? rope : 0xb88754, 0.0075, pts, n);
     }
   }
-  // Folded storm flap over the main rear seam.
-  for (let k = 0; k < 10; k++) {
-    const strip = [];
-    for (let j = 0; j <= 4; j++) {
-      for (let i = k; i < k + 2; i++) {
-        const a = (i - 5) * 0.27,
-          t = j / 4;
-        strip.push([
-          (0.203 + t * 0.085) * Math.sin(a),
-          1.466 - 0.048 * Math.abs(a) - t * (0.364 + 0.152 * Math.cos(a)),
-          -0.052 -
-            (0.142 + t * 0.047 + 0.014 * Math.sin(i * 2.8)) * Math.cos(a),
-        ]);
+  // A single rain cape. Every panel shares its boundary with the next
+  // so the lining cannot flash through the pleats when the spine turns.
+  const rows = [
+    0, 0.13, 0.24, 0.36, 0.4, 0.437, 0.455, 0.52, 0.64, 0.76, 0.88, 0.938,
+    0.952, 0.987, 1,
+  ];
+  for (let k = -12; k < 12; k++) {
+    const points = [];
+    for (const [j, t] of rows.entries()) {
+      points.push(trainPoint(k, t), trainPoint(k + 1, t));
+      if (j === 6 || j === 11 || j === 12 || j === 13 || j === 14) {
+        const dye =
+          j === 12
+            ? bronze
+            : j === 14
+              ? gold
+              : j === 6
+                ? k % 2
+                  ? blue
+                  : iris
+                : k % 2
+                  ? midnight
+                  : blue;
+        panel(spine, dye, points);
+        points.splice(0, points.length - 2);
       }
     }
-    panel(spine, k % 2 ? midnight : blue, strip);
-    line(spine, bronze, 0.003, strip.slice(-2), 1);
   }
   const eye = [-0.144, 1.45, 0.209];
   attach(
@@ -308,4 +286,19 @@ export function sail({ attach, box, cut }) {
   box(spine, -0.029, 1.377, 0.239, 0.077, 0.059, 0.013, gold, -0.48);
   box(spine, -0.029, 1.377, 0.247, 0.053, 0.039, 0.006, bronze, -0.48);
   box(spine, -0.029, 1.377, 0.251, 0.04, 0.027, 0.005, shine, -0.48);
+}
+
+// A shaped shoulder, pinched waist and splayed hem. The angular sweep
+// stops at the side seams, clear of the two independent front flaps.
+export function trainPoint(i, t) {
+  const u = i / 12,
+    a = u * (1.31 + 0.42 * t),
+    shoulder = Math.exp(-((t - 0.09) ** 2) * 140),
+    pleat = Math.cos(i * Math.PI) * (0.005 + t * 0.011),
+    width = 0.21 + 0.055 * shoulder + 0.194 * t * t + pleat;
+  return [
+    width * Math.sin(a),
+    1.475 - 0.061 * Math.abs(u) - t * (1.155 - 0.195 * u * u + 0.05 * u),
+    -0.046 - 0.092 * t * t - (0.154 + 0.216 * t * t + pleat) * Math.cos(a),
+  ];
 }

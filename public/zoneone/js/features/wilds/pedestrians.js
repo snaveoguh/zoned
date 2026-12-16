@@ -359,7 +359,10 @@ export function pedestrians(ctx, root) {
             (edge === 0 ? dz : edge === 1 ? dx : edge === 2 ? -dz : -dx);
           const distanceX = X + 36 * (x - 11);
           const d2 = (px - X) ** 2 + (pz - Z) ** 2;
-          if (d2 > 52 * 52) continue;
+          if (d2 > 52 * 52) {
+            a.detailed = false;
+            continue;
+          }
           if (d2 < best && Math.abs(ctx.player.pos.y - root.position.y) < 1.3) {
             best = d2;
             nearest = a;
@@ -385,17 +388,26 @@ export function pedestrians(ctx, root) {
             // Spend detail along the camera sightline as well as around
             // the player's feet, especially at car chase-camera distances.
             const front = (X - px) * forward.x + (Z - pz) * forward.z;
-            a.priority = d2 + (front < -3 ? 520 : 0) + (lateral > 7 ? 270 : 0);
+            // Ease across the sightline and favour incumbent skeletons.
+            // Tiny camera turns used to swap whole outfits at the pool limit.
+            a.priority =
+              d2 +
+              520 * T.MathUtils.smoothstep(-front, 2, 8) +
+              270 * T.MathUtils.smoothstep(lateral, 6, 12) -
+              (a.detailed ? 65 : 0);
             nearby.push(a);
-          } else renderWalker(a, time);
+          } else {
+            a.detailed = false;
+            renderWalker(a, time);
+          }
         }
       }
     // Spend the finite skeleton pool on the nearest walkers first, regardless
     // of which parcel they came from. The rest retain their batched meshes.
     nearby.sort((a, b) => a.priority - b.priority);
     for (const a of nearby) {
-      if (!closePeople.draw(a, a.X, a.Z, a.heading, time, a.floor))
-        renderWalker(a, time);
+      a.detailed = closePeople.draw(a, a.X, a.Z, a.heading, time, a.floor);
+      if (!a.detailed) renderWalker(a, time);
     }
     for (const m of batches)
       if (m.count) {
