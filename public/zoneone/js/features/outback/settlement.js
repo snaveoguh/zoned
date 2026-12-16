@@ -209,6 +209,25 @@ export function settlement(ctx, root) {
       0.155,
     );
     a(timber, 2.245, 0, side + 1.74, 3.65, 0.124, 0.125);
+    // Fringed screens shade the entry. The corner posts take a wind pennant.
+    add(2, paint, x, 2.19, z + side + 1.79, 3.46, 0.207, 1, 3);
+    if (x < 0 || z < -30) {
+      const post = x + w * 0.46;
+      add(0, timber, post, h + 0.53, z + side, 0.056, 2.7, 0.056);
+      add(2, paint, post - 0.599, h + 1.47, z + side, 1.24, 0.62, 1, 3);
+    }
+    for (let j = 0; j < 14; j++) {
+      const dx = j * 0.21 - 1.37;
+      a(
+        j % 2 === 0 ? amber : paint,
+        2.046,
+        dx,
+        side + 1.78,
+        0.047,
+        0.18,
+        0.042,
+      );
+    }
     a(amber, 2.05, 0.86, side + 0.174, 0.132, 0.235, 0.186);
     for (let j = 0; j < 3; j++) {
       const xx = x + w * 0.39 + r() * 0.65,
@@ -403,6 +422,38 @@ export function settlement(ctx, root) {
     group.add(m);
     return m;
   });
+  // A soft contact footprint and a second elongated falloff below each eave.
+  // Kept local so the shadow remains aligned after the root is repositioned.
+  const shade = new T.InstancedMesh(
+    new T.PlaneGeometry().rotateX(-Math.PI / 2),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec2 st;
+      void main(){
+       vec2 p=abs(2.*st-1.);
+       float fall=1.-smoothstep(.63,1.,max(p.x,p.y));
+       gl_FragColor=vec4(.038,.021,.027,.59*fall);
+      }`,
+    }),
+    huts.length * 2,
+  );
+  huts.forEach(({ x, z, w, d }, i) => {
+    const mill = w < 3;
+    o.rotation.set(0, 0, 0);
+    o.position.set(x, 0.018, z);
+    o.scale.set(w + 2.43, 1, d + 2.34);
+    o.updateMatrix();
+    shade.setMatrixAt(i * 2, o.matrix);
+    o.position.set(x + (mill ? 3.8 : 1.6), 0.02, z - (mill ? 3.4 : 1.1));
+    o.rotation.y = 0.68;
+    o.scale.set(mill ? 12 : w + 5, 1, mill ? 1.7 : d + 1);
+    o.updateMatrix();
+    shade.setMatrixAt(i * 2 + 1, o.matrix);
+  });
+  shade.layers.set(ctx.layers.EXTERIOR);
+  group.add(shade);
   const pivot = new T.Matrix4(),
     shift = new T.Matrix4(),
     m = new T.Matrix4();
@@ -411,6 +462,7 @@ export function settlement(ctx, root) {
     update(dt, t) {
       mat.uniforms.time.value = t;
       const boxes = meshes[0];
+      boxes.instanceMatrix.clearUpdateRanges();
       for (const { x, y, z, start, rate } of mills) {
         pivot
           .makeRotationZ(t * rate)
@@ -424,7 +476,16 @@ export function settlement(ctx, root) {
     },
     dispose() {
       group.removeFromParent();
-      for (const a of [...geo, ...meshes, mat, reeds]) a.dispose();
+      for (const a of [
+        ...geo,
+        ...meshes,
+        mat,
+        reeds,
+        shade,
+        shade.material,
+        shade.geometry,
+      ])
+        a.dispose();
     },
   };
 }
