@@ -1,3 +1,4 @@
+import { gate, join } from './outback/viaduct.js';
 import { trace } from './towns/trace.js';
 import { stops } from './towns/stops.js';
 import { registerSystem } from '../systems.js';
@@ -22,6 +23,17 @@ const districts = [
 export function guidance(ctx) {
   const { state, player: p, O } = ctx,
     { s, lateral } = coords(p.pos);
+  if (state.driving?.spine) {
+    const at = state.driving.s, i = state.route.paid;
+    const next = at < gate ? gate : at < join ? join : gates[i] ?? length;
+    const label = at < gate ? 'Sun Gate' : at < join ? 'West crossing'
+      : i < 4 ? 'Patrol · automatic payment' : 'The Lens';
+    return [
+      at < gate ? 'KILIMA' : at < join ? 'SUN VIADUCT' : 'ZONE ' + state.zone + ' · ' + districts[state.zone],
+      at >= length - 5 ? 'Park with Space · T to step out'
+        : label + ' · ' + Math.max(0, Math.ceil(next - at)) + ' m · M map',
+    ];
+  }
   if (state.outback?.interior) return [state.outback.interior.name, 'E to interact · Return to the door to leave'];
   if (state.outback?.active) {
     const { x, y, z } = p.pos;

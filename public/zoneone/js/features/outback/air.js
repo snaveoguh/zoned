@@ -6,20 +6,24 @@ import * as T from 'three';
 export function air(ctx, root) {
   const dusk = ctx.state.outback.dusk;
   const clock = { value: 0 };
+  const blend = { value: 1 };
   const sky = new T.Mesh(
     new T.SphereGeometry(720, 32, 20),
     new T.ShaderMaterial({
       side: T.BackSide,
+      transparent: true,
       depthWrite: false,
       depthTest: true,
       uniforms: {
+        valley: blend,
         dusk: { value: dusk },
         clock,
         grain: { value: ctx.mats.floorConc.map },
       },
       vertexShader: `varying vec3 ray;
     void main(){ray=position;vec4 p=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=p.xyww;}`,
-      fragmentShader: `varying vec3 ray;uniform bool dusk;uniform float clock;uniform sampler2D grain;
+      fragmentShader: `uniform float valley;
+varying vec3 ray;uniform bool dusk;uniform float clock;uniform sampler2D grain;
     float hash(vec2 p){vec3 d=fract(p.xyx*vec3(.113,.117,.097));d+=dot(d,d.yzx+33.33);return fract((d.x+d.y)*d.z);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -51,7 +55,7 @@ export function air(ctx, root) {
         vec3 vapour=mix(vec3(.175,.096,.15),vec3(.017,.036,.072),smoothstep(.4,.66,v));
         c=mix(night,vapour,cloud*.93);
       }
-      gl_FragColor=vec4(c,1.);
+      gl_FragColor=vec4(c,valley);
     }`,
     }),
   );
@@ -111,18 +115,22 @@ export function air(ctx, root) {
     sun.position.copy(origin).add(offset);
   };
   return {
-    update(t) {
+    hide() {
+      sky.visible = flecks.visible = false;
+    },
+    update(t, exit = 0) {
+      blend.value = 1 - exit;
       clock.value = t;
       const p = ctx.player.pos;
       sky.position.copy(ctx.camera.position).sub(root.position);
-      sky.visible = ctx.state.city?.slot === 'golden';
+      sky.visible = exit < 1 && ctx.state.city?.slot === 'golden';
       flecks.visible =
         sky.visible && (p.x < -0.4 || p.x > 13.4 || p.z < -0.4 || p.z > 9.4);
       if (flecks.visible) {
         if (dusk) {
-          sun.intensity = power * 0.128;
-          sun.color.setRGB(0.42, 0.63, 1);
-          ctx.post.ev = -1.05;
+          sun.intensity = power * (0.128 + 0.872 * exit);
+          sun.color.setRGB(0.42, 0.63, 1).lerp(tint, exit);
+          ctx.post.ev = T.MathUtils.lerp(-1.05, ev, exit);
         }
         sun.target.position.set(Math.round(p.x), origin.y, Math.round(p.z));
         sun.position.copy(sun.target.position).add(offset);

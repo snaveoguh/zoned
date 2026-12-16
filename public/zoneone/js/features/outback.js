@@ -1,3 +1,4 @@
+import * as spine from './outback/viaduct.js';
 import { interiors } from './outback/interiors.js';
 import { sunhouse } from './outback/sunhouse.js';
 import { steam } from './outback/steam.js';
@@ -26,6 +27,7 @@ registerSystem({
     root.position.copy(O);
     root.position.y -= 0.04;
     scene.add(root);
+    const link = spine.viaduct(ctx);
     const removeClock = sunhouse(ctx, root);
     const valley = trail(ctx, root),
       village = settlement(ctx, root);
@@ -115,7 +117,7 @@ registerSystem({
     const gate = () =>
       p.enabled && p.grounded && Math.abs(p.pos.x - 5) < 5 && p.pos.z < -257;
     this.prompt = () =>
-      area.active && !area.fall
+      area.active && !area.fall && !p.vehicle
         ? rooms.inside
           ? rooms.prompt()
           : gate()
@@ -123,7 +125,7 @@ registerSystem({
             : rooms.prompt() || bar.prompt() || trade.prompt()
         : null;
     this.onInteract = () => {
-      if (!area.active) return false;
+      if (!area.active || p.vehicle) return false;
       if (area.fall) return true;
       if (rooms.interact()) return true;
       if (!gate()) return bar.interact() || trade.interact();
@@ -134,7 +136,16 @@ registerSystem({
       return true;
     };
     this.update = (_, dt, time) => {
-      if (!area.active) return;
+      const onRoad = state.driving?.spine;
+      const s = state.driving?.s;
+      if (onRoad && s < spine.join !== area.active) activate(s < spine.join);
+      if (!area.active) {
+        root.visible = !!onRoad && s < spine.join + 85;
+        if (root.visible) weather.hide();
+        return;
+      }
+      if (onRoad && s > spine.gate)
+        ctx.camera.layers.enable(ctx.layers.EXTERIOR);
       if (rooms.inside) {
         rooms.update(dt, time);
         return;
@@ -144,7 +155,7 @@ registerSystem({
         p.mode = 'tp';
         document.getElementById('mode').textContent = 'THIRD PERSON';
         ctx.hud.toast('[ ] camera distance · V bodycam · B hoverboard', 3900);
-        p.pos.set(5, ground, -15);
+        p.pos.set(5, ground, -17.25);
         p.vel.set(0, 0, 0);
         p.yaw = p.pitch = 0;
         p.grounded = true;
@@ -159,8 +170,8 @@ registerSystem({
         state.lobby?.inside ||
         state.driving?.highway ||
         p.pos.y < O.y - 4 ||
-        Math.abs(p.pos.x - 5) > 78 ||
-        Math.abs(p.pos.z + 113) > 154
+        (!onRoad &&
+          (Math.abs(p.pos.x - 5) > 78 || Math.abs(p.pos.z + 113) > 154))
       ) {
         activate(false);
         return;
@@ -177,7 +188,12 @@ registerSystem({
       valley.update(dt, time);
       village.update(dt, time);
       trade.update(dt, time);
-      weather.update(time);
+      weather.update(
+        time,
+        onRoad
+          ? T.MathUtils.smoothstep(s, spine.gate + 12, spine.gate + 185)
+          : 0,
+      );
       skyline.update(dt, time);
       signs?.update(dt, time);
       bar.update(dt, time);
@@ -195,6 +211,7 @@ registerSystem({
       }
     };
     this.dispose = () => {
+      link.dispose();
       rooms.dispose();
       activate(false);
       off();

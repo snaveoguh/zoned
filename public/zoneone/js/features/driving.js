@@ -1,3 +1,4 @@
+import { position, village, join, gate } from './outback/viaduct.js';
 import { endlessFrame as frame, lap, edge } from './driving/orbit.js';
 import { span, nextExit, landing, flow, follow } from './driving/junctions.js';
 import { skyway } from './driving/skyway.js';
@@ -8,6 +9,16 @@ import { suspension } from './driving/suspension.js';
 import { advance } from './driving/drive.js';
 // Fine expansion joints are bounded by the wheel's available travel.
 const roadHeight = (s, x) => point(s, x).y + 0.004 * Math.sin(11 * s + x);
+const ridgeHeight = (s, x) => position(s, x).y + 0.005 * Math.sin(s * 1.85 + x);
+export function ridgePoint(s, x) {
+  // Narrow clearances at both pairs of gateposts.
+  const neck = Math.min(s - village, gate - s);
+  const lane =
+    s < gate
+      ? 0.38 + 1.02 * T.MathUtils.smoothstep(neck, 26, 39)
+      : 0.38 + 2.32 * T.MathUtils.smoothstep(s - gate, 0, 15);
+  return { s: Math.max(village, s), x: clamp(x, -lane, lane) };
+}
 const haloHeight = (s, x) =>
   frame(s, x).y +
   0.013 * Math.cos(0.31 * s + x * 0.4) +
@@ -72,16 +83,32 @@ registerSystem({
     const reduced =
       typeof matchMedia !== 'undefined' &&
       matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function stage() {
+      if (mesh || !state.outback?.active || !motors()?.createCar) return;
+      mesh = motors().createCar(0);
+      index = 3;
+      const start = position(village);
+      mesh.position.copy(start);
+      mesh.rotation.y = start.yaw;
+      mesh.traverse((m) => m.layers.enable(ctx.layers.DYNAMIC));
+      mesh.material.uniforms.enamel.value.setHex(0xa83420);
+      scene.add(mesh);
+      car = { s: village, x: 0, yaw: 0, speed: 0, steer: 0, slip: 0, roll: 0 };
+    }
     const candidates = () => {
       if (
         !p.enabled ||
         !p.grounded ||
         p.bicycle ||
+        p.skate ||
+        p.vehicle ||
+        state.outback?.interior ||
         state.lobby?.inside ||
         state.parkour?.move
       )
         return -1;
       if (mesh && mesh.position.distanceTo(p.pos) < 3.25) return index;
+      if (state.outback?.active) return -1;
       for (let i = 0; i < 3; i++) {
         const parked = motors()?.vehicle?.(i);
         if (parked?.visible && parked.position.distanceTo(p.pos) < 3.2)
@@ -142,7 +169,8 @@ registerSystem({
         delete status.returnPoint;
       }
       if (status.active) {
-        status.airborne = status.active = false;
+        delete status.returnPoint;
+        status.spine = status.airborne = status.active = false;
         delete p.vehicle;
         p.vel.set(0, 0, 0);
         p.speed = status.speed = 0;
@@ -151,13 +179,17 @@ registerSystem({
         p.lastMode = p.mode;
         p.viewPan = 1;
         if (!reset) {
-          const out = roadPoint(
-            car.s - 1.42 * Math.sin(car.yaw),
-            car.x + 1.42 * Math.cos(car.yaw),
-            length - 2,
-          );
-          p.pos.copy(point(out.s, out.x));
-          p.yaw = roadYaw + car.yaw - Math.PI;
+          const local = index === 3 && car.s < join;
+          const out = local
+            ? { s: car.s, x: car.x + (car.x > 0 ? -1.48 : 1.48) }
+            : roadPoint(
+                car.s - 1.42 * Math.sin(car.yaw),
+                car.x + 1.42 * Math.cos(car.yaw),
+                length - 2,
+              );
+          const spot = local ? position(out.s, out.x) : point(out.s, out.x);
+          p.pos.copy(spot);
+          p.yaw = (spot.yaw ?? roadYaw) + car.yaw - Math.PI;
           p.pitch = -0.14;
           hud.toast('On foot · T to drive', 1600);
         }
@@ -172,7 +204,7 @@ registerSystem({
       }
       if (reset && mesh) {
         mesh.removeFromParent();
-        motors()?.parked?.(index, true);
+        if (index < 3) motors()?.parked?.(index, true);
         mesh = null;
         index = -1;
       }
@@ -193,13 +225,22 @@ registerSystem({
         sprint: k.ShiftLeft || k.ShiftRight || gp?.run,
         brake: k.Space || gp?.jump,
       };
+      const through = index === 3 && !status.highway;
+      if (through && car.s < join) {
+        // Steering is relative to the winding lane, with progressive recentering.
+        car.yaw *= Math.exp(-dt * (input.turn ? 2.3 : 6));
+        if (car.s < gate) car.speed = Math.min(car.speed, 12);
+      }
       const stop = (gates[state.route.paid] ?? length) - 2.08;
       if (p.enabled)
         advance(
           car,
           input,
           dt,
-          status.highway ? edge : (s, x) => roadPoint(s, x, stop),
+          status.highway
+            ? edge
+            : (s, x) =>
+                through && s < join ? ridgePoint(s, x) : roadPoint(s, x, stop),
         );
       if (status.highway) {
         if (p.enabled) elapsed += dt;
@@ -221,14 +262,28 @@ registerSystem({
         status.metres = car.s;
         status.laps = Math.max(0, Math.floor((car.s - launch) / lap));
       }
-      p.pos.copy(ring || point(car.s, car.x));
-      const yaw = (ring?.yaw ?? roadYaw) + car.yaw;
+      const approach = through && car.s < join;
+      // A resumed run always spawns on foot. The high span has no pavement
+      // for pedestrians, so keep the last Kilima parking bay as a safe spawn.
+      if (approach) status.returnPoint ??= position(village - 2.75);
+      else if (!ring) delete status.returnPoint;
+      status.spine = through;
+      status.s = car.s;
+      const world =
+        ring || (approach ? position(car.s, car.x) : point(car.s, car.x));
+      p.pos.copy(world);
+      const yaw = (world.yaw ?? roadYaw) + car.yaw;
       p.yaw = yaw - Math.PI;
       p.pitch = -0.13;
       forward.set(Math.sin(yaw), 0, Math.cos(yaw));
       p.vel.copy(forward).multiplyScalar(car.speed);
       p.speed = status.speed = Math.abs(car.speed);
-      const body = chassis.update(car, yaw, dt, ring ? haloHeight : roadHeight);
+      const body = chassis.update(
+        car,
+        yaw,
+        dt,
+        ring ? haloHeight : approach ? ridgeHeight : roadHeight,
+      );
       status.airborne = body.airborne;
       p.grounded = !body.airborne;
       mesh.position.copy(p.pos);
@@ -273,7 +328,7 @@ registerSystem({
         target.z += view * 0.08 * (ahead.z - p.pos.z - 24 * Math.cos(ring.yaw));
       }
       // Retract before the camera swings through a building on a tight turn.
-      if (distance < 0 && !ring) {
+      if (distance < 0 && !ring && !approach) {
         const focus = eye.clone().set(p.pos.x, eye.y, p.pos.z);
         const back = eye.clone().sub(focus).normalize();
         for (let i = 0.25; i < -distance; i += 0.25) {
@@ -296,10 +351,23 @@ registerSystem({
             ' ' +
             status.distance +
             ' M · Y RETURN'
-          : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
+          : approach
+            ? ' KM/H · M MAP · SPACE BRAKE'
+            : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
     }
     this.onKey = (_, e) => {
-      if (ctx.state.outback?.active) return false;
+      if (state.outback?.active && !status.active && e.code !== 'KeyT')
+        return false;
+      if (status.spine && car.s < join && e.code === 'KeyY') return true;
+      if (
+        status.spine &&
+        car.s > gate - 6 &&
+        car.s < join &&
+        e.code === 'KeyT'
+      ) {
+        hud.toast('Viaduct · Park beyond the merge', 1500);
+        return true;
+      }
       if (state.wilds?.inside && state.quayRide && !state.wilds.interior) {
         if (e.code === 'KeyT') {
           if (
@@ -394,7 +462,8 @@ registerSystem({
           roll: 0,
         };
       }
-      rideYaw = roadYaw + car.yaw;
+      rideYaw =
+        (index === 3 && car.s < join ? position(car.s).yaw : roadYaw) + car.yaw;
       view = reduced ? Number(p.mode === 'tp') : 1;
       unpack = 0;
 
@@ -408,7 +477,9 @@ registerSystem({
       const worker = scene.getObjectByName('Worker');
       if (worker) worker.visible = false;
       hud.toast(
-        'Maya aboard · Y highway · W drive · A/D turn · Shift boost · V view',
+        index === 3
+          ? 'W to Zone 1 · A/D steer · M map · V view'
+          : 'Maya aboard · Y highway · W drive · A/D turn · Shift boost · V view',
         3700,
       );
       tick(0);
@@ -418,6 +489,7 @@ registerSystem({
     let preview =
       ctx.params?.get('tour') === 'halo' && ctx.params.get('save') === '0';
     this.update = () => {
+      stage();
       if (
         preview &&
         p.enabled &&

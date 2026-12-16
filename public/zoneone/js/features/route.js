@@ -299,9 +299,23 @@ registerSystem({
       }
       road.update();
       const { s, lateral } = coords(p.pos);
+      if (state.driving?.spine) {
+        // In-car transponder uses the same one-shot salvage and patrol ledger as walkers.
+        const i = money.paid;
+        if (i < gates.length && Math.abs(lateral) < 4) {
+          for (const cache of money.caches) {
+            if (!cache.taken && Math.abs(cache.s - s) < 3.5 && money.take(cache, state)) refresh();
+          }
+          if (s >= gates[i] - 3.6 && money.pay(i, state)) {
+            road.setGate(i, true);
+            info.paid = money.paid;
+            hud.toast('Patrol paid · Zone ' + (4 - i), 1800);
+          }
+        }
+      }
       const active =
-        p.pos.y >= 62.5 &&
-        p.pos.y < 66 &&
+        (state.driving?.spine || p.pos.y >= 62.5) &&
+        (state.driving?.spine || p.pos.y < 66) &&
         s > -0.25 &&
         (Math.abs(lateral) < 13 || isQuarter(s));
 
