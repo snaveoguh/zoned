@@ -5,7 +5,7 @@ import { cycle, solveLeg, armSwing } from '../player/gait.js';
 
 // The worker's cap, cowl and visor are distinct connected surfaces in Face.
 // Keep the face itself, eyeballs and irises, then rebuild jaw and scalp below.
-function faceSurface(geometry) {
+export function faceSurface(geometry) {
   const pos = geometry.attributes.position,
     idx = geometry.index.array;
   const parent = Int32Array.from({ length: pos.count }, (_, i) => i);
@@ -45,8 +45,8 @@ const wardrobe = [
   [0x222025, 0xe8e9f1, 0x325777, 0.81, 0x161517],
   [0x32405a, 0xdde5ff, 0x493241, 1.92, 0x9b8468],
 ];
-function tailor(worker, keep, id, material) {
-  const [coat, shirt, tie, skin, hair] = wardrobe[id % wardrobe.length];
+export function tailor(worker, keep, id, material, outfit) {
+  const [coat, shirt, tie, skin, hair] = outfit?.palette ?? wardrobe[id % wardrobe.length];
   const leather = 0x251f21,
     gold = 0xb98a50;
   const pelvis = worker.getObjectByName('Pelvis').clone();
@@ -312,7 +312,8 @@ function tailor(worker, keep, id, material) {
       0.06 * side,
     );
   }
-  if (id < 4) {
+  if (outfit) outfit.finish({attach, oval, box, cut});
+  else if (id < 4) {
     box('RWrist', 0.211, 0.625, 0.012, 0.088, 0.27, 0.367, leather);
     box('RWrist', 0.211, 0.788, 0.012, 0.02, 0.016, 0.135, leather);
     for (const side of [-1, 1]) {
