@@ -38,7 +38,33 @@ export function pedestrians(ctx, root) {
   const blocks = new Map(),
     batches = [],
     max = 25 * 20;
-  const fabric = new T.MeshLambertMaterial({ emissive: 0x090811 });
+  // Local fill follows the sign colours, even far outside the apartment's
+  // light probes. Correct for the nonuniform scales on the sleeves and shoes.
+  const fabric = new T.ShaderMaterial({
+    vertexShader: `
+      varying vec3 n, dye, eye;
+      void main(){
+        mat3 m = mat3(instanceMatrix);
+        vec3 scale2 = vec3(dot(m[0],m[0]), dot(m[1],m[1]), dot(m[2],m[2]));
+        n = normalize(m * (normal / scale2));
+        dye = instanceColor;
+        vec4 pos = modelMatrix * instanceMatrix * vec4(position,1.);
+        eye = cameraPosition - pos.xyz;
+        gl_Position = projectionMatrix * viewMatrix * pos;
+      }`,
+    fragmentShader: `
+      varying vec3 n, dye, eye;
+      void main(){
+        vec3 N = normalize(n);
+        float key = dot(N,vec3(.5,.8,.3));
+        float value = .32 + .33*smoothstep(-.16,-.10,key) + .33*smoothstep(.54,.60,key);
+        vec3 rim = mix(vec3(.20,.02,.055), vec3(.017,.16,.22), smoothstep(-.5,.5,N.x));
+        float facing = dot(N,normalize(eye));
+        vec3 rgb = dye * value + rim * (.055 + 1.-smoothstep(.12,.36,facing));
+        rgb *= .19 + .81*smoothstep(.0,.14,facing);
+        gl_FragColor = vec4(mix(rgb,vec3(.065,.102,.15),smoothstep(24.,145.,length(eye))),1.);
+      }`,
+  });
   function batch(shape, n, material = fabric) {
     const mesh = new T.InstancedMesh(shape, material, n * max);
     mesh.layers.set(ctx.layers.EXTERIOR);
