@@ -61,7 +61,7 @@ function coat(ctx) {
 }
 registerSystem({
   id: 'maya',
-  keys: ['KeyK'],
+  keys: ['KeyK', 'Digit1', 'Pad13'],
   init(ctx) {
     const dog = new T.Group();
     dog.name = 'Maya';
@@ -137,7 +137,7 @@ registerSystem({
     };
     const resume = ctx.events.on('run:resumed', regroup);
     let inArchive=false;
-    ctx.hud.addKeyHint('K Maya sit / follow');
+    ctx.hud.addKeyHint('K Maya sit / follow · 1 / D-pad ↓ pet Maya');
     Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/libs/meshopt_decoder.module.js'),
@@ -202,24 +202,22 @@ registerSystem({
         },
       };
     };
-    const reach = () =>
-      !ctx.state.wilds?.interior && !ctx.state.wilds?.door?.() &&
-      !carrying &&
-      !ctx.systems.get('parkour')?.opening?.() &&
-      state.ready &&
-      ctx.player.enabled &&
-      ctx.inReach(dog.position, 1.48, 0.78);
-    this.prompt = () => (reach() ? 'PET MAYA' : null);
-    this.onInteract = () => {
-      if (!reach()) return false;
-      pet = 2;
-      ctx.events.emit('maya:pet');
-      ctx.hud.toast('GOOD GIRL, MAYA');
-      return true;
-    };
+    // Keep the shared interaction prompt free for doors, people and items.
     this.onKey = (_, e) => {
-      if (carrying || e.code !== 'KeyK' || e.repeat || !ctx.player.enabled)
+      if (carrying || e.repeat || !ctx.player.enabled || ctx.state.hud?.paused)
         return false;
+      if (e.code === 'Digit1' || e.code === 'Pad13') {
+        if (
+          e.ctrlKey || e.altKey || e.metaKey || ctx.player.vehicle ||
+          ctx.state.wilds?.interior || !state.ready || !dog.visible ||
+          !ctx.inReach(dog.position, 1.48, 0.78)
+        ) return false;
+        pet = 2;
+        ctx.events.emit('maya:pet');
+        ctx.hud.toast('GOOD GIRL, MAYA', 1100);
+        return true;
+      }
+      if (e.code !== 'KeyK') return false;
       state.sit = !state.sit;
       ctx.hud.toast(state.sit ? 'MAYA · STAY' : 'MAYA · WITH ME');
       return true;
