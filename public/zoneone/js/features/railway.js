@@ -1,3 +1,4 @@
+import { trace } from './towns/trace.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { portPoint } from './port/path.js';
@@ -102,7 +103,8 @@ registerSystem({
       if (!this.prompt()) return false;
       if (ride.stop) next = null;
       else {
-        const pool = stops.filter((s) => s !== chosen);
+        const needed = trace(state).missing.filter((s) => s !== chosen);
+        const pool = needed.length ? needed : stops.filter((s) => s !== chosen);
         next = chosen = pool[Math.floor(Math.random() * pool.length)];
       }
       ride.riding = true;

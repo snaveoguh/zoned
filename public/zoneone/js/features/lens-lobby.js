@@ -1,3 +1,4 @@
+import { trace } from './towns/trace.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { CITY_CENTRE } from '../exterior.js';
@@ -216,7 +217,7 @@ registerSystem({
             events.emit('lens:record');
           }
           sound.burst(818, 8, 0.35, 0.17);
-          hud.toast('NORA · Midwife · Transfer to Zone 1 confirmed', 5500);
+          hud.toast(trace(state).record, 7200);
           break;
         default:
           return false;

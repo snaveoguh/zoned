@@ -16,7 +16,7 @@ export const briefs = [
     first: 'Read the well meter',
     second: 'Open the rinse line',
     middle: 'The intake is clear. Open the rinse line before the tide turns.',
-    end: 'Fresh water again. My brother can reopen his tea room.',
+    end: 'My brother took tea to a midwife at the clinic. Nora. He kept the receipt.',
   },
   {
     name: 'Tamu',
@@ -28,7 +28,7 @@ export const briefs = [
     first: 'Charge the battery',
     second: 'Restart the pump',
     middle: 'We have power. Prime the pump for the nursery.',
-    end: 'Hear that? The upper gardens will bloom this year.',
+    end: 'I found Nora’s initials on a seed tray. She’s growing mint at the ward.',
   },
   {
     name: 'Ziya',

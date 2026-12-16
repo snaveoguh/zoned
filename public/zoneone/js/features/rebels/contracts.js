@@ -11,14 +11,14 @@ export const chapters = [
     'Cold store',
     'Patch the battery',
     'Restart the cooler',
-    'The seed vault is cold. We can plant again.',
+    'Nora sent these seeds. She drew the ward emblem on the packet.',
     14,
   ],
   [
     'Missing voices',
     'Splice the feed',
     'Open the airwaves',
-    'We heard the missing speak. The next train heads for the Lens.',
+    'I know her voice. Nora’s reading the night rota from Zone 1.',
     17,
   ],
 ];

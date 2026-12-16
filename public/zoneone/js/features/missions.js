@@ -1,3 +1,5 @@
+import { trace } from './towns/trace.js';
+import { stops } from './towns/stops.js';
 import { registerSystem } from '../systems.js';
 import {
   coords,
@@ -47,6 +49,19 @@ export function guidance(ctx) {
       ];
     if (area.parcel?.village)
       return ['THE SOUNDINGS', 'Walk to the ladder · Press E then hold W'];
+    const stop = stops.find((s) => s.x === area.x && s.z === area.z);
+    if (stop) {
+      const { count, missing } = trace(state);
+      const pending = missing.includes(stop);
+      return [
+        stop.name.toUpperCase() + ' · NORA ' + count + '/3',
+        pending
+          ? 'Earn a lead · Zone office or Low Tide crew'
+          : missing.length
+            ? 'Witness found · Next lead in ' + missing[0].name
+            : 'Three witnesses · Check the Lens archive.',
+      ];
+    }
     const { name, x, z, found } = state.wilds;
     return [
       'THE FOLD · ' + name.toUpperCase() + ' · ' + x + ' / ' + z,
@@ -78,7 +93,9 @@ export function guidance(ctx) {
       return [
         'ZONE 1 · LENS ROOF',
         complete
-          ? 'Record found. Return to the window.'
+          ? trace(state).count === 3
+            ? 'Ward 33. She still thinks I’m dead.'
+            : 'Find three witnesses on the Salt Quay Night Line.'
           : 'Search the glass archive for Nora.',
       ];
     return [
@@ -125,7 +142,9 @@ export function guidance(ctx) {
     return [
       where,
       state.lobby?.complete
-        ? 'Transfer confirmed. Return along the crossing.'
+        ? trace(state).count === 3
+          ? 'Read the full record on the roof.'
+          : 'Night Line · Find witnesses in three towns.'
         : 'Use E at the entrance to enter the Lens.',
     ];
   if (state.neighbours?.active) return [where, ''];
