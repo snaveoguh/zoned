@@ -159,6 +159,7 @@ registerSystem({
         !p.grounded ||
         p.vehicle ||
         p.bicycle ||
+        p.skate ||
         p.crouch > 0.15 ||
         state.swimming ||
         ctx.state.lobby?.inside ||

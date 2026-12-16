@@ -66,6 +66,7 @@ registerSystem({
         p.mode !== 'fp' ||
         p.reducePan ||
         p.bicycle ||
+        p.skate ||
         p.vehicle ||
         p.swimming ||
         state.parkour?.move
