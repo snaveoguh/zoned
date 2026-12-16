@@ -1,3 +1,4 @@
+import { leaves } from './leaves.js';
 import * as T from 'three';
 import { size, parcel } from './plan.js';
 import { reed } from '../billboards/script.js';
@@ -36,7 +37,8 @@ function placards() {
   return new T.CanvasTexture(canvas);
 }
 export function streets(ctx) {
-  const signs = placards();
+  const signs = placards(),
+    spray = leaves();
   const root = new T.Group(),
     tiles = new Map();
   root.name = 'The Fold';
@@ -52,6 +54,7 @@ export function streets(ctx) {
     side: T.DoubleSide,
     uniforms: {
       signs: { value: signs },
+      spray: { value: spray },
       clock: { value: 0 },
       wall: { value: ctx.mats?.wallPaint?.map },
       metal: { value: ctx.mats?.rust?.map },
@@ -64,7 +67,7 @@ export function streets(ctx) {
  col=instanceColor;
  n=normalize(mat3(instanceMatrix)*normal);
  local=p.xyz;kind=style;st=uv;
- if(style==7.||style==12.){
+ if(style==7.||style==12.||style==14.){
    p.xyz+=vec3(.16,.037,.12)*sin(2.1*clock+p.x+p.z+st.x*5.)*(1.-uv.y);
  }else if(style==9.){
    float sway=sin(1.47*clock+p.x*.56+p.z*.83);
@@ -77,7 +80,7 @@ export function streets(ctx) {
  }`,
     fragmentShader: `
  varying vec3 v,n,col,local;varying vec2 st;flat varying float kind;
- uniform sampler2D wall,metal,signs;
+ uniform sampler2D wall,metal,signs,spray;
  float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005838))));}
  void main(){
  float dist=length(v-cameraPosition);
@@ -102,9 +105,20 @@ export function streets(ctx) {
  c*=.75+.4*hash(floor(st))-.38*crack;
  c+=pow(1.-max(eye.y,0.),4.)*wet*vec3(.08,.14,.19);
  c+=col*(3.*exp(-abs(edge-2.4)*3.)+9.*(1.-smoothstep(.02,.064,abs(edge-2.4)))*step(.39,fract((g.x+g.y)*.33)));
+ }else if(kind==14.){
+   vec4 leaf=texture2D(spray,st);
+   if(leaf.a<.35)discard;
+   float glint=.5+.5*sin(dot(floor(local*7.),vec3(.72,2.7,1.3)));
+   c=col*(.23+1.48*leaf.r)*(.74+.26*glint)+vec3(.062,.069,.006)*leaf.g;
  }else if(kind==9.||kind==12.){
    float sun=.32+.68*smoothstep(-.7,.9,n.y);
    float mottled=texture2D(wall,uv*.47).g;
+   if(kind==9.){
+     vec4 leaves=texture2D(spray,fract(vec2(local.x+.54*local.z,local.y+.38*local.z)*.36));
+     float facing=abs(dot(eye,normal));
+     if(facing<.34 && leaves.a<.5) discard;
+     sun*=.27+leaves.r*1.3;
+   }
    c=col*(sun+.42*mottled)*(.73+.38*grain);
    c+=vec3(.15,.27,.061)*pow(max(1.-abs(dot(eye,normal)),0.),3.)*mottled;
    if(kind==12.&&abs(st.x-.5)>.17+.14*sin(st.y*44.))discard;
@@ -184,6 +198,30 @@ export function streets(ctx) {
       rz = 0,
       style = 0,
     ) {
+      if (forest && style === 9) {
+        // Smaller opaque core, with uneven sprays at its silhouette.
+        const twist = x * 1.7 + z * 0.31;
+        for (let j = 0; j < 3; j++) {
+          const a = twist + j * 2.094;
+          add(
+            'cloth',
+            x + w * 0.21 * Math.cos(a),
+            y + h * 0.15 * Math.sin(twist + j),
+            z + d * 0.21 * Math.sin(a),
+            w * 0.92,
+            h * 1.11,
+            1,
+            c,
+            0.32 + 0.7 * Math.sin(a),
+            a + 0.67,
+            j * 0.92,
+            14,
+          );
+        }
+        w *= 0.78;
+        h *= 0.74;
+        d *= 0.78;
+      }
       dummy.position.set(x, y, z);
       dummy.scale.set(w, h, d);
       dummy.rotation.set(rx, ry, rz, style ? 'YXZ' : 'XYZ');
@@ -283,6 +321,7 @@ export function streets(ctx) {
       root.removeFromParent();
       tiles.forEach(drop);
       signs?.dispose();
+      spray?.dispose();
       mat.dispose();
       Object.values(geo).forEach((g) => g.dispose());
     },

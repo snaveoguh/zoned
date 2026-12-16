@@ -1,3 +1,4 @@
+import { locate } from './catalog/locations.js';
 import { tree } from './wilds/tree.js';
 import { residents } from './wilds/residents.js';
 import { ascent } from './wilds/climb.js';
@@ -155,13 +156,34 @@ registerSystem({
       return true;
     };
     let preview =
-      ['wilds', 'tree'].includes(ctx.params.get('tour')) &&
+      ['wilds', 'tree', 'building'].includes(ctx.params.get('tour')) &&
       ctx.params.get('save') === '0';
     const local = new T.Vector3();
     this.update = (_, dt, time) => {
       if (preview && state.awake && ctx.run.active && p.enabled) {
         preview = false;
         enter(0);
+        if (ctx.params.get('tour') === 'building') {
+          const id = Number(ctx.params.get('id'));
+          const place =
+            Number.isInteger(id) && id >= 0 && id < 500 && locate(id);
+          if (place) {
+            const { x, z, plot } = place;
+            ox = x;
+            oz = z;
+            warp(
+              origin
+                .clone()
+                .add(new T.Vector3(plot.x, 0, place.rear ? 34.9 : 1.1)),
+              place.rear ? 0 : Math.PI,
+            );
+            p.pitch = 0.36;
+            ctx.hud.toast(
+              'THE FOLD · ' + x + ' / ' + z + ' · E TO CLIMB AT THE WALL',
+              3900,
+            );
+          }
+        }
         if (ctx.params.get('tour') === 'tree') {
           warp(origin.clone().add(new T.Vector3(18, 0, -112)), 0);
           p.pitch = 0.21;

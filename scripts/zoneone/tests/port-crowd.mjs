@@ -23,6 +23,8 @@ const { portPoint, circumference } =
 test('quay has seated sellers, moving lanes and a stable population', () => {
   const all = population();
   assert.equal(all.length, 1551);
+  const visitors=all.filter(a=>!a.vendor&&Math.abs(a.s-24)>6&&a.s>5);
+  assert.equal(new Set(visitors.map(a=>a.profile.id)).size,500);
   assert.equal(all.filter((a) => a.vendor).length, 141);
   assert.equal(all.filter((a) => a.seated).length, 47);
   assert.equal(all.filter((a) => a.speed).length, 846);

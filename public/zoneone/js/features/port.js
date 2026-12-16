@@ -199,15 +199,32 @@ registerSystem({
       return true;
     };
     let preview =
-      ['port','repair'].includes(ctx.params.get('tour')) && ctx.params.get('save') === '0';
+      ['port', 'repair', 'person'].includes(ctx.params.get('tour')) &&
+      ctx.params.get('save') === '0';
     this.update = (_, dt, time) => {
       if (state.wilds?.inside) return;
       if (preview && state.awake && ctx.run.active && p.enabled) {
         preview = false;
         this.enter();
-        if(ctx.params.get('tour')==='repair') {
-          place(portPoint(24,5.35), Math.PI/2-24/360, -.06);
-          ctx.hud.toast('SALT QUAY · MARINE REPAIR',2300);
+        if (ctx.params.get('tour') === 'person') {
+          const a = people.visit(Number(ctx.params.get('id')));
+          if (a) {
+            const target = portPoint(a.s, a.lane);
+            const here = portPoint(
+              a.s + (a.speed < 0 ? -1.55 : 1.55),
+              a.lane - 0.12,
+            );
+            place(
+              here,
+              Math.atan2(here.x - target.x, here.z - target.z),
+              -0.09,
+            );
+            ctx.hud.toast(a.profile.name + ' · ' + a.profile.occupation, 4500);
+          }
+        }
+        if (ctx.params.get('tour') === 'repair') {
+          place(portPoint(24, 5.35), Math.PI / 2 - 24 / 360, -0.06);
+          ctx.hud.toast('SALT QUAY · MARINE REPAIR', 2300);
         }
       }
       if (!info.inside) return;

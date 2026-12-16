@@ -757,5 +757,17 @@ export function crowd(ctx, group) {
     }
     material.dispose();
   }
-  return { update, prompt, interact, strike, dispose };
+  function visit(id) {
+    const person = people.find(
+      (a) =>
+        a.profile.id === id &&
+        !a.vendor &&
+        Math.abs(a.s - garage) > 6 &&
+        a.s > 5,
+    );
+    if (!person) return;
+    person.talk = 18;
+    return person;
+  }
+  return { update, prompt, interact, strike, dispose, visit };
 }
