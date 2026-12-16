@@ -12,7 +12,8 @@ function paint(probe) {
       market: { value: probe.texture },
       enamel: { value: new T.Color() },
       spin: { value: 0 },
-      travel: { value: new T.Vector4() },
+      // Vector4 defaults w to 1. All four wheels start at ride height.
+      travel: { value: new T.Vector4(0, 0, 0, 0) },
       steer: { value: 0 },
       brake: { value: 0 },
     },
@@ -222,6 +223,7 @@ registerSystem({
       const u = clone.material.uniforms;
       u.enamel.value.copy(enamel);
       u.spin.value = u.steer.value = u.brake.value = 0;
+      u.travel.value.set(0, 0, 0, 0);
       return clone;
     };
     const liveries = [0xcb2319, 0x158083, 0x82623c, 0x253457, 0xc7bda2];
