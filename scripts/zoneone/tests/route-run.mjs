@@ -222,7 +222,7 @@ test('rain gardens have a clear path, grounded verges and a vaultable seat at no
     for (let k = 0; k < 3900; k++) {
       step(1 / 60);
       road.update();
-      assert.ok(p.speed <= 4.401);
+      assert.ok(p.speed <= (k < 60 ? 9 : 6.61));
       assert.ok(p.grounded);
     }
     assert.ok(coords(p.pos).s > 1638);

@@ -74,57 +74,45 @@ for (const fps of [20, 60, 144])
       [7, 7.9, Math.PI],
     ])
       for (const surface of [WATER_Y, 3])
-        for (const sprint of [false, true])
-          for (const glide of [false, true]) {
-            const { p, run, ends, builder, step, state, entries } = fixture();
-            // A held glide carries sprinters beyond the original test platform.
-            const reach = glide ? 50 : 30;
-            if (surface === 3)
-              builder.addColliderLocal(
-                -reach,
-                -58,
-                -reach,
-                reach + 10,
-                -57,
-                reach + 10,
-              );
-            p.pos.set(x, FLOOR_Y + 2.75, z);
-            p.yaw = yaw;
-            p.keys.KeyW = p.keys.Space = true;
-            p.keys.ShiftLeft = sprint;
-            let passed = false;
-            for (let i = 0; i < 6 * fps; i++) {
-              if (!glide && i >= fps * 0.12) p.keys.Space = false;
-              step(1 / fps);
-              if (p.pos.y < 45 && p.pos.y > 40) {
-                passed = true;
-                assert.equal(run.over, false);
-              }
-              assert.ok(p.pos.y < 66, 'no warp into the sky');
-              if (run.over) assert.equal(p.pos.y, surface);
+        for (const sprint of [false, true]) {
+          const { p, run, ends, builder, step, state, entries } = fixture();
+          if (surface === 3) builder.addColliderLocal(-40, -58, -40, 50, -57, 50);
+          p.pos.set(x, FLOOR_Y + 2.75, z);
+          p.yaw = yaw;
+          p.keys.KeyW = p.keys.Space = true;
+          p.keys.ShiftLeft = sprint;
+          let passed = false;
+          for (let i = 0; i < 6 * fps; i++) {
+            step(1 / fps);
+            if (p.pos.y < 45 && p.pos.y > 40) {
+              passed = true;
+              assert.equal(run.over, false);
             }
-            assert.ok(passed, 'actual free fall');
-            if (surface === 3) {
-              assert.deepEqual(ends, ['fall']);
-              assert.equal(run.records.ends.fall, 1);
-              assert.equal(entries.length, 0);
-            } else {
-              assert.ok(run.active && !run.dying && state.parkour.swimming);
-              assert.ok(Math.abs(p.pos.y - 0.34) < 0.1);
-              assert.ok(p.cam.position.y > WATER_Y);
-              assert.deepEqual(ends, []);
-              assert.equal(entries.length, 1);
-              assert.ok(entries[0] > 30);
-            }
-            run._start();
-            p.pos.set(3.15, FLOOR_Y, 6.6);
-            p.keys = {};
-            p.vel.set(0, 0, 0);
-            for (let i = 0; i < fps; i++) step(1 / fps);
-            assert.ok(run.active && p.grounded && p.pos.y === FLOOR_Y);
-            assert.equal(movement.onInteract(), true);
-            movement.dispose();
+            assert.ok(p.pos.y < 66, 'no warp into the sky');
+            if (run.over) assert.equal(p.pos.y, surface);
           }
+          assert.ok(passed, 'actual free fall');
+          if (surface === 3) {
+            assert.deepEqual(ends, ['fall']);
+            assert.equal(run.records.ends.fall, 1);
+            assert.equal(entries.length, 0);
+          } else {
+            assert.ok(run.active && !run.dying && state.parkour.swimming);
+            assert.ok(Math.abs(p.pos.y - 0.34) < 0.1);
+            assert.ok(p.cam.position.y > WATER_Y);
+            assert.deepEqual(ends, []);
+            assert.equal(entries.length, 1);
+            assert.ok(entries[0] > 30);
+          }
+          run._start();
+          p.pos.set(3.15, FLOOR_Y, 6.6);
+          p.keys = {};
+          p.vel.set(0, 0, 0);
+          for (let i = 0; i < fps; i++) step(1 / fps);
+          assert.ok(run.active && p.grounded && p.pos.y === FLOOR_Y);
+          assert.equal(movement.onInteract(), true);
+          movement.dispose();
+        }
   });
 test('a walk to the parapet does not fall, nor does dropping through the opening end a run', () => {
   const { p, step, run } = fixture();
@@ -158,39 +146,38 @@ test('steering into the tower during a fall cannot enter the shell or warp to y=
 });
 test('surface strokes, sprint, float, camera and lift exit at multiple rates', () => {
   for (const fps of [20, 60, 144])
-    for (const sprint of [false, true])
-      for (const glide of [false, true]) {
-        const { p, run, step, entries, state } = fixture();
-        p.pos.set(-2, WATER_Y, 4.5);
-        p.grounded = false;
-        p.vel.y = -15;
-        p.mode = 'tp';
-        p.pitch = 1.3;
+    for (const sprint of [false, true]) {
+      const { p, run, step, entries, state } = fixture();
+      p.pos.set(-2, WATER_Y, 4.5);
+      p.grounded = false;
+      p.vel.y = -15;
+      p.mode = 'tp';
+      p.pitch = 1.3;
+      step(1 / fps);
+      assert.ok(state.parkour.swimming);
+      p.keys.KeyA = p.keys.KeyC = true;
+      p.keys.ShiftLeft = sprint;
+      const h = [];
+      for (let i = 0; i < fps * 2; i++) {
         step(1 / fps);
-        assert.ok(state.parkour.swimming);
-        p.keys.KeyA = p.keys.KeyC = true;
-        p.keys.ShiftLeft = sprint;
-        const h = [];
-        for (let i = 0; i < fps * 2; i++) {
-          step(1 / fps);
-          h.push(p.pos.y);
-          assert.ok(p.cam.position.y >= WATER_Y + 0.12);
-        }
-        const d = -p.pos.x - 2;
-        assert.ok(sprint ? d > 4 && d < 5 : d > 2 && d < 3);
-        assert.ok(Math.max(...h) - Math.min(...h) > 0.04);
-        p.keys = {};
-        for (let i = 0; i < fps * 18; i++)
-          step(1 / fps, { mx: -1, mz: 0, lx: 0, ly: 0, run: true });
-        assert.ok(p.pos.x >= -19.501 && p.pos.x < -19.49);
-        for (let i = 0; i < fps * 2; i++) step(1 / fps);
-        assert.ok(p.speed < 0.01 && run.active && entries.length === 1);
-        movement.exitWater();
-        p.pos.set(3.15, FLOOR_Y, 6.6);
-        step(1 / fps);
-        assert.ok(!state.parkour.swimming && p.grounded);
-        movement.dispose();
+        h.push(p.pos.y);
+        assert.ok(p.cam.position.y >= WATER_Y + 0.12);
       }
+      const d = -p.pos.x - 2;
+      assert.ok(sprint ? d > 4 && d < 5 : d > 2 && d < 3);
+      assert.ok(Math.max(...h) - Math.min(...h) > 0.04);
+      p.keys = {};
+      for (let i = 0; i < fps * 18; i++)
+        step(1 / fps, { mx: -1, mz: 0, lx: 0, ly: 0, run: true });
+      assert.ok(p.pos.x >= -19.501 && p.pos.x < -19.49);
+      for (let i = 0; i < fps * 2; i++) step(1 / fps);
+      assert.ok(p.speed < 0.01 && run.active && entries.length === 1);
+      movement.exitWater();
+      p.pos.set(3.15, FLOOR_Y, 6.6);
+      step(1 / fps);
+      assert.ok(!state.parkour.swimming && p.grounded);
+      movement.dispose();
+    }
 });
 
 test('the swimmer stops at transformed scenery and leaves those bounds on disposal', () => {

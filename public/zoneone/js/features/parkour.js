@@ -1,3 +1,4 @@
+import { gapJump } from './parkour/gaps.js';
 import { plan } from './parkour/acrobatics.js';
 import {
   coords,
@@ -46,15 +47,6 @@ registerSystem({
     // Only a ground take-off earns an aerial impulse. Walking off an edge,
     // packing a bicycle or finishing a scripted move cannot manufacture one.
     let airReady = false;
-    let held = 0, flight = 0;
-    function glide(on) {
-      state.gliding = p.gliding = on;
-    }
-    function land() {
-      glide(false);
-      held = flight = 0;
-    }
-    land();
     let jumping = false,
       crouching = false,
       active = null;
@@ -88,7 +80,6 @@ registerSystem({
     const swim = swimming(ctx, bounds);
     let falling = false;
     this.exitWater = () => {
-      land();
       cooldown = 0;
       p.swimming = state.swimming = falling = jumping = crouching = false;
       reset();
@@ -96,8 +87,6 @@ registerSystem({
     const off = ctx.events.on('run:started', this.exitWater);
     this.update = () => {
       if (!ctx.run?.active) return;
-      if (p.grounded || p.bicycle || p.vehicle || p.skate || state.swimming ||
-          ctx.state.hang?.active || ctx.state.grapple?.active) land();
       // The bicycle motor bypasses traverse(). Track the Space brake there
       // too, so packing the bike cannot turn a held brake into a fresh jump.
       if (p.bicycle || p.vehicle || p.skate || ctx.state.hang?.active) {
@@ -174,7 +163,7 @@ registerSystem({
         Math.abs(next.s - s) > 0.001 || Math.abs(next.lateral - lateral) > 0.001
       );
     }
-    ctx.hud?.addKeyHint?.('Space twice flip · hold to glide · Z dash · Shift+W+Z wall run');
+    ctx.hud?.addKeyHint?.('Shift sprint / auto jump · Space twice flip · Shift+Z trick');
     this.onKey = (_, e) => {
       if (ctx.state.outback?.fall) return false;
       if (
@@ -235,8 +224,6 @@ registerSystem({
       return true;
     };
     p.traverse = (dt, gp) => {
-      glide(false);
-      if (p.grounded) land();
       if (ctx.state.outback?.fall) { p.vel.set(0,0,0); p.speed=0; return true; }
       if (ctx.run?.over && ctx.run.last?.cause === 'fall') return true;
       if (state.swimming) {
@@ -246,7 +233,6 @@ registerSystem({
       cooldown = Math.max(0, cooldown - dt);
       const jump = !!(p.keys.Space || p.keys.Pad12 || gp?.jump),
         down = !!(p.keys.KeyC || p.keys.ControlLeft || gp?.crouch);
-      held = jump ? held + dt : 0;
       p.jumpEdge = jump && !jumping;
       const slide = down && !crouching;
       jumping = jump;
@@ -287,6 +273,30 @@ registerSystem({
           p.vel.x * -Math.sin(p.yaw) - p.vel.z * Math.cos(p.yaw) > 2.5
         )
           begin('slide', 0.62);
+        else if (
+          !down && !jump && !cooldown && !ctx.state.hud?.paused &&
+          p.sprinting && p.speed > 4 && p.crouch < .1 &&
+          (p.keys.ShiftLeft || p.keys.ShiftRight || gp?.run) &&
+          (p.keys.KeyW || p.keys.ArrowUp || gp?.mz > .9) &&
+          !(p.keys.KeyA || p.keys.KeyD || p.keys.KeyS || p.keys.ArrowLeft ||
+            p.keys.ArrowRight || p.keys.ArrowDown || Math.abs(gp?.mx || 0) > .1)
+        ) {
+          const dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw);
+          if (dx * p.vel.x + dz * p.vel.z > .95 * p.speed) {
+            const launch = gapJump(p, blocked);
+            if (launch) {
+              p.vel.set(dx * 6.6, launch, dz * 6.6);
+              p.grounded = false;
+              airReady = true;
+              return false;
+            }
+            const v = lowVault(p.col, p.pos, dx, dz);
+            if (v && !blocked(p.pos.clone().add({ x: dx * v.length, y: 0, z: dz * v.length }), false)) {
+              begin('vault', .29 + .08 * v.length, v);
+              active.running = true;
+            }
+          }
+        }
       }
       if (!active && !p.grounded) {
         if (airReady && p.jumpEdge && !falling && !ctx.state.hud?.paused) {
@@ -301,12 +311,6 @@ registerSystem({
             state.side = state.phase = 0;
             p.vel.y = Math.min(4.2, Math.sqrt(2 * 9.81 * clearance));
           }
-        }
-        // One shared budget per descent. Let go to drop, never add lift.
-        if (!state.airFlip && held >= .18 && !down && p.vel.y < -.45 &&
-            !falling && flight < 1.65 && !ctx.state.hud?.paused) {
-          flight += dt;
-          glide(true);
         }
         if (state.airFlip) {
           state.phase = Math.min(1, state.phase + dt / 0.59);
@@ -426,7 +430,8 @@ registerSystem({
       if (t >= 1) {
         p.grounded = true;
         if (move === 'vault') {
-          p.vel.set(dx * 2.7, 0, dz * 2.7);
+          const speed = active.running ? 6.6 : 2.7;
+          p.vel.set(dx * speed, 0, dz * speed);
         }
         reset();
         if (move === 'descend' && maya() && ctx.state.maya.roof) carry(false);
@@ -437,7 +442,6 @@ registerSystem({
       off();
       this.exitWater();
       delete p.traverse;
-      delete p.gliding;
       bounds.forEach((b) => B.removeCollider(b));
       reset();
     };

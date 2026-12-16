@@ -49,4 +49,4 @@ Press / for controls and telemetry. The default HUD leaves the objective and int
 
 On foot, hold Shift and W and tap Z within a metre of the wall. Approach a Kilima cottage squarely to plant your hands and step onto a clear roof. Approach parallel to a long wall for a sideways run. A blocked crest can turn into a kick away from the wall. Roof tanks occupy space. Sloping roofs use a flat collision surface at ridge height.
 
-Hold Space as you descend and steer with WASD. Release to drop. The glide slows descent for up to 1.65 seconds total before landing. Tap Space a second time after jumping for a flip, holding S for a backflip. A long fall can still be fatal.
+Hold Shift and W for a burst into a banked sprint. Approach a low obstacle or short gap straight on with a clear landing to vault or jump automatically. Steer with the mouse. The runner can still go over a cliff. Tap Space for a manual jump, then tap again for a flip, holding S for a backflip. Holding Space does not slow a fall.

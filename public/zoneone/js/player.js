@@ -43,6 +43,8 @@ export class Player {
     this.yaw = 0; this.pitch = 0; this.grounded = false; this.crouch = 0;
     this.mode = 'fp'; this.tpDist = 2.4; this.stride = 0; this.speed = 0;
     this.keys = {}; this.locked = false; this.enabled = false; this.bob = 0;
+    this.sprinting = false;
+    this.sprintBurst = this.sprintLean = this.burstCooldown = 0;
     this.lookLag = new THREE.Vector2();
     const b = makeBody(); this.body = b; b.g.traverse((o) => o.layers.set(1));
     scene.add(b.g);
@@ -115,6 +117,11 @@ export class Player {
 
   update(dt, gp) {
     const k = this.keys;
+    this.burstCooldown = Math.max(0, this.burstCooldown - dt);
+    if (!this.enabled || this.vehicle || this.skate || this.bicycle || this.swimming) {
+      this.sprinting = false;
+      this.sprintBurst = this.sprintLean = 0;
+    }
     if (this.vehicle) { this.vehicle.tick(dt,gp); return; }
     if (this.bicycle) {
       this.bicycle.tick(dt, gp);
@@ -137,22 +144,32 @@ export class Player {
       const ceil = this._ceiling(this.pos, this.pos.y);
       const wantCrouch = crouching || ceil - this.pos.y < 1.8;
       this.crouch += ((wantCrouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 8);
-      const run = (k.ShiftLeft || gp?.run) && !wantCrouch;
-      const maxV = this.gliding ? 6.8 : wantCrouch ? 1.2 : run ? 4.4 : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
+      const run = !!(k.ShiftLeft || k.ShiftRight || gp?.run) && !wantCrouch;
+      const forward = run && fz > .5;
+      // Launch on a fresh forward sprint, then settle into a long stride.
+      // Holding Shift through a landing never buys another burst.
+      if (forward && !this.sprinting && this.grounded && !this.burstCooldown) {
+        this.sprintBurst = 1;
+        this.burstCooldown = .95;
+      }
+      this.sprinting = forward;
+      this.sprintBurst = forward && this.grounded ? Math.max(0, this.sprintBurst - dt / .38) : 0;
+      const maxV = wantCrouch ? 1.2 : forward ? 6.6 + 2.4 * this.sprintBurst : run ? 4.4 : 1.6;
       const len = Math.hypot(fx, fz) || 1;
       const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
       const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
       const wz = (-cz * fz - sx * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
       // Ease into a sprint, brake more firmly and preserve momentum in air.
       const reversing = wx * this.vel.x + wz * this.vel.z < 0;
-      const rate = this.gliding ? (fx || fz ? 6 : .54) : !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : run ? 8.5 : 11;
+      // Signed turn from actual momentum to desired heading in the ground plane.
+      const turn = (this.vel.x * wz - this.vel.z * wx) / Math.max(1, this.speed * maxV);
+      const bank = forward && this.grounded ? THREE.MathUtils.clamp(2.4 * turn + .48 * fx, -1, 1) : 0;
+      this.sprintLean += (bank - this.sprintLean) * -Math.expm1(-dt * 10);
+      const rate = !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : forward ? 9 + 15 * this.sprintBurst : run ? 8.5 : 11;
       const response = -Math.expm1(-dt * rate);
       this.vel.x += (wx - this.vel.x) * response;
       this.vel.z += (wz - this.vel.z) * response;
-      if (this.gliding) {
-        // Ease toward terminal sink speed without cancelling impacts instantly.
-        this.vel.y = -1.65 + (this.vel.y + 1.65) * Math.exp(-7.8 * dt);
-      } else this.vel.y -= 9.81 * dt;
+      this.vel.y -= 9.81 * dt;
       if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
     }
     // integrate in substeps
@@ -177,7 +194,7 @@ export class Player {
     }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     // One heel strike per step. Share the distance scale with the visible gait.
-    const stepLength = .76 + .60 * THREE.MathUtils.clamp((this.speed - 1.8) / 2.6, 0, 1) - .15 * this.crouch;
+    const stepLength = .76 + .60 * THREE.MathUtils.clamp((this.speed - 1.8) / 2.6, 0, 1) + .18 * Math.max(0, this.speed - 4.4) - .15 * this.crouch;
     this.stride += this.speed * dt * Math.PI / (1.2 * stepLength);
     this.animate(dt);
     this.placeCamera(dt);

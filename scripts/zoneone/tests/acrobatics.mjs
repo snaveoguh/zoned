@@ -207,21 +207,49 @@ test('sprint toward a tagged cottage and plant both feet on the roof', () => {
   }
 });
 
-test('hold jump to steer a descent, release to drop, with limited airtime', () => {
-  for (const hz of [30, 60, 144]) {
-    const { p, state } = rig();
-    p.pos.y += 8;
-    p.grounded = false;
-    p.keys.KeyW = p.keys.Space = true;
-    for (let n = 0; n < hz * 0.7; n++) p.update(1 / hz);
-    assert.ok(state.gliding);
-    assert.ok(p.vel.y > -1.9 && p.vel.y < -1.3 && p.pos.x > 5);
-    p.keys.Space = false;
-    p.update(1 / hz);
-    assert.ok(!state.gliding);
-    p.keys.KeyW = false;
-    p.keys.Space = true;
-    for (let n = 0; n < hz * 1.6; n++) p.update(1 / hz);
-    assert.ok(!state.gliding && !p.grounded);
+test('Shift bursts, banks and bounds across supported gaps with no jump input', () => {
+  for (const hz of [20, 60, 144]) {
+    for (const gap of [1, 2, 4, 7]) {
+      const { p, builder } = rig();
+      builder.addColliderLocal(13 + gap, -0.3, 0, 28, 0, 9);
+      p.keys.ShiftLeft = p.keys.KeyW = true;
+      let peak = 0,
+        height = 0;
+      for (let n = 0; n < hz * 2.3; n++) {
+        p.update(1 / hz);
+        peak = Math.max(peak, p.speed);
+        height = Math.max(height, p.pos.y - FLOOR_Y);
+      }
+      assert.ok(peak > 7 && peak <= 9);
+      if (gap === 7) {
+        assert.equal(height, 0);
+        assert.ok(!p.grounded);
+        continue;
+      }
+      assert.ok(
+        height > 0.2 && p.grounded && p.pos.x > 13 + gap,
+        JSON.stringify({ hz, gap, height, x: p.pos.x, y: p.pos.y }),
+      );
+      p.keys.KeyD = true;
+      p.update(1 / hz);
+      assert.ok(p.sprintLean > 0);
+    }
   }
+});
+
+test('Shift clears low obstacles and Space never slows a fall', () => {
+  const { p, builder, state } = rig();
+  builder.addColliderLocal(6, 0, 2, 6.35, 0.7, 6);
+  p.keys.ShiftRight = p.keys.KeyW = true;
+  let vaulted = false;
+  for (let i = 0; i < 68; i++) {
+    p.update(1 / 60);
+    vaulted ||= state.move === 'vault';
+  }
+  assert.ok(vaulted && p.pos.x > 7 && p.grounded);
+  p.pos.y += 8;
+  p.grounded = false;
+  p.keys.Space = true;
+  for (let i = 0; i < 40; i++) p.update(1 / 60);
+  assert.ok(p.vel.y < -6);
 });

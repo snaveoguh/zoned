@@ -35,13 +35,27 @@ module.exports = async ({ page, expect }) => {
     const climbed = crest === 'wallcrest' && p.grounded && p.pos.y > 62.5;
     const landing = p.pos.toArray();
     p.yaw = -Math.PI / 2;
-    p.keys.Space = true;
-    let flew = false;
-    for (let i = 0; i < 80; i++) {
+    // Temporary test platforms over the field. Only forward + Shift.
+    const platforms = [0, 8].map(
+      (x) =>
+        new ctx.THREE.Box3(
+          new ctx.THREE.Vector3(x, 68, -102),
+          new ctx.THREE.Vector3(x + 6, 69, -98),
+        ),
+    );
+    p.col.push(...platforms);
+    p.pos.set(1, 69, -100);
+    p.vel.set(0, 0, 0);
+    let peak = 0,
+      height = 0;
+    for (let i = 0; i < 87; i++) {
       p.update(1 / 60);
-      flew ||= state.parkour.gliding;
+      peak = Math.max(peak, p.speed);
+      height = Math.max(height, p.pos.y - 69);
     }
-    p.keys.KeyW = p.keys.Space = p.keys.ShiftLeft = false;
+    const crossed = p.grounded && p.pos.x > 8 && height > 0.2 && peak > 7;
+    p.col.splice(-2);
+    p.keys.KeyW = p.keys.ShiftLeft = false;
     const job =
       visit(3.3, -23) && area.onInteract(ctx) && state.trailTrade.first === 1;
     const drink =
@@ -56,7 +70,9 @@ module.exports = async ({ page, expect }) => {
       crest,
       climbed,
       landing,
-      flew,
+      crossed,
+      peak,
+      height,
       drop,
       open,
       job,
@@ -72,7 +88,7 @@ module.exports = async ({ page, expect }) => {
       Math.abs(drop[1] - 59.96) < 0.001 &&
       drop[2] &&
       result.climbed &&
-      result.flew &&
+      result.crossed &&
       open &&
       job &&
       result.tavern &&

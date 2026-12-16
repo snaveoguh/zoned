@@ -6,7 +6,7 @@ const gravity = 9.81;
 // The caller supplies the forward sprint. Only supply an initial impulse:
 // the ordinary player motor handles gravity, impact, and air steering.
 export function gapJump(p, blocked) {
-  if (!p.grounded || p.gliding || p.swimming) return 0;
+  if (!p.grounded || p.swimming) return 0;
   const start = p.pos;
   const dx = -Math.sin(p.yaw),
     dz = -Math.cos(p.yaw);

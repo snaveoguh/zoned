@@ -352,7 +352,17 @@ function frame(now) {
   // Game time: at most 0.05 s a frame, and it stands still while the game is paused (state.hud.paused, which
   // the `hud` feature writes). Then dt is 0 and `time` doesn't move, so everything scaled by dt stops by itself.
   const paused = state.hud?.paused === true;
-  const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000) * (state.parkour?.timeScale ?? 1); last = now; time += dt;
+  // Only a connected strike earns a short impact beat. Keep the input
+  // clock and camera responsive, and ease back out before the next strike.
+  const combo = state.route?.combo;
+  let impact = 1;
+  if (combo?.hit && combo.beat && !player.reducePan) {
+    const centre = combo.beat === 1 ? .32 : .51;
+    const u = Math.min(1, Math.abs(combo.phase - centre) / .21);
+    impact -= (combo.beat === 3 ? .59 : .38) * (1 - u * u * (3 - 2 * u));
+  }
+  const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000) * Math.min(impact, state.parkour?.timeScale ?? 1);
+  last = now; time += dt;
   if (baking) {
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
