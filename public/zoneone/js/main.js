@@ -215,6 +215,20 @@ async function boot() {
   // So what a system adds is lit by the baked probes but is not IN the bake (ctx.rebake() asks for another).
   status('starting systems', 1);
   await initSystems(ctx);
+  // The systems can be live while their art is still streaming. Do not
+  // offer either start button until the dressed character is in the scene.
+  if (state.worker && !state.worker.ready) {
+    status('loading character', 1);
+    await state.worker.loading;
+    if (!state.worker.ready) {
+      status('Character unavailable. Check your connection and retry.');
+      const retry = $('start');
+      retry.textContent = 'RETRY';
+      retry.onclick = () => location.reload();
+      retry.style.opacity = 1;
+      return;
+    }
+  }
   while (baking || bakeQueued) await (baking ? baking.promise : bakeQueued.promise);   // re-bakes the systems asked for
   status('the room is lit', 1);
   $('start').style.opacity = 1;

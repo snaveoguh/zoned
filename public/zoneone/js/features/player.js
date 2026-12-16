@@ -124,17 +124,33 @@ registerSystem({
         fabric?.reset();
       }),
     ];
-    Promise.all([
+    // The capsule rig belongs to the motor. Never reveal it during loading.
+    p.body.g.visible = false;
+    state.loading = Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/libs/meshopt_decoder.module.js'),
     ])
-      .then(([{ GLTFLoader }, { MeshoptDecoder }]) =>
-        new GLTFLoader()
-          .setMeshoptDecoder(MeshoptDecoder)
-          .loadAsync('./assets/player/worker.glb'),
-      )
-      .then(({ scene }) => {
+      .then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
+        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+        const url = './assets/player/worker.glb';
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (disposed) return;
+          try {
+            const response = await fetch(url, {
+              cache: attempt ? 'reload' : 'default',
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw new Error('Character download ' + response.status);
+            return await loader.parseAsync(await response.arrayBuffer(), './assets/player/');
+          } catch (error) {
+            if (attempt === 2) throw error;
+            await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+          }
+        }
+      })
+      .then((asset) => {
         if (disposed) return;
+        const { scene } = asset;
         parts = {};
         const cloth = worn(ctx, true, hideChest),
           skin = worn(ctx, false);
@@ -153,10 +169,12 @@ registerSystem({
         model = scene;
         model.name = 'Worker';
         ctx.scene.add(model);
-        p.body.g.visible = false;
         state.ready = true;
       })
-      .catch((e) => console.error('Worker GLB', e));
+      .catch((error) => {
+        console.error('Worker GLB', error);
+        state.failed = true;
+      });
     this.update = (_, dt, time) => {
       if (!model) return;
       model.visible = !p.vehicle && !(p.viewPan < 1 && ctx.camera.position.distanceToSquared(p.pos.clone().add({x:0,y:1.56,z:0}))<.42);

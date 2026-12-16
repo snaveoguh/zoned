@@ -22,7 +22,7 @@ const { Builder, FLOOR_Y } =
   await import('../../../public/zoneone/js/build.js');
 const { getSystem } = await import('../../../public/zoneone/js/systems.js');
 const { Player } = await import('../../../public/zoneone/js/player.js');
-const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+
 await import('../../../public/zoneone/js/features/bicycle.js');
 await import('../../../public/zoneone/js/features/parkour.js');
 await import('../../../public/zoneone/js/features/player.js');
@@ -66,26 +66,26 @@ test('sprint, brake and pack at Salt Quay without leaving the ground', async (t)
     },
     hud: { toast() {} },
   };
-  // Load the actual compressed character and exercise the full rig and carry attachment.
-  let loaded;
-  const done = new Promise((resolve) => (loaded = resolve));
-  t.mock.method(GLTFLoader.prototype, 'loadAsync', async function (path) {
-    const file = readFileSync(
+  // Force the first download to fail, then decode the real compressed rig.
+  let attempts = 0;
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    assert.equal(path, './assets/player/worker.glb');
+    if (++attempts === 1) return new Response(null, { status: 503 });
+    assert.equal(options.cache, 'reload');
+    return new Response(readFileSync(
       new URL('../../../public/zoneone/' + path, import.meta.url),
-    );
-    const m = await this.parseAsync(
-      file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
-      '',
-    );
-    setImmediate(loaded);
-    return m;
+    ));
   });
   const bike = getSystem('bicycle'),
     rig = getSystem('player'),
     parkour = getSystem('parkour');
   const systems = [bike, parkour, rig];
   for (const system of systems) system.init(ctx);
-  await done;
+  assert.equal(p.body.g.visible, false);
+  await ctx.state.worker.loading;
+  assert.equal(attempts, 2);
+  assert.equal(ctx.state.worker.ready, true);
+  assert.equal(p.body.g.visible, false);
   const model = scene.getObjectByName('Worker');
   const height = (n) =>
     model.getObjectByName(n).getWorldPosition(new T.Vector3()).y - p.pos.y;
