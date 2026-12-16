@@ -379,7 +379,174 @@ export function trail(ctx, root) {
   }
   box(0xb9492b, 5, 11.93, -262.61, 1.24, 1.24, 0.48, 0, 0.785);
   add('bulb', 0xffc766, 5, 11.93, -262.34, 0.66, 0.66, 0.12, 0, 0.785);
+  // Kilima's two viewing chambers share one clock. The hour wheel and
+  // planetary train turn in opposite directions around the original lens.
   geo.bulb = geo.box;
+  geo.hour = geo.box;
+  geo.minute = geo.box;
+  geo.dome = new T.SphereGeometry(0.5, 24, 10, 0, 2 * PI, 0, PI / 2);
+  geo.drum = new T.CylinderGeometry(0.5, 0.5, 1, 24);
+  geo.flag = new T.PlaneGeometry(1, 1, 8, 7);
+  const patina = 0x396761,
+    gilt = 0xe8ad4f;
+  for (const [wheel, N, r] of [
+    ['hour', 60, 3.54],
+    ['minute', 18, 1.26],
+  ]) {
+    for (let i = 0; i < N; i++) {
+      const a = (i * 2 * PI) / N;
+      const major = i % 3 === 0;
+      add(
+        wheel,
+        major ? gilt : brass,
+        r * sin(a),
+        r * cos(a),
+        0,
+        major ? 0.19 : 0.117,
+        major ? (wheel === 'hour' ? 1.07 : 0.91) : 0.49,
+        0.18,
+        0,
+        -a,
+      );
+      if (major)
+        add(
+          wheel,
+          patina,
+          (r + 0.13) * sin(a),
+          (r + 0.13) * cos(a),
+          0.112,
+          0.107,
+          0.113,
+          0.063,
+          0,
+          -a + 0.785,
+        );
+    }
+  }
+  for (const r of [0.76, 1.66, 3.75])
+    add('ring', r === 1.66 ? patina : gilt, 5, 11.93, -262.84, r, r, r * 0.48);
+  add('drum', iron, 5, 11.93, -263.14, 5.58, 0.21, 5.58, 0, 0, PI / 2);
+  for (let i = 0; i < 12; i++) {
+    const a = (i * PI) / 6;
+    add(
+      'bulb',
+      0xffbd42,
+      5 + 2.32 * sin(a),
+      11.93 + 2.32 * cos(a),
+      -262.54,
+      0.137,
+      0.137,
+      0.109,
+      0,
+      0.785,
+    );
+  }
+  for (const side of [-1, 1]) {
+    const x = 5 + side * 6.02;
+    for (const [y, d, h, c] of [
+      [14.48, 4.17, 0.73, patina],
+      [14.86, 4.7, 0.18, brass],
+      [16.07, 3.73, 2.42, iron],
+      [17.29, 4.51, 0.2, gilt],
+      [17.52, 4.9, 0.28, patina],
+      [20.08, 0.69, 0.38, brass],
+      [21.04, 0.128, 2.25, gilt],
+    ]) {
+      add('drum', c, x, y, -266, d, h, d);
+    }
+    add('dome', patina, x, 17.63, -266, 4.48, 4.81, 4.48);
+    for (let j = 0; j < 16; j++) {
+      const t = (j * PI) / 8;
+      const u = sin(t),
+        v = cos(t);
+      box(cream, x + u * 1.99, 16.09, -266 + v * 1.99, 0.144, 2.28, 0.184, t);
+      add(
+        'bulb',
+        0xf5a646,
+        x + u * 1.88,
+        16.1,
+        -266 + v * 1.88,
+        0.216,
+        1.34,
+        0.084,
+        t,
+      );
+      for (let n = 0; n < 4; n++) {
+        const a = (PI * (n + 0.5)) / 8;
+        box(
+          brass,
+          x + u * 2.27 * cos(a),
+          17.63 + 2.43 * sin(a),
+          -266 + v * 2.27 * cos(a),
+          0.055,
+          0.96,
+          0.068,
+          t,
+          0,
+          -a,
+        );
+      }
+    }
+    add('flag', 0xb82a1a, x + side * 1.42, 21.33, -266, 2.82, 1.12, 1);
+    add('ring', gilt, x, 21.99, -266, 0.42, 0.42, 0.42);
+    for (let i = 0; i < 13; i++) {
+      const a = 5 + side * (11.64 + i * 6.34);
+      // Patchwork armour, courses of dark block and old drainage slots.
+      box(iron, a, 0.45, -264.07, 6.34, 0.91, 0.27);
+      box(cream, a, 1.01, -263.99, 6.32, 0.139, 0.32);
+      box(timber, a, 4.78, -264.04, 6.32, 0.19, 0.26);
+      for (let j = 0; j < 4; j++) {
+        const q = a + side * (j * 1.31 - 1.87);
+        box(iron, q, 3.92, -264.11, 0.27, 0.88, 0.18);
+        box(brass, q, 3.44, -264, 0.47, 0.094, 0.12);
+        box(cream, q, 1.58, -264.11, 1.17, 0.91, 0.18);
+        const offset = sin(((j + 0.5) * PI) / 4);
+        add(
+          'flag',
+          [0xaa341e, 0xf3a342, patina][(i + j) % 3],
+          q,
+          5.79 - offset * 0.97,
+          -263.46,
+          1.12,
+          1.61,
+          1,
+        );
+        box(
+          brass,
+          q,
+          6.56 - offset * 0.97,
+          -263.43,
+          1.4,
+          0.061,
+          0.061,
+          0,
+          side * (j - 1.5) * 0.35,
+        );
+      }
+      if (i % 3 === 0) {
+        box(stone, a, 3.57, -265, 2.09, 7.16, 3.77);
+        box(patina, a, 7.2, -265, 2.49, 0.23, 4.2);
+        box(brass, a, 7.42, -265, 2.29, 0.16, 3.94);
+        add('dome', patina, a, 7.51, -265, 2.16, 2.14, 2.16);
+        add('flag', 0x9f3019, a, 4.3, -262.77, 1.25, 4.91, 1);
+      }
+    }
+    for (const h of [1.46, 3.94, 6.74]) {
+      box(brass, 5 + side * 2.16, h, -270.09, 3.11, 0.17, 0.18);
+      for (let j = 0; j < 6; j++)
+        box(
+          cream,
+          5 + side * (0.85 + j * 0.5),
+          h,
+          -269.98,
+          0.069,
+          0.075,
+          0.067,
+        );
+    }
+    add('ring', gilt, 5 + side * 0.62, 2.37, -269.89, 0.363, 0.363, 0.36);
+  }
+  const gears = [];
   const time = { value: 0 };
   for (const [k, list] of Object.entries(rows)) {
     const plants = k === 'spruce' || k === 'grass';
@@ -391,6 +558,60 @@ export function trail(ctx, root) {
             vertexColors: plants,
             side: plants ? T.DoubleSide : T.FrontSide,
           });
+    if (k === 'box') {
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.pitting = { value: ctx.mats.wallPaint.map };
+        sh.vertexShader =
+          'varying vec3 masonry;\n' +
+          sh.vertexShader.replace(
+            '#include <begin_vertex>',
+            `
+        #include <begin_vertex>
+        masonry=(instanceMatrix*vec4(position,1.)).xyz;`,
+          );
+        sh.fragmentShader =
+          'uniform sampler2D pitting;varying vec3 masonry;\n' +
+          sh.fragmentShader.replace(
+            '#include <color_fragment>',
+            `
+        #include <color_fragment>
+        if(masonry.z < -262.){
+          vec2 q=masonry.xy+masonry.z*vec2(.26,.11);
+          float wash=texture2D(pitting,q*vec2(.61,.081)).r;
+          float pits=texture2D(pitting,q*.53).g;
+          diffuseColor.rgb*=.57+.81*pits+.46*wash;
+        }`,
+          );
+      };
+    }
+    if (k === 'flag') {
+      mat.side = T.DoubleSide;
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.windTime = time;
+        sh.vertexShader =
+          'uniform float windTime;varying vec2 pennant;\n' +
+          sh.vertexShader.replace(
+            '#include <begin_vertex>',
+            `
+        #include <begin_vertex>
+        pennant=uv;
+        float gust=windTime*2.+instanceMatrix[3].x;
+        transformed.z+=.059*(1.-uv.y)*(sin(uv.x*21.)+1.7*sin(gust+uv.x*3.));
+        transformed.y+=.19*(1.-uv.y)*abs(uv.x-.5);`,
+          );
+        sh.fragmentShader =
+          'varying vec2 pennant;\n' +
+          sh.fragmentShader.replace(
+            '#include <color_fragment>',
+            `
+        #include <color_fragment>
+        vec2 q=abs(pennant-.5);
+        if(abs(q.x+q.y-.31)<.034 || abs(q.y-.37)<.027)diffuseColor.rgb=vec3(.94,.54,.14);
+        diffuseColor.rgb*=.8+.2*cos(pennant.x*21.);
+        `,
+          );
+      };
+    }
     if (plants)
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.windTime = time;
@@ -410,6 +631,10 @@ export function trail(ctx, root) {
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, ink.set(c));
     });
+    if (k === 'hour' || k === 'minute') {
+      mesh.position.set(5, 11.93, -262.43);
+      gears.push([mesh, k === 'hour' ? 0.068 : -0.31]);
+    }
     mesh.castShadow = k === 'box' || k === 'spruce';
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -418,6 +643,7 @@ export function trail(ctx, root) {
   return {
     update(dt, t) {
       time.value = t;
+      for (const [wheel, speed] of gears) wheel.rotation.z = speed * t;
     },
     dispose() {
       group.removeFromParent();
