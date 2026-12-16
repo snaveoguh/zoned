@@ -36,6 +36,9 @@ export function fitRunner(parts) {
     p.setXYZ(i, x, y, z);
   }
   p.needsUpdate = true;
+  // Meshopt normals use signed bytes. Accumulate face normals in float so
+  // the shared-vertex sums cannot saturate before normalization.
+  parts.Canvas.geometry.deleteAttribute('normal');
   parts.Canvas.geometry.computeVertexNormals();
   parts.Skull.position.y += 0.03;
   parts.Skull.scale.set(0.91, 0.96, 0.94);
