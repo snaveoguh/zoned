@@ -1,0 +1,9 @@
+# Halo after the first circuit
+
+Drive with T beside a coupe and press Y to join the Halo. W accelerates and Shift boosts. A and D steer, E selects or cancels the posted exit and Y takes you back to the street. The unsaved review link remains [/zoneone/?gi=fast&wake=0&tour=halo&save=0](http://localhost:8080/zoneone/?gi=fast&wake=0&tour=halo&save=0).
+
+The path still winds around the Lens. Its radius and elevation now follow independent cubic splines sampled at absolute travel distances. There is no lap reset. A new circuit through the same compass bearing produces different geometry. The unwrapped distance remains the dashboard and exit reference. Physical distance varies a little in bends. The old periodic frame remains available to the historical closed-circuit tests.
+
+Only five road sectors and five matching skyline sectors stay loaded, about 3 km in total. New roadway mesh, signs, overhead structures, towers and billboards are built on approach and released on departure. Returning to a previously visited distance reproduces it. Glass towers vary in profile, height, spacing and lighting. The artificial eclipses, illuminated ribs, pylons and covered light galleries introduce different silhouettes. Route signs and available destinations repeat to keep the five districts accessible. The same few architectural families and advertising designs are still recognizable. The outer edge of the stream can pop into view. These are generated surroundings for the car, not walkable neighbourhoods.
+
+All new geometry and colour patterns are original code. Ads reuse the game's existing Canyon atlas. No external assets or dependencies. Tests in scripts/zoneone/tests/endless.mjs cover continuity through 20 circuits, non-repetition, bounded scene counts, reverse travel and cleanup. The existing skyway and journey checks exercise the live route, traffic and exits.
