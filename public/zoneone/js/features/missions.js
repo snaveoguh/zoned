@@ -25,9 +25,27 @@ export function guidance(ctx) {
   if (state.outback?.active) {
     const { x, y, z } = p.pos;
     if (x >= -0.3 && x <= 13.3 && z >= -0.3 && z <= 9.3)
-      return ["KILIMA · SALT FLATS", y > O.y + 2.5 ? "Drop through the west parapet gap. Head north." : "E by the mattress opening · Lift Maya and climb."];
+      return [
+        'KILIMA · SALT FLATS',
+        y > O.y + 2.5
+          ? 'Drop through the west parapet gap. Head north.'
+          : 'E by the mattress opening · Lift Maya and climb.',
+      ];
+    if (state.outback.stub === 1)
+      return [
+        'KILIMA · ' + state.money + ' CR',
+        'Search beneath the wind pump west of the bar · ' +
+          Math.round(Math.hypot(x + 5.14, z + 30.08)) +
+          ' m',
+      ];
     const d = Math.hypot(x - 5, z + 264);
-    return ["KILIMA · " + state.money + " CR", "Sun Gate · " + Math.round(d) + " m · " + (Math.abs(x - 5) > 12 ? (x > 5 ? "Northwest" : "Northeast") : "North")];
+    return [
+      'KILIMA · ' + state.money + ' CR',
+      'Sun Gate · ' +
+        Math.round(d) +
+        ' m · ' +
+        (Math.abs(x - 5) > 12 ? (x > 5 ? 'Northwest' : 'Northeast') : 'North'),
+    ];
   }
   if (state.driving?.highway) {
     const { exit, armed } = state.driving;
@@ -195,7 +213,36 @@ export function guidance(ctx) {
 }
 registerSystem({
   id: 'missions',
+  keys: ['Slash'],
   init(ctx) {
+    const hud = ctx.hud.root;
+    const guide = ctx.hud.addStyle(`
+      #hud:not(.telemetry) #cam :is(.rec,br,#ts),
+      #hud:not(.telemetry) :is(#camR,#keys) {display:none}
+      #hud:not(.telemetry) #hud-br::after{content:'M   Map     /   Controls'; white-space:pre; font:600 12px system-ui; color:#fffbecde;text-shadow:0 1px 4px black}
+      #hud #loc, #hud #prompt, #hud #obj, #hud #toast {font-family:'Arial Narrow',system-ui,sans-serif;
+        text-shadow:0 1px 5px #050915,0 1px 12px #050915;letter-spacing:0}
+      #hud #loc{font-size:12px;letter-spacing:.08em;font-weight:750}
+      #hud #obj{font-size:clamp(13px,1.1vw,17px);font-weight:550;line-height:1.32;text-align:center;
+        width:max-content;max-width:76vw;bottom:7.5vh;letter-spacing:.008em;text-transform:none;background:linear-gradient(90deg,transparent,#09121da6 14%,#09121da6 86%,transparent);
+        padding:8px 34px;backdrop-filter:none;border:0;box-sizing:border-box}
+      #hud #prompt{font-weight:700;font-size:13px;letter-spacing:.035em;width:max-content;max-width:85vw;
+        background:#0a101cba;padding:8px 12px 8px 7px}
+      #hud #prompt b{display:inline-block;background:#f1deaa;border:0;color:#101624;text-shadow:none;font-weight:800;padding:2px 7px;margin-right:9px}
+      #hud #toast{font-weight:550;width:min(75vw,580px);line-height:1.45}
+      #hud.telemetry #keys{opacity:1;background:#070c16b8;padding:10px;max-width:80vw}
+      #hud #thirst{width:clamp(90px,10vw,150px)}
+    `);
+    hud.classList.toggle('telemetry', ctx.params.get('perf') === '1');
+    this.onKey = (_, e) => {
+      if (e.code !== 'Slash' || e.repeat || !ctx.run.active) return false;
+      hud.classList.toggle('telemetry');
+      return true;
+    };
+    this.dispose = () => {
+      guide.remove();
+      hud.classList.remove('telemetry');
+    };
     let where = '',
       task;
     this.update = () => {
