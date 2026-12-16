@@ -23,6 +23,28 @@ module.exports = async ({ page, expect }) => {
       if (entry?.spec.name !== names[i]) return 'wrong door ' + i;
       visited.add(entry.key);
     }
+    const { keySystems } = await import('./js/systems.js');
+    const toggle = () => keySystems(ctx, { code: 'KeyT', repeat: false });
+    const ride = ctx.state.quayRide;
+    p.pos.copy(origin).add({ x: 10, y: 0, z: 4.3 });
+    wilds.update(ctx, 0.02, 4);
+    if (!toggle() || !p.vehicle?.night || ride.driver !== ride.fleet[0])
+      return 'enter driver seat';
+    const other = ride.fleet[4].x;
+    p.keys.KeyW = true;
+    for (let i = 0; i < 30; i++) {
+      p.update(0.033);
+      ride.step(0.033);
+    }
+    p.keys.KeyW = false;
+    if (ride.driver.x <= 12 || ride.fleet[4].x === other) return 'motion';
+    toggle();
+    if (!p.vehicle) return 'unsafe exit';
+    p.keys.Space = true;
+    for (let i = 0; i < 48; i++) p.update(0.033);
+    p.keys.Space = false;
+    toggle();
+    if (p.vehicle || !p.grounded || p.pos.y !== 3) return 'exit';
     wilds.onKey(ctx, { code: 'KeyL' });
     return (
       visited.size === 26 &&

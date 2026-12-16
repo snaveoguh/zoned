@@ -339,7 +339,7 @@ registerSystem({
       w.z = z;
       if (x >= 8 && x <= 16 && z >= -5 && z <= 0) {
         night ??= nightBlock(ctx, city.root);
-        night.place(x, z);
+        night.place(x, z, dt);
         if (
           x >= 11 &&
           x <= 13 &&

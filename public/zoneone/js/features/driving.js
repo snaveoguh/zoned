@@ -300,6 +300,24 @@ registerSystem({
     }
     this.onKey = (_, e) => {
       if (ctx.state.outback?.active) return false;
+      if (state.wilds?.inside && state.quayRide && !state.wilds.interior) {
+        if (e.code === 'KeyT') {
+          if (
+            !e.repeat &&
+            p.enabled &&
+            ctx.run.active &&
+            !state.hud?.paused &&
+            !state.quayRide.toggle()
+          )
+            hud.toast('Stand beside a coupe on foot · T to drive', 1900);
+          return true;
+        }
+        if (
+          p.vehicle?.night &&
+          ['KeyB', 'KeyR', 'KeyQ', 'KeyN', 'KeyY', 'KeyL'].includes(e.code)
+        )
+          return true;
+      }
       if (status.highway && e.code === 'KeyE' && e.repeat) return true;
       if (
         status.active &&
@@ -416,6 +434,19 @@ registerSystem({
         motors().update(ctx, 0, ctx.time);
         this.onKey(ctx, { code: 'KeyT' });
         if (status.active) this.onKey(ctx, { code: 'KeyY' });
+      }
+      if (state.wilds?.inside && state.quayRide) {
+        const { driver, candidate } = state.quayRide;
+        const nearby = !driver && candidate();
+        dash.hidden = !(driver || nearby);
+        if (driver)
+          dash.textContent =
+            (driver.speed < -0.1 ? 'R · ' : '') +
+            Math.round(Math.abs(driver.speed) * 3.6) +
+            ' KM/H · SPACE BRAKE · T EXIT';
+        else if (nearby)
+          dash.textContent = nearby.auto ? 'T · TAKE OVER' : 'T · DRIVE';
+        return;
       }
       if (status.active) return;
       if (candidates() >= 0 && !dash.hidden) return;

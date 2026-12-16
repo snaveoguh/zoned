@@ -1,3 +1,4 @@
+import { ride } from './ride.js';
 import * as T from 'three';
 import { road } from './road.js';
 import { facades } from './facades.js';
@@ -34,7 +35,9 @@ export function nightBlock(ctx, parent) {
   parent.add(root);
   root.add(city);
   const reflection = mirror(ctx, city);
-  const parked = cars(ctx, city);
+  const street = ride(ctx, root);
+  ctx.state.quayRide = street;
+  const parked = cars(ctx, city, street.fleet);
   const parts = [
     parked,
     facades(ctx, city),
@@ -43,7 +46,7 @@ export function nightBlock(ctx, parent) {
     road(ctx, root, reflection),
     air(ctx, root),
   ];
-  const obstacles = [...parked.bounds];
+  const obstacles = [];
   for (const side of [-1, 1])
     for (const [x, w] of [
       [17, 34],
@@ -62,10 +65,11 @@ export function nightBlock(ctx, parent) {
     ctx.post.quay = 0;
   }
   return {
-    place(x, z) {
+    place(x, z, dt) {
       root.position.set((11 - x) * 36, 0, (-2 - z) * 36);
       const p = local();
-      if (p.y < 2) {
+      street.step(dt);
+      if (p.y < 2 && !street.driver) {
         offset.copy(p);
         collide(p, obstacles);
         offset.sub(p);
@@ -95,8 +99,13 @@ export function nightBlock(ctx, parent) {
       for (const part of parts) part.update(time);
       if (distance < 18 && ctx.post.reflections !== false) reflection.draw();
     },
-    reset,
+    reset() {
+      street.reset();
+      reset();
+    },
     dispose() {
+      street.dispose();
+      delete ctx.state.quayRide;
       reset();
       for (const part of parts) part.dispose();
       reflection.dispose();

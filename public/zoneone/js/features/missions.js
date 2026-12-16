@@ -63,6 +63,8 @@ export function guidance(ctx) {
   const run = state.route;
   if (state.wilds?.inside) {
     const area = state.wilds;
+    if(p.vehicle?.night)return ['ZONE 5 · NIGHT SWIM CIRCUIT','W drive · S brake / reverse · A D steer · V camera'];
+    if(state.quayRide?.candidate() && !area.door?.())return ['NIGHT SWIM · T to drive','Space brakes · T exits when stopped'];
     if (area.interior) return [area.interior.name + " · " + state.money + " CR", "Left counter · Right console · Rear bench · L leave"];
     if (area.climbing)
       return [
