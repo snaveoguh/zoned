@@ -108,6 +108,15 @@ registerSystem({
       if (i) port().leave();
       warp(endpoints[i], i ? -1.22 : Math.PI);
     }
+    // The railway lands on an open parcel, respecting the floating origin.
+    this.arriveByRail = (stop) => {
+      enter(0);
+      ox = stop.x;
+      oz = stop.z;
+      warp(origin.clone().add(new T.Vector3(18, 0, 30)), 0);
+      this.update(ctx, 0, ctx.time);
+    };
+    this.departByRail = () => leave(0);
     function near() {
       if (!stand()) return -1;
       return markers.findIndex(
