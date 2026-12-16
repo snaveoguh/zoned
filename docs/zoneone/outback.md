@@ -22,3 +22,17 @@ On a shared software renderer at 224 × 126, the outback update averaged 0.228 m
 ## Village landmarks
 
 Look for Imani next to a striped filter stand under the hanging cloth. Sal waits at the well where the bucket rises with the crank. Nori collects letters by the sorting cubbies. The gate has two copper observatories and moving gears. The cottages use windcatchers, painted trim and lattice balconies. The stall goods are scenery. Speak to the residents for work. Village props use the existing instanced geometry batches, with the well mechanism appended last so its animated ranges stay contiguous.
+
+## The Sunken Sun
+
+The counter is east of Imani. Stand between Rafi and Deka and press E for a free cup. Press E again while its effect lasts to listen. Pili tends the bar. The three people use the existing worker skeleton. Cup attachment and drinking poses run in joint space. The player gets 15 seconds of sway and can lose their footing sprinting. Reduced motion disables the sway. The player stays standing at the bar and has no hand-to-mouth animation.
+
+The two hounds reuse the original articulated Sentinel. Q at close range staggers one. A collision can knock the player down for 1.65 seconds, followed by a grace period. No credit penalty. The human fall uses the worker's knees, arms and spine in both views.
+
+## Rendering notes
+
+The golden sky has moving cloud bands, a ringed eclipse and drifting dust. The local shadow camera tracks the player beyond the apartment. The floor also uses cheap local shading at contact points. This is an application of the tradeoff discussed in the [Three.js shadow manual](https://github.com/mrdoob/three.js/blob/r183/manual/en/shadows.html). The sun-shaft depth map remains fixed to the apartment. Village materials, hound animations, sky and props are local code or reuse the project's existing maps. The earlier boot cost above predates the tavern, hounds and sky.
+
+In the Fold, port and route shops, the irregular wall or concrete surface mixes two different orientations and frequencies of one scan. This costs one extra texture fetch on those surfaces. The blend reduces regular tiling. It does not guarantee uniqueness. [Heitz and Neyret, 2018](https://eheitzresearch.wordpress.com/722-2/) describe a higher quality histogram-preserving method for stochastic natural materials. That would be appropriate to test on rock and sand. Use authored designs for structured work like signs and weaving.
+
+The most visible remaining issues are simplified tree silhouettes, reused shop and house layouts and sparse human activity between stops. For a future comparison, capture the walk from Imani to the well at eye height, including one detour behind the houses. Check for repeated marks, clipping, contact shadows, readable routes and whether the residents have a reason to cross paths.
