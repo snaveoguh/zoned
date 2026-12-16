@@ -71,6 +71,8 @@ export function pedestrians(ctx, root) {
     mesh.frustumCulled = false;
     mesh.name = 'Fold · street crowd';
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.setColorAt(0, new T.Color());
+    mesh.instanceColor.setUsage(T.DynamicDrawUsage);
     mesh.count = 0;
     root.add(mesh);
     batches.push(mesh);
