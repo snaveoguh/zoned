@@ -1,3 +1,12 @@
+import { plan } from './parkour/acrobatics.js';
+import {
+  coords,
+  gates,
+  length,
+  width,
+  isQuarter,
+  quarterClamp,
+} from './route/path.js';
 import { registerSystem } from '../systems.js';
 import { swimming } from './parkour/swim.js';
 import { WATER_Y } from '../exterior.js';
@@ -6,6 +15,7 @@ import { crosses, ease, lowVault, vaultPoint } from './parkour/path.js';
 
 registerSystem({
   id: 'parkour',
+  keys: ['KeyZ'],
   init(ctx) {
     const { player: p, O, builder: B } = ctx;
     const roof = CEIL + 0.3;
@@ -32,11 +42,14 @@ registerSystem({
       [7.5, CEIL + 1.6, 1, 10, CEIL + 3.2, 2.6],
     ].map((b) => B.addColliderLocal(...b));
     const state = (ctx.state.parkour = { move: '', phase: 0, swimming: false });
+    let cooldown = 0;
     let jumping = false,
       crouching = false,
       active = null;
     function reset() {
       active = null;
+      state.stunt = false;
+      state.timeScale = 1;
       state.move = '';
       state.phase = 0;
     }
@@ -61,6 +74,7 @@ registerSystem({
     const swim = swimming(ctx, bounds);
     let falling = false;
     this.exitWater = () => {
+      cooldown = 0;
       p.swimming = state.swimming = falling = jumping = crouching = false;
       reset();
     };
@@ -121,6 +135,48 @@ registerSystem({
       state.move = move;
       state.phase = 0;
     }
+    function blocked(q, wall) {
+      if (!ctx.state.route || q.x >= -0.3 || q.y < O.y + roof - 0.12)
+        return false;
+      const { s, lateral } = coords(q);
+      if (s < 0) return false;
+      if (!wall && s > (gates[ctx.state.route.paid] ?? length) - 0.55)
+        return true;
+      if (!isQuarter(s)) return !wall && Math.abs(lateral) > width(s) - 0.31;
+      const next = quarterClamp(s, lateral);
+      return (
+        Math.abs(next.s - s) > 0.001 || Math.abs(next.lateral - lateral) > 0.001
+      );
+    }
+    ctx.hud?.addKeyHint?.('Z dash · Shift+Z trick');
+    this.onKey = (_, e) => {
+      if (
+        e.code !== 'KeyZ' ||
+        e.repeat ||
+        active ||
+        cooldown ||
+        !p.enabled ||
+        !p.grounded ||
+        p.vehicle ||
+        p.bicycle ||
+        p.crouch > 0.15 ||
+        state.swimming ||
+        ctx.state.lobby?.inside ||
+        !ctx.run.active ||
+        ctx.state.hud?.paused
+      )
+        return false;
+      const stunt = plan(p, blocked);
+      if (!stunt) {
+        ctx.hud.toast('Need a clear landing', 850);
+        return true;
+      }
+      begin(stunt.name, stunt.duration);
+      active.path = stunt.path;
+      state.side = stunt.side;
+      state.stunt = true;
+      return true;
+    };
     this.opening = opening;
     const maya = () => ctx.systems?.live?.('maya') && ctx.systems.get('maya');
     const together = () => maya() && !ctx.state.maya.roof;
@@ -156,6 +212,7 @@ registerSystem({
         swim.move(dt, gp);
         return true;
       }
+      cooldown = Math.max(0, cooldown - dt);
       const jump = !!(p.keys.Space || gp?.jump),
         down = !!(p.keys.KeyC || p.keys.ControlLeft || gp?.crouch);
       p.jumpEdge = jump && !jumping;
@@ -199,6 +256,32 @@ registerSystem({
       p.vel.set(0, 0, 0);
       p.speed = 0;
       p.grounded = move === 'slide';
+      if (state.stunt) {
+        const pos = t * 64;
+        const i = Math.min(63, Math.floor(pos));
+        const q = active.path[i].clone().lerp(active.path[i + 1], pos - i);
+        if (crosses(p.col, p.pos, q, 1.75) || blocked(q, false)) {
+          reset();
+          return true;
+        }
+        active.elapsed = elapsed;
+        p.pos.copy(q);
+        p.grounded = move === 'dash';
+        state.timeScale = p.reducePan
+          ? 1
+          : 1 - (move === 'dash' ? 0.09 : 0.23) * Math.sin(Math.PI * t) ** 4;
+        if (t >= 1) {
+          p.grounded = true;
+          const end = active.path[64],
+            prev = active.path[63];
+          p.vel
+            .set(end.x - prev.x, 0, end.z - prev.z)
+            .multiplyScalar(64 / duration);
+          cooldown = 0.16;
+          reset();
+        }
+        return true;
+      }
       if (move === 'boost' || move === 'lower') {
         const up = move === 'boost';
         active.elapsed = elapsed;

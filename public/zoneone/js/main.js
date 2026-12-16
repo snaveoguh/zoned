@@ -351,7 +351,7 @@ function frame(now) {
   // Game time: at most 0.05 s a frame, and it stands still while the game is paused (state.hud.paused, which
   // the `hud` feature writes). Then dt is 0 and `time` doesn't move, so everything scaled by dt stops by itself.
   const paused = state.hud?.paused === true;
-  const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000) * (state.parkour?.timeScale ?? 1); last = now; time += dt;
   if (baking) {
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
