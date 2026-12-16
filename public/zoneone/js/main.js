@@ -19,6 +19,7 @@ import { initSystems, updateSystems, keySystems, interactSystems, promptSystems,
 import './features.js';   // every feature registers its system(s) on import
 
 const Q = new URLSearchParams(location.search);
+const audibleSteps = Q.get('footsteps') === '1';
 const FAST = Q.get('gi') === 'fast';
 const LOW = Q.get('q') === 'low';
 const $ = (id) => document.getElementById(id);
@@ -389,7 +390,8 @@ function frame(now) {
     if (ph !== stepPhase) {
       stepPhase = ph; const p = player.pos;
       const wet = (p.x < O.x + 4.2 && p.z < O.z + 3.4) || (p.x > O.x + 6 && p.x < O.x + 9 && p.z < O.z + 3.4);
-      sound.step(wet); events.emit('player:step', wet);
+      if (audibleSteps && !player.bicycle && !player.vehicle) sound.step(wet);
+      events.emit('player:step', wet);
     }
   }
 
