@@ -174,7 +174,61 @@ export function acrobaticPose(parts, model, route) {
   const t = route.phase,
     move = route.move,
     side = route.side;
+  const footSide = route.plant === -1 ? -1 : 1;
+  const flair = (route.flair || 0) * Math.sin(t * pi);
   const weight = ease(t / 0.18) * ease((1 - t) / 0.19);
+  if (move === 'wallrise') {
+    // Present the right sole to the wall, then open the knee as the hips
+    // travel up. Counter-drive the free knee before pulling into a tuck.
+    const plant = ease((t - 0.065) / 0.145);
+    const launch = ease((t - 0.32) / 0.13);
+    const spin = 2 * pi * ease((t - 0.36) / 0.56);
+    const tuck = Math.sin(spin / 2) ** 2;
+    const load = ease((t - 0.19) / 0.12) * (1 - launch);
+    const pelvis = parts.Pelvis;
+    pelvis.position.y = mix(pelvis.position.y, 0.87 - 0.083 * load, weight);
+    pelvis.rotation.set(-spin, pelvis.rotation.y * (1 - weight), 0, 'YXZ');
+    pose('Spine', -0.27 * plant * (1 - launch) + 0.59 * tuck);
+    pose('Skull', -0.26 * (1 - launch) + 0.46 * tuck);
+    // The ankle follows the inverse of the rising path through contact.
+    const drop = 1.58 * Math.sin(pi * Math.min(0.376, Math.max(0.21, t))) ** 2 - 0.76 - 0.083 * load;
+    const bend = Math.acos(Math.max(-1, Math.min(1,
+      (drop * drop + 0.335 ** 2 - 0.43 ** 2 - 0.421 ** 2) / (2 * 0.43 * 0.421))));
+    const angle = -Math.atan2(0.335, drop) - Math.atan2(0.421 * Math.sin(bend), 0.43 + 0.421 * Math.cos(bend));
+    const drive = ease((t - 0.21) / 0.18);
+    for (const l of ['L','R']) {
+      const s = l === 'R' ? 1 : -1;
+      const lead = s === footSide;
+      const hip = lead ? mix(-0.75, angle, plant) : 0.27 - 2.02 * drive;
+      const knee = lead ? mix(1.08, bend, plant) : 1.16 + 0.61 * drive;
+      pose(l+'Hip', mix(hip, -0.25 - 1.91 * tuck + 0.13 * s, launch), 0.115 * s);
+      pose(l+'Knee', mix(knee, 0.34 + 1.94 * tuck, launch));
+      pose(l+'Ankle', lead ? mix(-0.18, -pi / 2 - angle - bend, plant * (1 - launch)) : 0.08);
+      pose(l+'Shoulder', mix(s * footSide * 0.98 - 0.51, -2.83 + 2.17 * tuck, drive), s * (0.42 - 0.19 * tuck));
+      pose(l+'Elbow', -0.32 - 0.83 * tuck - 0.49 * (1-drive));
+    }
+    return;
+  }
+  if (move === 'wallcrest' && route.slowClimb) {
+    // Alternating handholds, then one bent knee over the lip. Keep a
+    // three-point stance through the weight transfer to the leading foot.
+    const pull = ease((t - 0.40) / 0.27);
+    const crest = ease((t - 0.47) / 0.26) * ease((1 - t) / 0.22);
+    parts.Pelvis.position.y = mix(parts.Pelvis.position.y, 0.82 - 0.4 * crest, weight);
+    pose('Spine', 0.16 + 0.89 * crest, 0.09 * Math.sin(6*pi*t)*(1-pull));
+    pose('Skull', -0.41 - 0.38 * crest);
+    for (const l of ['L','R']) {
+      const s = l === 'L' ? -1 : 1;
+      const step = s * footSide * Math.sin(6 * pi * t);
+      const hand = s * footSide * Math.sin(6 * pi * t + 0.58);
+      pose(l+'Shoulder', mix(-2.32 - 0.58 * hand, -1.43, pull), 0.33*s);
+      pose(l+'Elbow', mix(-0.69 + 0.55 * hand, -0.23, pull) - 0.56 * Math.sin(pi * pull));
+      pose(l+'Hip', mix(-0.99 + 0.71 * step, -1.22 - s * footSide * 0.83, pull), 0.19*s);
+      pose(l+'Knee', mix(1.26 - 0.75 * step, 1.47 + 0.48 * s * footSide, pull));
+      pose(l+'Ankle', -0.36);
+    }
+    return;
+  }
   if (move === 'wallcrest') {
     // Two high steps, reach over the lip, then fold forward as the elbows
     // straighten and the leading foot takes the weight on the roof.
@@ -207,11 +261,10 @@ export function acrobaticPose(parts, model, route) {
     }
     return;
   }
-  const wrap = move === 'wallrise',
-    spring = move === 'handspring';
+  const spring = move === 'handspring';
   const step = move === 'dash' || move === 'wallrun';
-  const running = step ? 1 : wrap ? 1 - ease((t - 0.22) / 0.18) : 0;
-  const twist = 2 * pi * ease((t - (wrap ? 0.32 : 0.09)) / (wrap ? 0.6 : 0.82));
+  const running = step ? 1 : 0;
+  const twist = 2 * pi * ease((t - 0.09) / 0.82);
   const tuck = Math.sin(twist / 2) ** 2;
   const tilt = step
     ? move === 'wallrun'
@@ -238,6 +291,13 @@ export function acrobaticPose(parts, model, route) {
   );
   function pose(bone, x, z = 0) {
     const r = parts[bone].rotation;
+    if (bone.endsWith('Shoulder')) {
+      const s = bone[0] === 'R' ? 1 : -1;
+      z += 0.105 * s * flair;
+      x += s * 0.17 * flair;
+    } else if (bone.endsWith('Elbow')) x -= 0.13 * flair;
+    else if (bone === 'Spine') z += 0.062 * flair;
+    else if (bone === 'Skull') z -= 0.039 * flair;
     r.set(mix(r.x, x, weight), r.y * (1 - weight), mix(r.z, z, weight));
   }
   pose('Spine', step ? 0.29 : spring ? 0.1 : 0.52 * tuck);
