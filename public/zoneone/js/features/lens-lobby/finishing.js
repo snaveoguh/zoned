@@ -26,6 +26,7 @@ export function finishing(i, tools) {
   const chest = 'Spine',
     dye = [0x353453, 0xead8b8, 0x342932, 0x292636][i];
   function panel(b, c, ...p) {
+    if (p.length === 3) return tools.triangle(b, c, ...p);
     const g = new T.BufferGeometry(),
       ix = [];
     g.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3));

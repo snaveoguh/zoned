@@ -118,13 +118,18 @@ async function studio() {
         -0.16 * swing - 0.15 * pose,
         0.03 * Math.cos(t + i),
       );
+      // Lower the hips as the legs separate. A fixed standing height would
+      // overextend the knee and lift the planted shoe at both stride limits.
+      const reach = cycle(phase, 0)[0] * 0.281 * move;
+      const drop = Math.sqrt(0.84 ** 2 - reach ** 2);
+      b.Pelvis.position.y = 0.071 + drop;
       for (const s of [-1, 1]) {
         const k = s > 0 ? 'R' : 'L';
         const [travel, lift] = cycle(phase + (s < 0 ? Math.PI : 0), 0);
         const { hip, knee } = solveLeg(
-          0.843 - 0.058 * lift * move,
+          drop - 0.058 * lift * move,
           0,
-          0.31 * travel * move + 0.078 * pose * s,
+          0.281 * travel * move + 0.078 * pose * s,
         );
         b[k + 'Hip'].rotation.set(hip, 0, s * (0.031 + 0.074 * pose));
         b[k + 'Knee'].rotation.x = knee;

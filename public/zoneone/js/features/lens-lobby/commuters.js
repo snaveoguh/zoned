@@ -123,7 +123,28 @@ export function tailor(worker, keep, id, material, outfit) {
     attach(joint, g, c);
   }
   if (!outfit) {
-    const tools = { attach, oval, box, cut };
+    // Fold faces share the final skinned buffers. Avoid allocating thousands
+    // of disposable Three geometries when a group enters the scene.
+    const ab = new T.Vector3(),
+      ac = new T.Vector3(),
+      origin = new T.Vector3();
+    function triangle(joint, tint, a, b, c) {
+      const index = vertices.length / 3;
+      origin.fromArray(a);
+      ab.fromArray(b)
+        .sub(origin)
+        .cross(ac.fromArray(c).sub(origin))
+        .normalize();
+      color.set(tint);
+      vertices.push(...a, ...b, ...c);
+      for (let n = 0; n < 3; n++) {
+        normals.push(ab.x, ab.y, ab.z);
+        tones.push(color.r, color.g, color.b);
+        binding.push(joints[joint], 0, 0, 0);
+      }
+      indices.push(index, index + 1, index + 2);
+    }
+    const tools = { attach, oval, box, cut, triangle };
     streetLook(id % 4, tools);
     finishing(id % 4, tools);
   } else {
