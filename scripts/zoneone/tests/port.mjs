@@ -124,3 +124,28 @@ test('eastbound and westbound lanes meet the Fold at grade with clear headroom',
   removeSpan();
   removeQuay();
 });
+
+test('coastal Fold preserves each half of both road mouths and unloads inland parcels', async () => {
+  const { streets } =
+    await import('../../../public/zoneone/js/features/wilds/streets.js');
+  const city = streets({ scene: new T.Scene(), layers: { EXTERIOR: 2 } });
+  const ray = new T.Raycaster();
+  ray.layers.set(2);
+  ray.ray.direction.set(0, -1, 0);
+  for (const row of [-2, 13]) {
+    city.step(0, row, 0, true);
+    city.root.updateMatrixWorld();
+    assert.ok([...city.tiles.values()].every((t) => t.x >= 0));
+    for (const side of [-1, 1]) {
+      const tile = city.tiles.get('0,' + (row + (side < 0 ? -1 : 0)));
+      for (const x of [-2.5, 2.5]) {
+        ray.ray.origin.set(x, 1, side * 7);
+        const [hit] = ray.intersectObject(tile.group);
+        assert.ok(hit && Math.abs(hit.point.y) < 0.001);
+      }
+    }
+  }
+  city.step(0, 13, 0, false);
+  assert.equal(city.tiles.size, 81);
+  city.dispose();
+});

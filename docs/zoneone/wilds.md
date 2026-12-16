@@ -1,5 +1,18 @@
 # The Fold
 
+### Coastal road
+
+Following the eastern causeway drives directly into the Fold. Continue east
+to Night Swim or follow the coast south to the Salt Quay bridge. The active
+tile window uses a fixed world origin at (1180, 3, 182) and streams in
+before either junction, without moving the player or camera. Only the
+landward parcels are generated, with a separate seaward lane joining the
+bridge mouths. Park to walk from the Fold to the port and back. The railway
+is optional. The L return shortcut and transfer rings are disabled on this
+route. The port tests check deck headroom and pavement across both mouths.
+
+### Standalone visits and previews
+
 Look for a turquoise ring at the far end of the first right turn off the crossing. The ring at the 32 m mark in Salt Quay leads to [Night Swim](night.md). Use E on foot. L returns to the entrance on foot, even if you lost the ring. B summons the hoverboard, N switches to the skateboard. The preview shortcut is `?gi=fast&wake=0&tour=wilds&save=0`.
 
 The north-south line at x = 0 connects the side streets. The port is at block zero. Every third block north connects to the next market quarter. Existing patrol progress determines which return rings open. A save during a visit resumes in Salt Quay. Finding the centre of a floating landmark adds an echo for this visit to the game. Echoes award no money.

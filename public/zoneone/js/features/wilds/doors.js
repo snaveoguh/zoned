@@ -105,14 +105,15 @@ export function doors(ctx, root) {
     signs.setMatrixAt(signs.count++, stamp.matrix);
   }
 
-  let lastX, lastZ;
-  function update(cx, cz) {
-    if (cx === lastX && cz === lastZ) return;
+  let lastX, lastZ, coastal;
+  function update(cx, cz, connected = false) {
+    if (cx === lastX && cz === lastZ && connected === coastal) return;
+    coastal = connected;
     lastX = cx;
     lastZ = cz;
     screens?.reset();
     frame.count = signs.count = faces.length = 0;
-    for (let i = cx - 1; i <= cx + 1; i++)
+    for (let i = connected ? Math.max(0, cx - 1) : cx - 1; i <= cx + 1; i++)
       for (let j = cz - 1; j <= cz + 1; j++) {
         const { kind, plots } = parcel(i, j);
         plots.forEach((plot, index) => {

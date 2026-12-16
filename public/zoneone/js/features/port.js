@@ -220,7 +220,7 @@ registerSystem({
       if (p.swimming)
         return portCoords(p.pos).lateral >= -13.6 ? 'CLIMB ONTO QUAY' : null;
       if (!p.grounded) return null;
-      if (p.pos.distanceToSquared(home) < 12.25)
+      if (!state.driving?.network && p.pos.distanceToSquared(home) < 12.25)
         return 'WATER TAXI · HOLLOWAY HEIGHTS';
       // Board at the marked train doors even when a passer-by walks past.
       if (ctx.systems.get('railway')?.prompt?.()) return null;
@@ -233,7 +233,11 @@ registerSystem({
       if (p.swimming) {
         const { s } = portCoords(p.pos);
         place(portPoint(s, -8.2), p.yaw, p.pitch);
-      } else if (p.pos.distanceToSquared(home) < 12.25) leave(true);
+      } else if (
+        !state.driving?.network &&
+        p.pos.distanceToSquared(home) < 12.25
+      )
+        leave(true);
       else return boat.interact() || people.interact();
       return true;
     };

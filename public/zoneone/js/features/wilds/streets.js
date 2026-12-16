@@ -214,7 +214,7 @@ export function streets(ctx) {
   });
   const dummy = new T.Object3D(),
     color = new T.Color();
-  function tile(x, z, near) {
+  function tile(x, z, near, connected) {
     const { kind, plots, seed, forest, village } = parcel(x, z),
       tone = tints[kind],
       hot = tone.map((v) => v * 3.8);
@@ -274,6 +274,49 @@ export function streets(ctx) {
       36,
       tone.map((v) => 0.034 + 0.055 * v),
     );
+    // The western edge runs down the middle of the coastal road. Supply
+    // its sea-facing half between the two bridge mouths, including the
+    // negative-Z halves of both junctions.
+    if (connected && x === 0) {
+      const gap = (row) =>
+        row === -2
+          ? 4.2
+          : row === 13
+            ? 370 * Math.sin((6 * Math.PI) / 1152)
+            : 0;
+      const a = gap(z),
+        b = size - gap(z + 1);
+      add(
+        'box',
+        -2.9,
+        -0.52,
+        (a + b) / 2,
+        5.8,
+        1.04,
+        b - a,
+        [0.054, 0.067, 0.071],
+      );
+      add(
+        'box',
+        -5.59,
+        0.18,
+        (a + b) / 2,
+        0.39,
+        0.36,
+        b - a,
+        [0.17, 0.19, 0.21],
+      );
+      add(
+        'box',
+        -5.58,
+        0.38,
+        (a + b) / 2,
+        0.09,
+        0.04,
+        b - a,
+        [0.19, 1.4, 0.92],
+      );
+    }
     const buildings = plots.map((_, i) => buildingAt(x, z, i, kind));
     const frontage = x >= 11 && x <= 13 && (z === -2 || z === -3);
     plots.forEach((plot, i) => {
@@ -343,11 +386,21 @@ export function streets(ctx) {
     });
     t.group.removeFromParent();
   }
-  let last = '';
+  let last = '',
+    coastal = false;
   return {
     root,
     tiles,
-    step(x, z, time) {
+    step(x, z, time, connected = false) {
+      if (coastal !== connected) {
+        coastal = connected;
+        last = '';
+        for (const [key, t] of tiles)
+          if (t.x <= 0) {
+            drop(t);
+            tiles.delete(key);
+          }
+      }
       mat.uniforms.clock.value = time;
       const id = x + ',' + z;
       if (id === last) return;
@@ -357,14 +410,14 @@ export function streets(ctx) {
           drop(t);
           tiles.delete(key);
         }
-      for (let i = x - 4; i <= x + 4; i++)
+      for (let i = connected ? Math.max(0, x - 4) : x - 4; i <= x + 4; i++)
         for (let j = z - 4; j <= z + 4; j++) {
           const key = i + ',' + j;
           const near = Math.max(Math.abs(i - x), Math.abs(j - z)) <= 1;
           const existing = tiles.get(key);
           if (!existing || (existing.near !== near && !existing.village)) {
             if (existing) drop(existing);
-            tiles.set(key, { ...tile(i, j, near), x: i, z: j });
+            tiles.set(key, { ...tile(i, j, near, connected), x: i, z: j });
           }
           tiles.get(key).group.position.set((i - x) * size, 0, (j - z) * size);
         }

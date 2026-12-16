@@ -1,3 +1,4 @@
+import { roads } from './towns/roads.js';
 import { pursuit } from './wilds/pursuit.js';
 import { nightBlock } from './night/block.js';
 import { skytraffic } from './wilds/skytraffic.js';
@@ -52,7 +53,12 @@ registerSystem({
       portPoint(32, 5),
       ...quarters.map((q) => point(q + 24, -28)),
     ];
-    const origin = new T.Vector3(5100, 3, 5100);
+    const legacy = new T.Vector3(5100, 3, 5100);
+    const coast = new T.Vector3(1180, 3, 182);
+    let origin = legacy,
+      network = null,
+      signs;
+    const floor = () => 3 + w.deck;
     const gatesRoot = new T.Group();
     scene.add(gatesRoot);
     const hoop = new T.TorusGeometry(1.65, 0.046, 8, 48),
@@ -106,17 +112,62 @@ registerSystem({
         ?.position.copy(pt)
         .add(new T.Vector3(0.65, 0, 0.22));
     }
-    function enter(i) {
-      if (!state.port.inside) port().enter();
-      landing = i;
-      ground = p.portGround;
-      p.portGround = () => 3 + w.deck;
-      state.port.group.visible = false;
-      w.inside = true;
+    function build() {
       city ??= streets(ctx);
       entries ??= doors(ctx, city.root);
       crowd ??= pedestrians(ctx, city.root);
       traffic ??= skytraffic(ctx, city.root);
+    }
+    function stream(a, b, time, connected) {
+      city.root.position.copy(origin);
+      city.root.position.x += (a - ox) * size;
+      city.root.position.z += (b - oz) * size;
+      city.step(a, b, time, connected);
+      if (connected) {
+        signs ??= roads(ctx, city.root);
+        signs.update(a, b, time);
+      }
+    }
+    // A continuous drive changes the active ground and the tile window
+    // only. Player, camera, followers and velocity retain world coordinates.
+    function connect(next) {
+      if (next === network) return;
+      if (network === 'fold') {
+        night?.reset();
+        climb.reset();
+        w.inside = false;
+        if (p.portGround === floor) p.portGround = ground;
+      }
+      const nextCoastal = next === 'fold' || next === 'quay';
+      if (!nextCoastal && (network === 'quay' || network === 'fold'))
+        port().road(false);
+      if (nextCoastal) port().road(true);
+      network = next;
+      if (!next) {
+        origin = legacy;
+        signs?.dispose();
+        signs = null;
+        port().approach(false);
+        return;
+      }
+      ox = oz = 0;
+      origin = coast;
+      activeId = null;
+      if (next === 'fold') {
+        build();
+        ground = p.portGround;
+        p.portGround = floor;
+        w.inside = true;
+      }
+    }
+    function enter(i) {
+      if (!state.port.inside) port().enter();
+      landing = i;
+      ground = p.portGround;
+      p.portGround = floor;
+      state.port.group.visible = false;
+      w.inside = true;
+      build();
       city.root.visible = true;
       ox = 0;
       oz = -i * 3;
@@ -144,15 +195,26 @@ registerSystem({
     }
     // The railway lands on an open parcel, respecting the floating origin.
     this.arriveByRail = (stop) => {
+      if (network) {
+        connect('fold');
+        warp(
+          coast
+            .clone()
+            .add(new T.Vector3(stop.x * size + 18, 0, stop.z * size + 30)),
+          0,
+        );
+        this.update(ctx, 0, ctx.time);
+        return;
+      }
       enter(0);
       ox = stop.x;
       oz = stop.z;
       warp(origin.clone().add(new T.Vector3(18, 0, 30)), 0);
       this.update(ctx, 0, ctx.time);
     };
-    this.departByRail = () => leave(0);
+    this.departByRail = () => (network ? connect('quay') : leave(0));
     function near() {
-      if (!stand()) return -1;
+      if (network || !stand()) return -1;
       return markers.findIndex(
         (m) => m.visible && m.position.distanceToSquared(p.pos) < 12,
       );
@@ -205,6 +267,7 @@ registerSystem({
     this.onKey = (_, e) => {
       if (!w.inside || e.code !== 'KeyL' || e.repeat) return false;
       if (w.interior) state.premises.exit();
+      else if (network) return false;
       else if (stand()) leave(landing);
       else ctx.hud.toast('RETURN ON FOOT', 1300);
       return true;
@@ -256,14 +319,55 @@ registerSystem({
           ctx.hud.toast('THE SOUNDINGS · E AT THE LADDER · W TO CLIMB', 3900);
         }
       }
+      let mode = state.driving?.network;
+      // When parked, the car retains its own address. Follow the pedestrian
+      // across the shared walkway in either direction, including on return.
+      if (
+        (mode === 'fold' || mode === 'quay') &&
+        !state.driving.active &&
+        (network === 'fold' || network === 'quay')
+      ) {
+        mode = network;
+        if (
+          !w.interior &&
+          !state.port.riding &&
+          !state.railway?.riding &&
+          Math.abs(p.pos.z - 650) < 5.73 &&
+          Math.abs(p.pos.x - coast.x) < 8
+        ) {
+          mode = p.pos.x < coast.x ? 'quay' : 'fold';
+        }
+      }
+      connect(['fold', 'east', 'quay'].includes(mode) ? mode : null);
+      const connected = network === 'fold';
+      if (network)
+        port().approach(
+          !w.interior &&
+            (network === 'quay' ||
+              (connected &&
+                Math.hypot(p.pos.x - coast.x, p.pos.z - 650) < 175)),
+        );
       if (w.interior || !w.inside) patrol.update(dt, time);
-      gatesRoot.visible = !w.interior;
+      gatesRoot.visible = !network && !w.interior;
       if (city) city.root.visible = w.inside && !w.interior;
       if (w.interior) {
         night?.reset();
         return;
       }
       if (!w.inside) {
+        if (network) {
+          if (
+            Math.hypot(
+              p.pos.x - coast.x,
+              p.pos.z - (network === 'east' ? 110 : 650),
+            ) < 155
+          ) {
+            build();
+            city.root.visible = true;
+            stream(0, Math.floor((p.pos.z - coast.z) / size), time, true);
+          }
+          return;
+        }
         markers.forEach((m, i) => {
           m.visible = i ? !state.port?.inside : !!state.port?.inside;
           m.position.copy(endpoints[i]);
@@ -274,9 +378,9 @@ registerSystem({
       local.copy(p.pos).sub(origin);
       const dx = Math.floor(local.x / size),
         dz = Math.floor(local.z / size);
-      x = ox + dx;
+      x = connected ? Math.max(0, dx) : ox + dx;
       z = oz + dz;
-      if (Math.abs(dx) > 10 || Math.abs(dz) > 10) {
+      if (!connected && (Math.abs(dx) > 10 || Math.abs(dz) > 10)) {
         const shift = new T.Vector3(dx * size, 0, dz * size);
         p.pos.sub(shift);
         p.cam.position.sub(shift);
@@ -284,10 +388,7 @@ registerSystem({
         ox = x;
         oz = z;
       }
-      city.root.position.copy(origin);
-      city.root.position.x += (x - ox) * size;
-      city.root.position.z += (z - oz) * size;
-      city.step(x, z, time);
+      stream(x, z, time, connected);
       markers.forEach((m, i) => {
         m.position.copy(origin);
         m.position.y += 1.75;
@@ -323,7 +424,9 @@ registerSystem({
         if (w.parcel.village) folk.update(dt, time);
       }
       if (village) village.root.visible = close;
-      if (!w.climbing && !w.deck) collide(local, forest || tile.plots);
+      if (!w.climbing && !w.deck && !(connected && p.vehicle))
+        collide(local, forest || tile.plots);
+      if (connected && !p.vehicle && x === 0) local.x = Math.max(-5.1, local.x);
       climb.constrain(local);
       local.add(city.root.position).sub(p.pos);
       p.pos.add(local);
@@ -364,14 +467,15 @@ registerSystem({
         night.dispose();
         night = null;
       }
-      entries.update(x, z);
-      crowd.update(x, z, dt, time);
+      entries.update(x, z, connected);
+      crowd.update(x, z, dt, time, connected);
       traffic.update(x, z, dt, time);
       night?.update(time);
       patrol.update(dt, time);
       w.loaded = city.tiles.size;
     };
     const clear = () => {
+      if (network) connect(null);
       if (w.inside) {
         city.root.visible = false;
         night?.reset();
@@ -396,6 +500,7 @@ registerSystem({
       entries?.dispose();
       crowd?.dispose();
       traffic?.dispose();
+      signs?.dispose();
       city?.dispose();
       gatesRoot.removeFromParent();
       hoop.dispose();

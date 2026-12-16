@@ -325,7 +325,7 @@ export function pedestrians(ctx, root) {
     base.rotation.set(0, a.heading, 0, 'YXZ');
     draw(a, time, a.distance);
   }
-  function update(x, z, dt, time) {
+  function update(x, z, dt, time, connected = false) {
     if (x >= 10 && x <= 14 && z >= -4 && z <= -1) {
       closePeople ??= walkers(ctx, root);
       closePeople.begin();
@@ -343,7 +343,7 @@ export function pedestrians(ctx, root) {
     for (const m of batches) m.count = 0;
     for (const [key, b] of blocks)
       if (Math.abs(b.i - x) > 2 || Math.abs(b.j - z) > 2) blocks.delete(key);
-    for (let i = x - 2; i <= x + 2; i++)
+    for (let i = connected ? Math.max(0, x - 2) : x - 2; i <= x + 2; i++)
       for (let j = z - 2; j <= z + 2; j++) {
         const key = i + ',' + j;
         if (!blocks.has(key)) blocks.set(key, { i, j, list: locals(i, j) });
