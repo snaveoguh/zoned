@@ -1,3 +1,4 @@
+import { accessDistance } from './outback/clearance.js';
 import {glassworks} from './city/glassworks.js';
 import { CEIL, FLAT, ROOF_HOLES } from '../build.js';
 import { aperture, portalVisible } from './city/portals.js';
@@ -162,8 +163,12 @@ function populate(ctx, root, night) {
     m.name = name;
     root.add(m);
   }
-  const district = estate().filter(([x,z,w,d,h]) =>
-    x>0 || h<37 || Math.abs((x+.3)*.346 + (z-7)*.938) > .5*(w*.346+d*.938)+39);
+  // Reserve the full span, including its leaning pylons and chase camera.
+  const district = estate().filter(([x, z, w, d, h]) => {
+    if (x <= 0 && h >= 37 && Math.abs((x + .3)*.346 + (z - 7)*.938) <= .5*(w*.346 + d*.938) + 39)
+      return false;
+    return accessDistance(x, z) > Math.hypot(w, d) * 0.5 + 14;
+  });
   works(root, district, night, clock);
   district.forEach(([x, z, w, d, h], i) => {
     add(blocks, x, h / 2, z, w, h, d);

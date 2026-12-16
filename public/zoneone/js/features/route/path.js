@@ -33,6 +33,7 @@ const { hills, height } = profile(
   length,
 );
 const joints = [
+  503, 540, // opening onto the Sun Gate viaduct
   ...hills.flatMap((h) => h.knots.map((k) => k[0])),
   ...quarters.flatMap((base) =>
     crossings.flatMap((c) => [base + c - 2.25, base + c + 2.25]),
@@ -268,6 +269,7 @@ export function buildPath(ctx, root) {
       districts[n],
     );
     for (const k of [-1, 1]) {
+      if (k < 0 && mid > 503 && mid < 540) continue;
       if (
         quarters.some((base) =>
           crossings.some((c) => Math.abs(mid - base - c) < 2.25),
@@ -318,6 +320,7 @@ export function buildPath(ctx, root) {
     box(iron, 0, -0.93, s, 7.85, 1.14, 2.9, dark);
     if (s > parkStart && s < parkEnd) continue;
     const k = s % 96 < 48 ? 1 : -1;
+    if (k < 0 && s > 503 && s < 540) continue;
     if ((k < 0 ? shopCentres : depots).some((c) => Math.abs(c - s) < 2))
       continue;
     box(iron, k * 3.94, 2.07, s, 0.16, 4.17, 0.16, paint[n]);
