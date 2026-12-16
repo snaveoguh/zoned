@@ -3,6 +3,7 @@ import {climbPose} from './lens-lobby/limits.js';
 // A skinned maintenance worker, driven by the existing motor and camera.
 import { sprintPose } from './player/sprint.js';
 import { tumble } from './player/tumble.js';
+import { fitRunner, mantle } from './player/mantle.js';
 import { drape } from './player/drape.js';
 import { comboPose } from './player/combo.js';
 import { acrobaticPose } from './parkour/acrobatics.js';
@@ -26,7 +27,7 @@ function worn(ctx, canvas, hideChest) {
   );
   const patch = m.onBeforeCompile;
   m.customProgramCacheKey = () =>
-    canvas ? 'worker-cloth-reverse3' : 'worker-skin-sky1';
+    canvas ? 'worker-cloth-jet4' : 'worker-skin-sky1';
   m.onBeforeCompile = (sh) => {
     patch(sh);
     sh.vertexShader =
@@ -65,6 +66,12 @@ function worn(ctx, canvas, hideChest) {
 #include <color_fragment>
  if (!gl_FrontFacing && runnerTorso>.99 && restP.y<.99) diffuseColor.rgb=vec3(.39,.008,.024);
  float worn=vnoise(restP.xy*12.+restP.z*7.)*.5+vnoise(restP.yz*33.+restP.x*12.)*.35+vnoise(restP.xy*131.)*.15;
+ // Asymmetric stepped racing slash around the outer left leg.
+ if (runnerTorso < .01 && restP.x<-.07 && restP.y>.21 && restP.y<.72){
+   float cut = restP.y+.44*restP.x+.26*restP.z;
+   float bar = step(.33,cut)*step(cut,.395)+step(.417,cut)*step(cut,.432);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.089,.014),bar*.94);
+ }
  float thread=sin(restP.y*1140.)*sin((restP.x+restP.z)*920.);
  diffuseColor.rgb*=.59+.78*worn+.09*thread;
  diffuseColor.rgb+=vec3(.08,.061,.037)*smoothstep(.68,.9,worn);
@@ -106,6 +113,7 @@ registerSystem({
       pet = 0,
       model,
       fabric,
+      pennants,
       parts;
     const off = [
       ctx.events.on('thirst:drank', () => (drink = 2.6)),
@@ -139,6 +147,8 @@ registerSystem({
           o.material.dispose();
           o.material = o.name === 'Canvas' ? cloth : skin;
         });
+        fitRunner(parts);
+        pennants = mantle(ctx, parts);
         fabric = drape(parts.Canvas);
         model = scene;
         model.name = 'Worker';
@@ -224,6 +234,7 @@ registerSystem({
       const fp = p.mode === 'fp' && p.viewPan === 1;
       parts.Face.visible = !fp;
       hideChest.value = Number(fp);
+      pennants(time, dt, p, fp);
       fabric.update(time,dt,forward * p.speed, lateral * p.speed, p.vel.y);
       if (p.skate) {
         state.action = 'skate';
