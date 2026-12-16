@@ -1,18 +1,17 @@
-import { frame, lap, edge } from './driving/orbit.js';
+import { endlessFrame as frame, lap, edge } from './driving/orbit.js';
 import { span, nextExit, landing, flow, follow } from './driving/junctions.js';
 import { skyway } from './driving/skyway.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
-import {
-  point,
-  grade,
-  coords,
-  gates,
-  length,
-  width,
-  quarters,
-} from './route/path.js';
+import { point, coords, gates, length, width, quarters } from './route/path.js';
+import { suspension } from './driving/suspension.js';
 import { advance } from './driving/drive.js';
+// Fine expansion joints are bounded by the wheel's available travel.
+const roadHeight = (s, x) => point(s, x).y + 0.004 * Math.sin(11 * s + x);
+const haloHeight = (s, x) =>
+  frame(s, x).y +
+  0.013 * Math.cos(0.31 * s + x * 0.4) +
+  0.018 * Math.pow(Math.max(0, Math.cos((s * Math.PI) / 15)), 72);
 const axis = point(1).sub(point(0));
 const roadYaw = Math.atan2(axis.x, axis.z);
 const clamp = T.MathUtils.clamp;
@@ -50,6 +49,7 @@ registerSystem({
     const { player: p, scene, camera, hud, state } = ctx;
     const status = (state.driving = {
       active: false,
+      airborne: false,
       speed: 0,
       highway: false,
       metres: 0,
@@ -89,6 +89,7 @@ registerSystem({
       }
       return -1;
     };
+    const chassis = suspension();
     const delays = new Map();
     let elapsed = 0,
       launch = 0,
@@ -141,11 +142,12 @@ registerSystem({
         delete status.returnPoint;
       }
       if (status.active) {
-        status.active = false;
+        status.airborne = status.active = false;
         delete p.vehicle;
         p.vel.set(0, 0, 0);
         p.speed = status.speed = 0;
         car.steer = car.slip = car.speed = 0;
+        chassis.reset();
         p.lastMode = p.mode;
         p.viewPan = 1;
         if (!reset) {
@@ -226,22 +228,24 @@ registerSystem({
       forward.set(Math.sin(yaw), 0, Math.cos(yaw));
       p.vel.copy(forward).multiplyScalar(car.speed);
       p.speed = status.speed = Math.abs(car.speed);
-      p.grounded = true;
+      const body = chassis.update(car, yaw, dt, ring ? haloHeight : roadHeight);
+      status.airborne = body.airborne;
+      p.grounded = !body.airborne;
       mesh.position.copy(p.pos);
-      mesh.rotation.set(
-        (ring
-          ? ring.pitch * Math.cos(car.yaw)
-          : grade(car.s, car.x, Math.cos(car.yaw), Math.sin(car.yaw), 1.14)) -
-          0.012 * Number(!!input.brake),
-        yaw,
-        car.slip * 0.17,
-        'YXZ',
-      );
+      mesh.position.y = body.y;
+      mesh.rotation.set(body.pitch, yaw, body.bank, 'YXZ');
+      // The contact shadow and lamp pool remain on the road as the body rises.
+      const pool = mesh.getObjectByName('Contact pool');
+      pool.position.y = 0.014 + p.pos.y - body.y;
+      pool.rotation.x = -Math.atan(car.grade) - body.pitch;
+      pool.rotation.z = -body.bank;
       const u = mesh.material.uniforms;
+      u.travel.value.fromArray(body.wheels);
       u.spin.value = car.roll;
       u.steer.value = car.steer;
       u.brake.value = Number(!!(input.brake || input.gas < 0));
-      rideYaw = ease(rideYaw, yaw, 7.8, dt);
+      const lag = Math.atan2(Math.sin(rideYaw - yaw), Math.cos(rideYaw - yaw));
+      rideYaw = yaw + clamp(lag, -0.44, 0.44) * Math.exp(-8.4 * dt);
       view = reduced
         ? Number(p.mode === 'tp')
         : ease(view, Number(p.mode === 'tp'), 9, dt);
@@ -250,13 +254,24 @@ registerSystem({
         ? 0
         : (1 - T.MathUtils.smoothstep(unpack, 0, 1)) * 0.51;
       const angle = rideYaw + sweep;
-      const distance = 1.27 - view * (6.2 + Math.min(1, p.speed / 34));
+      const pull = reduced ? 0 : body.acceleration * 0.022;
+      const distance =
+        1.27 - view * (6.2 + Math.min(1.65, p.speed / 36) + pull);
       eye.copy(p.pos);
-      eye.y += 1.18 + view * 1.36;
+      const pitch = reduced ? -Math.atan(car.grade) : body.cameraPitch;
+      const elevation = reduced
+        ? p.pos.y
+        : T.MathUtils.lerp(body.y, body.cameraY, view);
+      eye.y = elevation + 1.18 + view * 1.36 - distance * Math.sin(pitch);
       eye.x += Math.sin(angle) * distance;
       eye.z += Math.cos(angle) * distance;
       target.copy(p.pos).addScaledVector(forward, 4.5 + view * 0.7);
-      target.y += 0.82 - Math.sin(mesh.rotation.x) * (3.6 - view);
+      target.y = elevation + 0.82 - Math.sin(pitch) * (4.5 + view * 0.7);
+      if (ring && view > 0) {
+        const ahead = frame(car.s + 24, car.x);
+        target.x += view * 0.08 * (ahead.x - p.pos.x - 24 * Math.sin(ring.yaw));
+        target.z += view * 0.08 * (ahead.z - p.pos.z - 24 * Math.cos(ring.yaw));
+      }
       // Retract before the camera swings through a building on a tight turn.
       if (distance < 0 && !ring) {
         const focus = eye.clone().set(p.pos.x, eye.y, p.pos.z);
@@ -272,6 +287,7 @@ registerSystem({
       }
       camera.position.copy(eye);
       camera.lookAt(target);
+      if (!reduced) camera.rotateZ(-body.bank * (0.3 - 0.18 * view));
       dash.textContent =
         Math.round(status.speed * 3.6) +
         (ring
@@ -330,7 +346,7 @@ registerSystem({
       if (e.code !== 'KeyT' || e.repeat || !ctx.run.active || !p.enabled)
         return false;
       if (status.active) {
-        if (status.speed > 1.3)
+        if (car.airborne || status.speed > 1.3)
           hud.toast('Brake with Space before getting out', 1500);
         else leave();
         return true;
