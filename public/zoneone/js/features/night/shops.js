@@ -36,7 +36,7 @@ for (const side of [-1, 1]) {
         ];
   for (const [start, end, x] of rows) bays.push({ start, end, x, side });
 }
-const names = [
+export const names = [
   'DUST CLUB',
   'BLUE TIDE',
   'SALT RADIO',

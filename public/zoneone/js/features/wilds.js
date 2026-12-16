@@ -1,3 +1,4 @@
+import { nightBlock } from './night/block.js';
 import { skytraffic } from './wilds/skytraffic.js';
 import { pedestrians } from './wilds/pedestrians.js';
 import { doors } from './wilds/doors.js';
@@ -55,7 +56,7 @@ registerSystem({
       gatesRoot.add(m);
       return m;
     });
-    let entries, crowd, traffic;
+    let entries, crowd, traffic, night;
     let city,
       landing = 0,
       ground,
@@ -81,7 +82,7 @@ registerSystem({
       !w.deck &&
       !w.climbing &&
       stand() &&
-      entries?.near();
+      (night?.near() || entries?.near());
     function warp(pt, yaw) {
       p.pos.copy(pt);
       p.vel.set(0, 0, 0);
@@ -112,8 +113,17 @@ registerSystem({
       warp(origin.clone().add(new T.Vector3(1, 0, -3)), -0.39);
       ctx.hud.toast('THE FOLD · B HOVERBOARD · N SKATE · L RETURN', 3900);
     }
+    function nightArrival() {
+      ox = 11;
+      oz = -2;
+      p.mode = p.lastMode = 'fp';
+      warp(origin.clone().add(new T.Vector3(3.5, 0, 0.3)), -Math.PI / 2);
+      p.pitch = 0.035;
+      ctx.hud.toast('ZONE 5 · NIGHT SWIM · E shops · V view · L quay', 4000);
+    }
     function leave(i) {
       if (!w.inside) return;
+      night?.reset();
       climb.reset();
       w.inside = false;
       city.root.visible = false;
@@ -150,7 +160,7 @@ registerSystem({
         return w.inside && stand() && !w.deck && !w.climbing
           ? crowd.prompt()
           : null;
-      if (!w.inside) return 'ENTER THE FOLD';
+      if (!w.inside) return i ? 'ENTER THE FOLD' : 'NIGHT SWIM · THE FOLD';
       if (!i) return 'SALT QUAY';
       const paid = gates.filter((g) => quarters[i - 1] + 24 > g).length;
       return paid > (state.route?.paid || 0)
@@ -176,8 +186,10 @@ registerSystem({
         return (
           w.inside && stand() && !w.deck && !w.climbing && crowd.interact()
         );
-      if (!w.inside) enter(i);
-      else if (!this.prompt().startsWith('SEALED')) leave(i);
+      if (!w.inside) {
+        enter(i);
+        if (!i) nightArrival();
+      } else if (!this.prompt().startsWith('SEALED')) leave(i);
       return true;
     };
     this.onKey = (_, e) => {
@@ -188,7 +200,7 @@ registerSystem({
       return true;
     };
     let preview =
-      ['wilds', 'tree', 'building'].includes(ctx.params.get('tour')) &&
+      ['wilds', 'tree', 'building', 'night'].includes(ctx.params.get('tour')) &&
       ctx.params.get('save') === '0';
     const local = new T.Vector3();
     this.update = (_, dt, time) => {
@@ -196,6 +208,7 @@ registerSystem({
         preview = false;
         p.mode = p.lastMode = 'tp';
         enter(0);
+        if (ctx.params.get('tour') === 'night') nightArrival();
         if (ctx.params.get('tour') === 'building') {
           const id = Number(ctx.params.get('id'));
           const place =
@@ -235,7 +248,10 @@ registerSystem({
       }
       gatesRoot.visible = !w.interior;
       if (city) city.root.visible = w.inside && !w.interior;
-      if (w.interior) return;
+      if (w.interior) {
+        night?.reset();
+        return;
+      }
       if (!w.inside) {
         markers.forEach((m, i) => {
           m.visible = i ? !state.port?.inside : !!state.port?.inside;
@@ -321,14 +337,29 @@ registerSystem({
           : names[tile.kind];
       w.x = x;
       w.z = z;
+      if (x >= 8 && x <= 16 && z >= -5 && z <= 0) {
+        night ??= nightBlock(ctx, city.root);
+        night.place(x, z);
+        if (
+          x >= 11 &&
+          x <= 13 &&
+          Math.abs(p.pos.z - w.base.z + 36 * (z + 2)) < 6
+        )
+          w.name = 'Night Swim';
+      } else if (night) {
+        night.dispose();
+        night = null;
+      }
       entries.update(x, z);
       crowd.update(x, z, dt, time);
       traffic.update(x, z, dt, time);
+      night?.update(time);
       w.loaded = city.tiles.size;
     };
     const clear = () => {
       if (w.inside) {
         city.root.visible = false;
+        night?.reset();
         climb.reset();
         w.inside = false;
         if (state.port?.inside) p.portGround = ground;
@@ -343,6 +374,7 @@ registerSystem({
       clear();
       folk?.dispose();
       village?.dispose();
+      night?.dispose();
       entries?.dispose();
       crowd?.dispose();
       traffic?.dispose();

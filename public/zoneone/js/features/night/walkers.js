@@ -161,7 +161,7 @@ export function walkers(ctx, root) {
       used.fill(0);
       shadow.count = 0;
     },
-    draw(a, X, Z, heading, time) {
+    draw(a, X, Z, heading, time, floor = 0) {
       const style = a.profile.id % 4,
         list = pool[style];
       if (!list.length || shadow.count >= 14) return false;
@@ -177,7 +177,7 @@ export function walkers(ctx, root) {
       const person = list[index],
         { actor } = person;
       actor.visible = true;
-      actor.position.set(X, 0.035, Z);
+      actor.position.set(X, floor, Z);
       actor.rotation.y = heading;
       actor.scale.set(
         0.9 * a.profile.width,
@@ -187,7 +187,10 @@ export function walkers(ctx, root) {
       actor.material.uniforms.dye.value.setHex(a.profile.cloth);
       actor.material.uniforms.trim.value.setHex(a.profile.trim);
       pose(person, a, time);
-      shadow.setMatrixAt(shadow.count++, matrix.makeTranslation(X, 0.04, Z));
+      shadow.setMatrixAt(
+        shadow.count++,
+        matrix.makeTranslation(X, floor + 0.009, Z),
+      );
       shadow.instanceMatrix.needsUpdate = true;
       return true;
     },

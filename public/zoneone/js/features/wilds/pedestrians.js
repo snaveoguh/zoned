@@ -1,3 +1,4 @@
+import { walkers } from '../night/walkers.js';
 import * as T from 'three';
 import { character } from '../catalog/people.js';
 import { size, noise, parcel } from './plan.js';
@@ -293,9 +294,24 @@ export function pedestrians(ctx, root) {
     }
   }
   let nearest;
+  let closePeople;
+  const nearby = [];
+  function renderWalker(a, time) {
+    base.position.set(a.X, a.floor, a.Z);
+    base.rotation.y = a.heading;
+    draw(a, time, a.distance);
+  }
   function update(x, z, dt, time) {
+    if (x >= 10 && x <= 14 && z >= -4 && z <= -1) {
+      closePeople ??= walkers(ctx, root);
+      closePeople.begin();
+    } else if (closePeople) {
+      closePeople.dispose();
+      closePeople = null;
+    }
     const px = ctx.player.pos.x - root.position.x,
       pz = ctx.player.pos.z - root.position.z;
+    nearby.length = 0;
     let best = 2.55 ** 2;
     nearest = null;
     for (const m of batches) m.count = 0;
@@ -323,10 +339,22 @@ export function pedestrians(ctx, root) {
             (i - x) * size +
             size / 2 +
             (edge === 0 ? dx : edge === 1 ? -dz : edge === 2 ? -dx : dz);
-          const Z =
+          let Z =
             (j - z) * size +
             size / 2 +
             (edge === 0 ? dz : edge === 1 ? dx : edge === 2 ? -dz : -dx);
+          const distanceX = X + 36 * (x - 11),
+            cross = Z + 36 * (z + 2);
+          if (distanceX > 0 && distanceX < 108 && Math.abs(cross) < 5.5) {
+            const lane = 4.16 + 0.51 * (Math.abs(cross) - 1.35);
+            const shift = Math.min(
+              1,
+              distanceX / 4,
+              (108 - distanceX) / 4,
+              (5.5 - Math.abs(cross)) / 2.6,
+            );
+            Z += (Math.sign(cross) * lane - cross) * shift;
+          }
           const d2 = (px - X) ** 2 + (pz - Z) ** 2;
           if (d2 > 52 * 52) continue;
           if (d2 < best && Math.abs(ctx.player.pos.y - root.position.y) < 1.3) {
@@ -339,11 +367,28 @@ export function pedestrians(ctx, root) {
             ((a.talk ? Math.atan2(Math.sin(delta), Math.cos(delta)) : 0) -
               a.turn) *
             (1 - Math.exp(-dt * 9));
-          base.position.set(X, 0, Z);
-          base.rotation.y = heading + a.turn;
-          draw(a, time, d2);
+          a.X = X;
+          a.Z = Z;
+          a.heading = heading + a.turn;
+          a.distance = d2;
+          const lateral = Math.abs(Z + 36 * (z + 2));
+          a.floor =
+            distanceX > 0 && distanceX < 108 && lateral < 6
+              ? lateral > 3.8
+                ? 0.083
+                : 0.031
+              : 0;
+          if (closePeople && d2 < 18 ** 2) nearby.push(a);
+          else renderWalker(a, time);
         }
       }
+    // Spend the finite skeleton pool on the nearest walkers first, regardless
+    // of which parcel they came from. The rest retain their batched meshes.
+    nearby.sort((a, b) => a.distance - b.distance);
+    for (const a of nearby) {
+      if (!closePeople.draw(a, a.X, a.Z, a.heading, time, a.floor))
+        renderWalker(a, time);
+    }
     for (const m of batches)
       if (m.count) {
         for (const attr of [m.instanceMatrix, m.instanceColor]) {
@@ -376,6 +421,7 @@ export function pedestrians(ctx, root) {
       return true;
     },
     dispose() {
+      closePeople?.dispose();
       for (const m of batches) {
         m.removeFromParent();
         m.dispose();

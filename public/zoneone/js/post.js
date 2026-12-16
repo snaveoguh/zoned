@@ -404,7 +404,7 @@ export class Post {
     this.lum.u.first.value = 0;
     for (let i = 1; i < 4; i++) { this.lum.u.t.value = this.lumRTs[i - 1].texture; this._draw(this.lum, this.lumRTs[i]); }
     const a = this.adapt.u, pi = this.expI, ni = 1 - pi;
-    a.avg.value = this.lumRTs[3].texture; a.prev.value = this.expRT[pi].texture; a.dt.value = dt; a.ev.value = this.ev + this.evBias;
+    a.avg.value = this.lumRTs[3].texture; a.prev.value = this.expRT[pi].texture; a.dt.value = dt; a.ev.value = this.ev + this.evBias + (this.quay || 0) * (-2.06 - this.ev);
     this._draw(this.adapt, this.expRT[ni]); a.init.value = 0; this.expI = ni;
     P && P.mark('exposure');
     // final

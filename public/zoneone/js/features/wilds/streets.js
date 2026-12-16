@@ -275,8 +275,10 @@ export function streets(ctx) {
       tone.map((v) => 0.034 + 0.055 * v),
     );
     const buildings = plots.map((_, i) => buildingAt(x, z, i, kind));
+    const frontage = x >= 11 && x <= 13 && (z === -2 || z === -3);
     plots.forEach((plot, i) => {
       buildPlot(buildings[i], plot, tone, near, (shape, a, y, b, ...args) => {
+        if (frontage && (z === -2 ? b : 36 - b) < 8 && y < 4.6) return;
         // Both entranceways need space through awnings and display racks.
         if (
           y < 2.5 &&
@@ -288,7 +290,8 @@ export function streets(ctx) {
         add(shape, a, y, b, ...args);
       });
     });
-    if (plots.length) lights(add, plots, tone, seed, near, buildings);
+    if (plots.length && !frontage)
+      lights(add, plots, tone, seed, near, buildings);
     if (forest || village) {
       rows.box[0][2] = 13;
       if (forest) grove(x, z, near, add);

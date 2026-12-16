@@ -1,6 +1,6 @@
 # The Fold
 
-Look for a turquoise ring at the far end of the first right turn off the crossing. There is another at the 32 m mark in Salt Quay. Use E on foot. L returns to the entrance on foot, even if you lost the ring. B summons the hoverboard, N switches to the skateboard. The preview shortcut is `?gi=fast&wake=0&tour=wilds&save=0`.
+Look for a turquoise ring at the far end of the first right turn off the crossing. The ring at the 32 m mark in Salt Quay leads to [Night Swim](night.md). Use E on foot. L returns to the entrance on foot, even if you lost the ring. B summons the hoverboard, N switches to the skateboard. The preview shortcut is `?gi=fast&wake=0&tour=wilds&save=0`.
 
 The north-south line at x = 0 connects the side streets. The port is at block zero. Every third block north connects to the next market quarter. Existing patrol progress determines which return rings open. A save during a visit resumes in Salt Quay. Finding the centre of a floating landmark adds an echo for this visit to the game. Echoes award no money.
 
