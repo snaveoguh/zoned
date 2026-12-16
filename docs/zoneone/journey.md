@@ -27,3 +27,9 @@ The browser journey check starts at the first market, selects and cancels an exi
 The apartment sample at 320 × 180 with gi=fast, q=low, perf=1 and dpr=1 measured 485.6 ms/frame before and 200.9 after on Chromium SwiftShader. Each run used 11 warm-up frames and 13 timed frames. The highway was inactive. Host variance is high enough that these numbers cannot establish a speedup or predict GPU performance.
 
 [Route panel in the apartment](shots/journey/guide.png) at 1280 × 720 with the HUD visible.
+
+## Night Swim and Salt Quay maps
+
+M opens a live north-up street map in the Fold. Use − and + to zoom. From the default street view press − twice to see the full Fold with its district gates, Night Swim and all three train stops. The overview plots real coordinates and shows sealed gates in rust. On Salt Quay the local chart follows the waterfront, with Holloway, rail, Night Swim and ferry markers. The route column on larger displays follows the current jobs and gate clearances. The village retains its trail map and the west crossing retains its district guide. Connections between regions still use travel interactions.
+
+The canvas draws at up to 15 updates per game second when open. It reads parcel footprints and shop entrances directly from the generated scene plan, projects local car positions onto the market street, and tracks origin shifts. The amber loop is a suggested drive. The map is schematic around trees and complex facades. All symbols are original canvas primitives. Tests in scripts/zoneone/tests/atlas.mjs check origin shifts, entrance labels, train and gate markers, and switching to the port.
