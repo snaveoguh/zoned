@@ -1,18 +1,20 @@
 import * as T from 'three';
 
+const centreX = 640,
+  centreZ = 650;
 export const radius = 360,
   circumference = 2 * Math.PI * radius;
 export function portPoint(s, lateral = 0) {
   const angle = s / radius;
   return new T.Vector3(
-    640 + (radius - lateral) * Math.cos(angle),
+    centreX + (radius - lateral) * Math.cos(angle),
     3,
-    650 + (radius - lateral) * Math.sin(angle),
+    centreZ + (radius - lateral) * Math.sin(angle),
   );
 }
 export function portCoords(p) {
-  const x = p.x - 640,
-    z = p.z - 650;
+  const x = p.x - centreX,
+    z = p.z - centreZ;
   return {
     s: (Math.atan2(z, x) * radius + circumference) % circumference,
     lateral: radius - Math.hypot(x, z),
@@ -40,6 +42,25 @@ export function swimLimit(pos) {
   const q = portPoint(s, edge);
   pos.x = q.x;
   pos.z = q.z;
+}
+
+// The default flood is a 40 km plane made of two triangles. Around the
+// quay use smaller triangles that stop at the foundations, leaving a 5 cm
+// overlap. The water mesh rotates local +Y toward world -Z.
+export function coastalWater() {
+  const sectors = 192;
+  const sea = new T.RingGeometry(1, 2, sectors, 12);
+  const { position, uv } = sea.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const theta = (2 * Math.PI * (i % (sectors + 1))) / sectors;
+    const band = Math.floor(i / (sectors + 1));
+    const r = radius + 9.95 + 5 * (2 ** band - 1);
+    const x = centreX + r * Math.cos(theta),
+      y = -centreZ + r * Math.sin(theta);
+    position.setXYZ(i, x, y, 0);
+    uv.setXY(i, 0.5 + x / 40000, 0.5 + y / 40000);
+  }
+  return sea;
 }
 
 // A continuous annular quay. The shader uses arc distance so board width,

@@ -82,3 +82,22 @@ test('shore stairs descend to the tide and allow a change of direction', () => {
     y = portGround(portPoint(0, -10.16 - 0.33 * j), y);
   assert.equal(portGround(portPoint(0, -9.9), y), 3);
 });
+
+test('coastal water stops at the foundation around the entire island', async () => {
+  const { coastalWater } =
+    await import('../../../public/zoneone/js/features/port/path.js');
+  const mesh = new T.Mesh(coastalWater(), new T.MeshBasicMaterial());
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 1.4;
+  mesh.updateMatrixWorld();
+  const ray = new T.Raycaster();
+  ray.ray.direction.set(0, -1, 0);
+  for (let s = 0; s < circumference; s += 37.6) {
+    ray.ray.origin.copy(portPoint(s, -9.8));
+    assert.equal(ray.intersectObject(mesh).length, 0);
+    ray.ray.origin.copy(portPoint(s, -10.01));
+    assert.ok(ray.intersectObject(mesh).length);
+  }
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+});

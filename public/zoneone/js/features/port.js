@@ -3,6 +3,7 @@ import { registerSystem } from '../systems.js';
 import { point } from './route/path.js';
 import {
   quay,
+  coastalWater,
   portPoint,
   portCoords,
   portGround,
@@ -66,6 +67,8 @@ registerSystem({
       road = point(24, 0),
       home = portPoint(0);
     const removeSign = sign(ctx, ctx.scene, bay, road, 'SALT QUAY');
+    const water = ctx.exterior.water;
+    let sea, originalSea;
     let people, stalls, boat, removeQuay, removeReturn, streetY;
     const info = (state.port = {
       inside: false,
@@ -114,7 +117,12 @@ registerSystem({
     }
     this.enter = (resume = false) => {
       build();
-      if (!info.inside) streetY = p.streetY;
+      if (!info.inside) {
+        streetY = p.streetY;
+        originalSea = water.geometry;
+        sea ??= coastalWater();
+        water.geometry = sea;
+      }
       info.inside = info.group.visible = true;
       p.streetY = () => 3;
       p.portGround = (pos, from) =>
@@ -147,6 +155,7 @@ registerSystem({
       info.inside = info.group.visible = false;
       delete p.portGround;
       p.streetY = streetY;
+      if (water.geometry === sea) water.geometry = originalSea;
       if (returnToBay)
         place(bay, Math.atan2(bay.x - road.x, bay.z - road.z), -0.08);
       events.emit('port:leave');
@@ -239,6 +248,7 @@ registerSystem({
       people?.dispose();
       stalls?.dispose();
       removeQuay?.();
+      sea?.dispose();
       removeReturn?.();
       info.group?.removeFromParent();
       delete state.port;
