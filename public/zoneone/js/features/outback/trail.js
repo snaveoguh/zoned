@@ -111,30 +111,57 @@ function valley(ctx, group) {
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   const gravel = aggregate();
+  const dusk = { value: 0 };
   const m = new T.MeshStandardMaterial({ roughness: 0.94 });
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.wetDusk = dusk;
     sh.uniforms.shale = { value: gravel };
     sh.uniforms.grass = { value: tex };
     sh.uniforms.loam = { value: ctx.mats.floorConc.map };
     sh.uniforms.rock = { value: ctx.mats.wallPaint.map };
     sh.vertexShader =
       `attribute vec3 fork,grade;
-      varying vec3 trailP,centre,incline,terrainNormal;
+      varying vec3 trailP,centre,incline,terrainNormal,trailEye;
     ` +
       sh.vertexShader.replace(
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
       trailP=position;centre=fork;incline=grade;terrainNormal=normal;
+      trailEye=cameraPosition-modelMatrix[3].xyz;
     `,
       );
     sh.fragmentShader =
       `uniform sampler2D grass,loam,rock,shale;
+      uniform float wetDusk;
+      // Approximate one lit strip reflected in rutted mud. On a level
+      // mirror its virtual image lies as far below the ground as the
+      // real emitter is above it. Broaden along the eye-light axis.
+      vec3 shineOnRoad(vec3 eye,vec2 soil,vec3 source,vec3 colour,float radius,vec2 jitter,float wet){
+        vec2 span=source.xz-eye.xz;
+        float run=max(.01,length(span));
+        vec2 axis=span/run;
+        vec2 side=vec2(-axis.y,axis.x);
+        vec2 toLight=soil-source.xz;
+        float spill=1./(1.+dot(toLight,toLight)*.68);
+        float fraction=max(.02,eye.y)/(max(.02,eye.y)+source.y);
+        float along=dot(soil-eye.xz,axis);
+        float width=radius*(.18+fraction)+.021*run;
+        float crossTrack=dot(soil-eye.xz,side)+jitter.x*(.24+.051*run);
+        float across=max(0.,abs(crossTrack)-width*.46);
+        float delta=along-fraction*run+jitter.y*(.69+.14*run);
+        float lobe=delta/(.44+.158*run);
+        float peak=exp(-lobe*lobe*.74-across*across/(.018+width*width*.14));
+        float broad=exp(-abs(lobe)*.72-abs(crossTrack)/(width+.15));
+        float reach=smoothstep(0.,.48,along)*(1.-smoothstep(run,run+.5,along));
+        float fade=1.-smoothstep(15.,41.,run);
+        return colour*(spill*.116+reach*fade*wet*(.76*peak+.23*broad));
+      }
       float trailNoise(vec2 q){
         vec2 f=fract(q);f=f*f*(3.-2.*f);
         return texture2D(shale,(floor(q)+f+.5)/512.).g;
       }
-      varying vec3 trailP,centre,incline,terrainNormal;
+      varying vec3 trailP,centre,incline,terrainNormal,trailEye;
     ` +
       sh.fragmentShader
         .replace(
@@ -189,7 +216,34 @@ function valley(ctx, group) {
         .replace(
           '#include <opaque_fragment>',
           `
-        outgoingLight=mix(outgoingLight+diffuseColor.rgb*vec3(.29,.305,.38),vec3(.58,.57,.515),.44*mist);
+        vec3 fill=mix(vec3(.29,.305,.38),vec3(.037,.055,.104),wetDusk);
+        vec3 horizon=mix(vec3(.58,.57,.515),vec3(.023,.049,.114),wetDusk);
+        outgoingLight=mix(outgoingLight+diffuseColor.rgb*fill,horizon,.44*mist);
+        if(wetDusk>.5){
+          outgoingLight*=mix(vec3(.42,.55,.73),vec3(.28,.42,.67),mist);
+          if(trailP.y<.15){
+            // Patchy standing water gathers along the two tyre impressions.
+            // High-frequency glints shear transversely across small ripples.
+            float ripple=trailNoise(q*vec2(5.6,34.));
+            float hollow=.28*pockets+.34*bank+.22*dirt+.16*gravel+.119*rut-.07*ridge;
+            float pool=smoothstep(.389,.609,hollow);
+            float wet=(.12+.88*pool)*(.32+.68*dust)*(.32+1.31*ripple);
+            vec2 jitter=vec2((chips.r-.5)*1.16+(dirt-.5)*.52,(ripple-.5)*1.52+gravel-.5);
+            vec3 Vroad=normalize(trailEye-trailP);
+            float fresnel=pow(1.-clamp(Vroad.y,.0,1.),4.);
+            outgoingLight*=1.-.66*pool;
+            outgoingLight+=vec3(.043,.108,.213)*fresnel*wet;
+            if(q.y> -47.){
+              outgoingLight+=shineOnRoad(trailEye,q,vec3(1.3,2.41,-22.4),vec3(.008,1.46,2.02),1.51,jitter,wet);
+              outgoingLight+=shineOnRoad(trailEye,q,vec3(9.,2.75,-21.25),vec3(2.43,.012,.53),1.33,jitter,wet);
+              outgoingLight+=shineOnRoad(trailEye,q,vec3(9.,1.96,-24.),vec3(2.13,.51,.044),.76,jitter,wet);
+            }
+            float stop=q.y> -78.?30.:(q.y> -135.?126.:(q.y> -191.?144.:(q.y> -246.?238.:254.)));
+            vec3 lamp=vec3(1.58,.607,.139);
+            outgoingLight+=shineOnRoad(trailEye,q,vec3(1.52,1.7,-stop),lamp,.31,jitter,wet);
+            outgoingLight+=shineOnRoad(trailEye,q,vec3(8.48,1.7,-stop),lamp,.31,jitter,wet);
+          }
+        }
         #include <opaque_fragment>
       `,
         );
@@ -198,6 +252,7 @@ function valley(ctx, group) {
   land.receiveShadow = true;
   group.add(land);
   return {
+    dusk,
     dispose() {
       tex.dispose();
       gravel.dispose();
@@ -746,6 +801,7 @@ export function trail(ctx, root) {
   return {
     update(dt, t) {
       time.value = t;
+      tex.dusk.value = ctx.state?.outback?.dusk ? 1 : 0;
       for (const [wheel, speed] of gears) wheel.rotation.z = speed * t;
     },
     dispose() {
