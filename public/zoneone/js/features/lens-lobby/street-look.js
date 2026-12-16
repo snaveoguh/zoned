@@ -8,10 +8,10 @@ export function streetLook(i, { attach, oval, box, cut }) {
     ink = 0x161523,
     black = 0x22232c;
   const female = i === 0 || i === 2;
-  const face = [0xcb7955, 0x995137, 0xf4ae82, 0xb67354][i];
-  const cloth = [0x303099, 0xf4e4c8, 0x33323d, 0x1c1a24][i];
+  const face = [0xa45d41, 0x995137, 0xab5a39, 0x83422f][i];
+  const cloth = [0x2b2857, 0xf4e4c8, 0x33323d, 0x1c1a24][i];
   const trim = [0xffcb28, 0xff3617, 0xf76332, 0xc4ff21][i];
-  const hair = [0x141135, 0x2e1c22, 0xd61d22, 0x97dc12][i];
+  const hair = [0x141135, 0xb68e60, 0xd61d22, 0x1e1822][i];
   function patch(bone, c, ...points) {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(points.flat(), 3));
@@ -202,78 +202,90 @@ export function streetLook(i, { attach, oval, box, cut }) {
       );
     }
   }
-  // Sliced locks with inked undersides.
-  for (let j = -6; j <= 6; j++) {
-    const x = j * 0.014,
-      lift = 0.03 * Math.cos(j * 0.82);
-    const shift = [-0.018, 0.039, -0.086, 0.047][i];
-    const y =
-      i === 2
-        ? 1.708 + 0.016 * j
-        : i === 0
-          ? 1.711 + 0.008 * Math.sin(j)
-          : 1.805 + lift;
-    const z = 0.127 - Math.abs(x) * 0.25;
-    if (i === 2)
-      patch(
-        skull,
-        j % 2 ? 0xff3b18 : 0x971324,
-        [x - 0.015, 1.76, 0.095],
-        [x + 0.014, 1.781, 0.083],
-        [x + shift * 0.78, y + 0.009, z + 0.006],
-      );
-    if (i === 0)
+  // Tapered locs, swept toward the prevailing wind.
+  if (i === 0) {
+    for (let n = -6; n <= 6; n++) {
+      const x = n * 0.014;
       patch(
         skull,
         hair,
         [x - 0.021, 1.753, 0.097],
         [x + 0.023, 1.758, 0.099],
-        [x - 0.018, y, z],
-      );
-    patch(
-      skull,
-      j % 3 === 0 ? new T.Color(hair).multiplyScalar(0.49) : hair,
-      [x - 0.026, 1.782, -0.059],
-      [x + 0.026, 1.784, -0.053],
-      [x + 0.02, 1.773, z * 0.85],
-      [x + shift, y, z],
-      [x - 0.02, 1.742, z * 0.87],
-    );
-    if (i === 3 || i === 1)
-      patch(
-        skull,
-        j % 2 ? hair : ink,
-        [x - 0.031, 1.77, 0.079],
-        [x + 0.021, 1.775, 0.089],
-        [x + shift, 1.849 + lift, 0.016],
-      );
-  }
-  if (i === 2) {
-    for (let j = 0; j < 3; j++) {
-      box(
-        skull,
-        0.085,
-        1.744 - j * 0.012,
-        0.052,
-        0.023,
-        0.004,
-        0.052,
-        ink,
-        -0.17,
+        [x - 0.018, 1.714 + 0.009 * Math.sin(n), 0.127 - Math.abs(x) * 0.25],
       );
     }
-    for (let j = 0; j < 9; j++) {
-      const z = j * 0.021 - 0.09;
-      patch(
-        skull,
-        j % 2 ? hair : 0x932039,
-        [-0.064, 1.799, z],
-        [-0.132, 1.72, z + 0.04],
-        [-0.119, 1.48 + j * 0.019, z + 0.053],
-        [-0.086, 1.686, z],
+  } else
+    for (let j = 0; j < 28; j++) {
+      const angle = j * 2.4,
+        a = Math.cos(angle),
+        d = Math.sin(angle),
+        x = 0.076 * a,
+        z = 0.082 * d;
+      const y = 1.764 + 0.044 * Math.sin(j * 4.2);
+      const locks =
+        i === 1
+          ? [
+              [x * 0.36, 1.789, z * 0.28],
+              [x, 1.825 + 0.023 * d, z],
+              [1.56 * x - 0.018, 1.791 + 0.032 * a, z * 1.35],
+            ]
+          : i === 2
+            ? [
+                [x * 0.32 + 0.03, 1.79, z * 0.4],
+                [x - 0.05, y + 0.066, z],
+                [1.23 * x - 0.127, y - 0.005, z * 1.36],
+                [1.47 * x - 0.127, y - 0.119 + 0.058 * a, z * 1.52],
+              ]
+            : [
+                [x * 0.63, 1.781, z * 0.57],
+                [x + 0.047, y + 0.046, z],
+                [0.137 + x, 1.714 + 0.127 * d, z - 0.052],
+                [0.27 + 2.1 * x, 1.542 + 0.194 * d, z - 0.132],
+                [0.31 + 2.2 * x, 1.496 + 0.243 * d, z - 0.144],
+              ];
+      const curve = new T.CatmullRomCurve3(
+        locks.map((v) => new T.Vector3(...v)),
       );
+      const g = new T.TubeGeometry(
+        curve,
+        16,
+        i === 3 ? 0.008 : 0.012,
+        5,
+        false,
+      );
+      const pos = g.attributes.position,
+        paint = [];
+      for (let v = 0; v < pos.count; v++) {
+        const t = Math.floor(v / 6) / 16;
+        const center = curve.getPointAt(t);
+        const thickness =
+          (1 - 0.9 * Math.pow(t, 6)) * (1 + 0.095 * Math.sin(j + t * 56));
+        const vtx = new T.Vector3()
+          .fromBufferAttribute(pos, v)
+          .sub(center)
+          .multiplyScalar(thickness)
+          .add(center);
+        pos.setXYZ(v, vtx.x, vtx.y, vtx.z);
+        const dye =
+          i === 1
+            ? j % 2
+              ? 0xf4d9a3
+              : 0xcc9d63
+            : i === 2
+              ? j % 2
+                ? 0xff4421
+                : 0x9a151c
+              : t > 0.63
+                ? trim
+                : ink;
+        const c = new T.Color(
+          j % 4 === 0 && t === 0.625 ? 0xffc347 : dye,
+        ).multiplyScalar((v % 12 < 6 ? 0.73 : 1) / [1.5, 1, 1.95, 1.28][i]);
+        paint.push(c.r, c.g, c.b);
+      }
+      g.setAttribute('color', new T.Float32BufferAttribute(paint, 3));
+      attach(skull, g);
     }
-  }
   if (!i) {
     // Faceted storm hood with folded yellow facing.
     const arch = [
@@ -379,30 +391,10 @@ export function streetLook(i, { attach, oval, box, cut }) {
       ],
       black,
     );
-  box(chest, 0, 1.279, 0.152, 0.014, 0.405, 0.013, i === 1 ? ink : trim);
+  if (i === 1)
+    box(chest, 0, 1.279, 0.152, 0.014, 0.405, 0.013, i === 1 ? ink : trim);
   for (const s of [-1, 1]) {
     const k = s > 0 ? 'R' : 'L';
-    if (i === 0)
-      for (let n = 0; n < 6; n++) {
-        const x = 0.048 + n * 0.056,
-          y = 1.13 + n * 0.024;
-        patch(
-          chest,
-          n % 2 ? cloth : 0x282261,
-          [s * 0.067, 1.532, 0.096],
-          [s * x, y, 0.189],
-          [s * (x + 0.056), y + 0.023, 0.16],
-          [s * 0.17, 1.488, 0.057],
-        );
-        patch(
-          chest,
-          trim,
-          [s * x, y, 0.19],
-          [s * (x + 0.056), y + 0.023, 0.161],
-          [s * (x + 0.056), y + 0.049, 0.163],
-          [s * x, y + 0.026, 0.193],
-        );
-      }
     if (i === 1)
       box(
         chest,
@@ -417,7 +409,7 @@ export function streetLook(i, { attach, oval, box, cut }) {
       );
     if (i === 2)
       box(chest, s * 0.086, 1.254, 0.153, 0.042, 0.423, 0.023, ink, 0.146 * s);
-    if (i === 3 || !i)
+    if (i === 3)
       cord(
         chest,
         trim,
@@ -428,19 +420,20 @@ export function streetLook(i, { attach, oval, box, cut }) {
         [s * 0.153, 1.057 + 0.047 * s, 0.188],
       );
     const w = i === 1 ? 0.108 : 0.088;
-    cut(
-      k + 'Shoulder',
-      s * 0.216,
-      [
-        [1.091, w * 0.68, w * 0.69],
-        [1.158, w, w],
-        [1.328, w * 1.16, w * 1.22],
-        [1.424, w * 1.12, w],
-        [1.481, 0.044, 0.06],
-        [1.49, 0.004, 0.005],
-      ],
-      cloth,
-    );
+    if (i !== 2)
+      cut(
+        k + 'Shoulder',
+        s * 0.216,
+        [
+          [1.091, w * 0.68, w * 0.69],
+          [1.158, w, w],
+          [1.328, w * 1.16, w * 1.22],
+          [1.424, w * 1.12, w],
+          [1.481, 0.044, 0.06],
+          [1.49, 0.004, 0.005],
+        ],
+        cloth,
+      );
     cut(
       k + 'Elbow',
       s * 0.207,
@@ -474,41 +467,17 @@ export function streetLook(i, { attach, oval, box, cut }) {
       ],
       trim,
     );
-    box(
-      k + 'Shoulder',
-      s * (i === 1 ? 0.336 : 0.316),
-      1.295,
-      0,
-      0.035,
-      0.114,
-      0.105,
-      trim,
-      s * 0.12,
-    );
-    cut(
-      k + 'Hip',
-      s * 0.105,
-      [
-        [0.415, 0.102, 0.107],
-        [0.54, 0.119, 0.133],
-        [0.788, 0.126, 0.128],
-        [0.97, 0.089, 0.106],
-      ],
-      black,
-    );
-    cut(
-      k + 'Knee',
-      s * 0.105,
-      [
-        [0.074, 0.078, 0.084],
-        [0.18, 0.108, 0.105],
-        [0.227, 0.099, 0.101],
-        [0.48, 0.101, 0.113],
-        [0.529, 0.093, 0.105],
-      ],
-      black,
-    );
-    oval(k + 'Ankle', s * 0.1, 0.064, 0.052, 0.081, 0.066, 0.158, ink);
-    oval(k + 'Ankle', s * 0.1, 0.026, 0.055, 0.086, 0.024, 0.168, trim);
+    if (i !== 2 && i !== 0)
+      box(
+        k + 'Shoulder',
+        s * (i === 1 ? 0.336 : 0.316),
+        1.295,
+        0,
+        0.035,
+        0.114,
+        0.105,
+        trim,
+        s * 0.12,
+      );
   }
 }

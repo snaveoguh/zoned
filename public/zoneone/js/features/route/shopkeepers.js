@@ -4,7 +4,7 @@ import { tailor, streetMaterial } from '../lens-lobby/commuters.js';
 import { characters } from '../catalog/people.js';
 
 // Spice trader, tide reader, radio repairer, roof gardener and tailor.
-const staff = [24, 43, 265, 8, 147];
+const staff = [24, 43, 265, 430, 147];
 export function counters(ctx) {
   const stations = [];
   let source,

@@ -1,3 +1,4 @@
+import { streetMaterial, tailor } from '../lens-lobby/commuters.js';
 import * as T from 'three';
 import { character } from '../catalog/people.js';
 import {
@@ -254,6 +255,80 @@ export function crowd(ctx, group) {
       Math.atan2(z - endZ, y - endY),
     );
   }
+  // Four authored looks use the worker rig close up. Keep the rest of the
+  // quay on the instanced catalogue, including these four at long range.
+  const featured = new Map();
+  let clothMaterial,
+    loading = false,
+    released = false;
+  async function loadLooks() {
+    loading = true;
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
+    ]);
+    const { scene } = await new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .loadAsync('./assets/player/worker.glb');
+    if (!released) {
+      clothMaterial = streetMaterial(ctx);
+      for (let n = 0; n < 4; n++) {
+        const look = tailor(scene, null, n, clothMaterial);
+        look.actor.name = 'Quay · ' + character(n).name;
+        look.actor.userData.characterId = n;
+        look.actor.layers.set(ctx.layers.EXTERIOR);
+        look.actor.visible = false;
+        look.actor.scale.setScalar([0.96, 1.01, 0.99, 1.04][n]);
+        group.add(look.actor);
+        featured.set(n, look);
+      }
+    }
+    scene.traverse((m) => {
+      if (m.isMesh) {
+        m.geometry.dispose();
+        m.material.dispose();
+        m.skeleton?.dispose();
+      }
+    });
+  }
+  function dress(a, t, hip, swing) {
+    if (!loading)
+      loadLooks().catch((e) => console.error('Quay clothing unavailable', e));
+    const hero = featured.get(a.profile.id);
+    if (!hero) return false;
+    const { actor, parts: b } = hero;
+    actor.visible = true;
+    actor.position.copy(portPoint(a.s, a.lane));
+    actor.rotation.y = a.heading - a.s / radius;
+    b.Pelvis.position.y = hip;
+    b.Spine.rotation.set(
+      0.034 + 0.011 * Math.cos(t * 2) - 0.17 * a.hit,
+      0.087 * swing,
+      0.026 * Math.sin(t),
+    );
+    b.Skull.rotation.set(
+      0.037 * Math.cos(2 * t),
+      -0.14 * swing + 0.045 * Math.sin(t),
+      0.032 * Math.cos(t),
+    );
+    for (const side of [-1, 1]) {
+      const k = side > 0 ? 'R' : 'L';
+      b[k + 'Shoulder'].rotation.set(
+        0.39 * side * swing - 0.078,
+        0,
+        0.167 * side,
+      );
+      b[k + 'Elbow'].rotation.x =
+        -0.18 -
+        0.14 * Math.abs(swing) -
+        (a.talk && side === 1 ? 0.42 + 0.32 * Math.sin(2.4 * t) : 0);
+      b[k + 'Hip'].rotation.x = -0.37 * side * swing;
+      b[k + 'Knee'].rotation.x = 0.05 + Math.max(0, -side * swing) * 0.36;
+      b[k + 'Ankle'].rotation.x =
+        -b[k + 'Knee'].rotation.x - b[k + 'Hip'].rotation.x;
+    }
+    return true;
+  }
   function render(a, t, distance) {
     const near = distance < 24;
     const { id, phase, seated } = a;
@@ -283,6 +358,14 @@ export function crowd(ctx, group) {
     base.scale(obj.scale.set(width, height, 0.94 + width * 0.06));
     base.setPosition(portPoint(a.s, a.lane));
     part(shade, 0x070909, 0, 0.019, 0, 0.81, 1, 0.69);
+    if (
+      a.profile.id < 4 &&
+      !a.vendor &&
+      !seated &&
+      distance < 32 &&
+      dress(a, t, hip, swing)
+    )
+      return;
     // Beyond the stalls where hands and feet shrink below a pixel,
     // keep a walking silhouette with two legs, one tunic and a head.
     if (distance > 48) {
@@ -587,6 +670,7 @@ export function crowd(ctx, group) {
   }
   function update(dt, time, s) {
     local.length = 0;
+    for (const { actor } of featured.values()) actor.visible = false;
     for (const m of batches) m.count = 0;
     for (const a of people) {
       a.hit = Math.max(0, a.hit - dt * 3);
@@ -600,7 +684,7 @@ export function crowd(ctx, group) {
       if (distance < 6) local.push(a);
       // The authored mechanic uses the vendor's interaction slot.
       if (a.mechanic) continue;
-      if (a.speed) {
+      if (a.speed || (a.talk && a.profile.id < 4 && !a.vendor)) {
         if (a.stream > 4.7)
           a.lane =
             a.stream -
@@ -749,6 +833,13 @@ export function crowd(ctx, group) {
     return true;
   }
   function dispose() {
+    released = true;
+    for (const { actor } of featured.values()) {
+      actor.removeFromParent();
+      actor.geometry.dispose();
+      actor.skeleton.dispose();
+    }
+    clothMaterial?.dispose();
     for (const m of batches) {
       m.removeFromParent();
       m.geometry.dispose();
@@ -767,6 +858,7 @@ export function crowd(ctx, group) {
     );
     if (!person) return;
     person.talk = 18;
+    if (id < 4) person.heading = person.speed < 0 ? Math.PI : 0;
     return person;
   }
   return { update, prompt, interact, strike, dispose, visit };

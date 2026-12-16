@@ -2,12 +2,201 @@
 // All public positions stay in deck coordinates for the interaction system.
 import * as T from 'three';
 import { character } from '../catalog/people.js';
-import { streetMaterial, tailor } from '../lens-lobby/commuters.js';
+import { faceSurface, tailor } from '../lens-lobby/commuters.js';
 import { armSwing, cycle, solveLeg } from '../player/gait.js';
 
-function fit(scene, entry, i, mat, container, layer) {
+function clothes(person, index) {
+  const { cloth, trim, trousers, hair, skin, headwear } = person;
+  const bronze = 0xae793e;
+  return {
+    palette: [cloth, trim, cloth, new T.Color(skin).r / 0.306, hair],
+    finish({ attach, box, oval, cut }) {
+      // A tailored outer layer follows the crest of the ribcage, folding
+      // in over the shirt. The lined hem stops above the knees in stride.
+      const fabric = index === 1 ? 0x884936 : cloth;
+      const bottom = [0.92, 0.784, 0.73][index];
+      cut(
+        'Spine',
+        0,
+        [
+          [bottom, 0.247, 0.188],
+          [0.94, 0.227, 0.169],
+          [1.088, 0.18, 0.143],
+          [1.217, 0.188, 0.15],
+          [1.333, 0.207, 0.164],
+          [1.403, 0.223, 0.149],
+          [1.461, 0.219, 0.142],
+          [1.495, 0.128, 0.107],
+        ],
+        fabric,
+      );
+      cut(
+        'Spine',
+        0,
+        [
+          [bottom + 0.01, 0.249, 0.192],
+          [bottom + 0.026, 0.249, 0.192],
+        ],
+        trim,
+      );
+      cut(
+        'Spine',
+        0,
+        [
+          [1.016, 0.21, 0.164],
+          [1.059, 0.202, 0.16],
+        ],
+        trousers,
+      );
+      box('Spine', -0.037, 1.039, 0.166, 0.053, 0.034, 0.007, bronze);
+      for (const d of [-1, 1]) {
+        const limb = d < 0 ? 'L' : 'R';
+        box(
+          'Spine',
+          d * 0.106,
+          1.273,
+          0.14,
+          0.017,
+          0.39,
+          0.013,
+          trim,
+          -d * 0.11,
+        );
+        cut(
+          limb + 'Elbow',
+          d * 0.207,
+          [
+            [0.892, 0.052, 0.052],
+            [0.931, 0.056, 0.053],
+          ],
+          trim,
+        );
+        cut(
+          limb + 'Shoulder',
+          d * 0.207,
+          [
+            [1.243, 0.072, 0.078],
+            [1.253, 0.072, 0.078],
+          ],
+          trim,
+        );
+      }
+      if (headwear === 'turban' || headwear === 'wrap') {
+        const base = headwear === 'turban' ? trim : cloth;
+        oval('Skull', 0, 1.779, -0.012, 0.127, 0.107, 0.146, base);
+        for (let j = 0; j < 5; j++) {
+          const tilt = (j % 2 ? 1 : -1) * (0.08 + j * 0.036);
+          attach(
+            'Skull',
+            new T.TorusGeometry(0.105, 0.017, 7, 36)
+              .scale(1, 1.22, 1)
+              .rotateX(Math.PI / 2)
+              .rotateZ(tilt)
+              .translate(0, 1.743 + 0.019 * j, 0.004),
+            new T.Color(base).multiplyScalar(0.64 + 0.08 * j),
+          );
+        }
+        if (headwear === 'wrap')
+          oval('Skull', -0.064, 1.778, -0.136, 0.068, 0.076, 0.067, base);
+        box('Skull', 0, 1.787, 0.145, 0.019, 0.028, 0.006, bronze, 0.78);
+      }
+      if (index === 0) {
+        // Folded timetable with a leather spine and gilt corner tabs.
+        box('Spine', 0, 1.073, 0.373, 0.351, 0.203, 0.023, 0x633c24);
+        box('Spine', 0, 1.075, 0.36, 0.342, 0.19, 0.024, 0xdfcfaa);
+        box('Spine', 0, 1.073, 0.364, 0.023, 0.208, 0.046, trousers);
+        for (const d of [-1, 1]) {
+          box('Spine', d * 0.154, 1.157, 0.386, 0.031, 0.024, 0.004, bronze);
+          for (let i = 0; i < 6; i++)
+            box(
+              'Spine',
+              d * 0.086,
+              1.138 - i * 0.022,
+              0.347,
+              0.118,
+              0.005,
+              0.003,
+              0x574739,
+            );
+        }
+        box('Spine', -0.078, 1.095, 0.386, 0.064, 0.046, 0.003, bronze);
+      } else if (index === 1) {
+        const clay = 0xca7043;
+        cut(
+          'Spine',
+          0,
+          [
+            [1.016, 0.079, 0.079, 0.32],
+            [1.046, 0.119, 0.119, 0.32],
+            [1.111, 0.145, 0.145, 0.32],
+            [1.152, 0.127, 0.127, 0.32],
+            [1.189, 0.059, 0.059, 0.32],
+            [1.224, 0.061, 0.061, 0.32],
+            [1.232, 0.068, 0.068, 0.32],
+            [1.233, 0.055, 0.055, 0.32],
+            [1.188, 0.049, 0.049, 0.32],
+          ],
+          clay,
+        );
+        cut(
+          'Spine',
+          0,
+          [
+            [1.098, 0.144, 0.144, 0.32],
+            [1.119, 0.145, 0.145, 0.32],
+          ],
+          0x244958,
+        );
+        cut(
+          'Spine',
+          0,
+          [
+            [1.175, 0.09, 0.09, 0.32],
+            [1.18, 0.083, 0.083, 0.32],
+          ],
+          trim,
+        );
+        oval('Spine', 0, 1.186, 0.32, 0.06, 0.007, 0.06, 0x371c11);
+      } else {
+        // A loose shawl and a tide watch in a bronze bezel.
+        cut(
+          'Spine',
+          0,
+          [
+            [1.373, 0.201, 0.173],
+            [1.429, 0.239, 0.163],
+            [1.489, 0.156, 0.122],
+            [1.533, 0.103, 0.108],
+          ],
+          trim,
+        );
+        for (const d of [-1, 1])
+          box(
+            'Spine',
+            d * 0.048,
+            1.319,
+            0.163,
+            0.009,
+            0.214,
+            0.012,
+            trousers,
+            d * 0.41,
+          );
+        attach(
+          'Spine',
+          new T.TorusGeometry(0.044, 0.006, 6, 24).translate(0, 1.217, 0.166),
+          bronze,
+        );
+        oval('Spine', 0, 1.217, 0.166, 0.043, 0.043, 0.005, 0x213342);
+        box('Spine', 0, 1.217, 0.172, 0.004, 0.061, 0.004, trim, 0.6);
+      }
+    },
+  };
+}
+
+function fit(scene, keep, entry, i, mat, container, layer) {
   const c = entry.character;
-  const { actor, parts } = tailor(scene, null, c.id, mat);
+  const { actor, parts } = tailor(scene, keep, c.id, mat, clothes(c, i));
   actor.name = c.name;
   actor.scale.set(c.width, c.height, 0.98);
   actor.layers.set(layer);
@@ -122,7 +311,29 @@ export function residents(ctx, root) {
       this.ack = 1.57;
     },
   }));
-  const mat = streetMaterial(ctx);
+  const mat = ctx.patchMaterial(
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.86,
+      envMapIntensity: 0.025,
+    }),
+    { boxProj: false },
+  );
+  const patch = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => 'tree-walk-cloth-1';
+  mat.onBeforeCompile = function (sh, renderer) {
+    patch.call(this, sh, renderer);
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `
+    vec3 canopyN=inverseTransformDirection(geometryNormal,viewMatrix);
+    float canopyEdge=1.-clamp(dot(geometryNormal,geometryViewDir),0.,1.);
+    irradiance+=vec3(.91,1.04,.98)+vec3(2.,1.64,1.25)*max(0.,dot(canopyN,normalize(vec3(.33,1.,.56))));
+    #include <lights_fragment_end>
+    reflectedLight.indirectSpecular+=vec3(.17,.16,.08)*pow(canopyEdge,3.);
+   `,
+    );
+  };
   const floor = new T.InstancedMesh(
     new T.CircleGeometry(0.38, 24).rotateX(-Math.PI / 2),
     new T.ShaderMaterial({
@@ -148,6 +359,7 @@ export function residents(ctx, root) {
   let loading = false,
     disposed = false,
     scene,
+    keep,
     count = 0;
   function release(worker) {
     worker.traverse((m) => {
@@ -171,6 +383,7 @@ export function residents(ctx, root) {
       release(asset.scene);
       return;
     }
+    keep = faceSurface(asset.scene.getObjectByName('Face').geometry);
     scene = asset.scene;
   }
   return {
@@ -184,11 +397,11 @@ export function residents(ctx, root) {
           console.warn('Tree residents unavailable', error),
         );
       if (scene && count < people.length) {
-        fit(scene, people[count], count, mat, group, ctx.layers.EXTERIOR);
+        fit(scene, keep, people[count], count, mat, group, ctx.layers.EXTERIOR);
         count++;
         if (count === people.length) {
           release(scene);
-          scene = null;
+          scene = keep = null;
         }
       }
       for (let i = 0; i < count; i++) {
