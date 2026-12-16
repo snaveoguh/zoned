@@ -1,6 +1,7 @@
 import { cel } from '../ink.js';
 import {climbPose} from './lens-lobby/limits.js';
 // A skinned maintenance worker, driven by the existing motor and camera.
+import { tumble } from './player/tumble.js';
 import { drape } from './player/drape.js';
 import { comboPose } from './player/combo.js';
 import { acrobaticPose } from './parkour/acrobatics.js';
@@ -529,7 +530,11 @@ registerSystem({
           );
         }
       }
-      if (!scoop && !pat && !swimming) comboPose(parts, model, ctx);
+      const fall = ctx.state.outback?.fall;
+      if (fall > 0 && p.grounded && !swimming && !route?.move && !ctx.state.hang?.active) {
+        state.action = 'tumble';
+        tumble(parts, ctx.camera, p, fall, fp);
+      } else if (!scoop && !pat && !swimming) comboPose(parts, model, ctx);
       if(ctx.state.wilds?.climbing)climbPose(parts,ctx.state.wilds);
       if (ctx.state.lobby?.stage === 'climb') climbPose(parts, ctx.state.lobby);
     };
