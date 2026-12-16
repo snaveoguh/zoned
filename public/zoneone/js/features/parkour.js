@@ -81,6 +81,9 @@ registerSystem({
     const off = ctx.events.on('run:started', this.exitWater);
     this.update = () => {
       if (!ctx.run?.active) return;
+      // The bicycle motor bypasses traverse(). Track the Space brake there
+      // too, so packing the bike cannot turn a held brake into a fresh jump.
+      if (p.bicycle) jumping = !!p.keys.Space;
       if (state.swimming) {
         swim.camera();
         return;

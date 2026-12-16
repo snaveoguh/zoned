@@ -30,25 +30,29 @@ export function gait() {
     z,
     angle,
     speed = 0,
+    riding = false,
     airborne = false,
     fallSpeed = 0,
     impact = 0;
   function reset() {
     x = undefined;
     speed = fallSpeed = impact = 0;
-    airborne = false;
+    riding = airborne = false;
     for (const ankle of feet) ankle.planted = false;
     for (const k in pose) pose[k] = 0;
   }
   function advance(p, dt, swimming = false) {
     const yaw = p.yaw + Math.PI;
-    if (x === undefined || Math.hypot(p.pos.x - x, p.pos.z - z) > 0.6) {
+    // Keep measuring velocity for the coat while riding, but start a fresh
+    // stance when the pedals release, including interrupted dismounts.
+    if ((riding && !p.bicycle) || x === undefined || Math.hypot(p.pos.x - x, p.pos.z - z) > 0.6) {
       reset();
       x = p.pos.x;
       z = p.pos.z;
       angle = yaw;
     }
-    if (swimming || !p.grounded || p.bicycle)
+    riding = !!p.bicycle;
+    if (swimming || !p.grounded || riding)
       for (const ankle of feet) ankle.planted = false;
     if (!dt) return pose;
     const dx = p.pos.x - x,
