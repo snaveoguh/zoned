@@ -60,6 +60,10 @@ export class Player {
     this.reducePan = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     addEventListener('keydown', (e) => { this.keys[e.code] = true; });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+    // A key released in another tab never sends this window its keyup.
+    addEventListener('blur', () => {
+      for (const code in this.keys) this.keys[code] = false;
+    });
     addEventListener('mousemove', (e) => {
       if (!this.locked || !this.enabled) return;
       this.yaw -= e.movementX * 0.0022; this.pitch -= e.movementY * 0.0022;

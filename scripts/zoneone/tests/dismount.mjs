@@ -28,7 +28,8 @@ await import('../../../public/zoneone/js/features/parkour.js');
 await import('../../../public/zoneone/js/features/player.js');
 
 test('sprint, brake and pack at Salt Quay without leaving the ground', async (t) => {
-  globalThis.addEventListener = () => {};
+  const handlers = {};
+  globalThis.addEventListener = (name, fn) => { handlers[name] = fn; };
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera();
   const O = new T.Vector3(0, FLOOR_Y, 0);
@@ -120,7 +121,14 @@ test('sprint, brake and pack at Salt Quay without leaving the ground', async (t)
       assert.ok(Math.abs(height(side + 'Ankle') - 0.074) < 0.01);
     }
   }
-  p.keys.Space = false;
+  handlers.keydown({code:'ControlLeft'});
+  handlers.keydown({code:'KeyC'});
+  step();
+  assert.ok(p.crouch > 0);
+  handlers.blur();
+  for(let i=0;i<18;i++) step();
+  assert.ok(p.crouch < .01, 'focus loss releases crouch and brake');
+  assert.ok(!p.keys.Space);
   step();
   p.keys.Space = true;
   step();
