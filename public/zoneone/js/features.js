@@ -44,6 +44,7 @@ import './features/outlook.js';
 // p
 import './features/parkour.js';
 import './features/player.js';
+import './features/port.js';
 import './features/pulse.js';
 // q
 // r
@@ -51,6 +52,7 @@ import './features/robodog.js';
 import './features/route.js';
 import './features/run.js';
 // s
+import './features/sharks.js';
 // t
 import './features/transit.js';
 import './features/thirst.js';
