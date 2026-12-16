@@ -263,7 +263,7 @@ registerSystem({
         }
         combo.advance(dt);
       }
-      if (state.outback?.active || state.port?.inside) {
+      if (state.outback?.active || state.port?.inside || state.driving?.network) {
         panel.hidden = true;
         speech.update();
         crowd.tickWanted(dt);

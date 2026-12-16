@@ -1,3 +1,4 @@
+import { fork, extent } from './outback/east.js';
 import { gate, join } from './outback/viaduct.js';
 import { trace } from './towns/trace.js';
 import { stops } from './towns/stops.js';
@@ -23,7 +24,32 @@ const districts = [
 export function guidance(ctx) {
   const { state, player: p, O } = ctx,
     { s, lateral } = coords(p.pos);
-  if (state.driving?.spine) {
+  const ride = state.driving;
+  if (ride?.active && ride.network) {
+    if (ride.network === 'east') {
+      const returning = p.vel.x < 0 || (ride.s < 80 && p.vel.z > 0);
+      const next = returning ? 'Sun Gate' : 'The Fold';
+      const metres = Math.ceil(returning ? ride.s : extent - ride.s);
+      return ['EAST DESCENT', next + ' · ' + metres + ' m · M map'];
+    }
+    if (ride.network === 'quay')
+      return ['SALT QUAY', 'East bridge to the Fold · M map'];
+    const { x, z } = p.pos;
+    let hint = 'M map · Space brake · T park';
+    if (Math.abs(z - 110) < 14 && x < 1792) {
+      if (p.vel.x < 0) hint = 'Sun Gate ramp · ' + Math.ceil(x - 1180) + ' m';
+      else if (x < 1576) hint = 'Night Swim · ' + Math.ceil(1576 - x) + ' m';
+      else hint = 'South turn · ' + Math.ceil(1792 - x) + ' m';
+    } else if (Math.abs(x - 1792) < 15 && p.vel.z > 0) {
+      const stop = stops.find(t => z < 182 + t.z * 36);
+      if (stop) hint = (stop.x > 17 ? 'East to ' : 'Ahead · ') + stop.name +
+        ' · ' + Math.ceil(182 + stop.z * 36 - z) + ' m';
+    }
+    return [state.wilds?.name?.toUpperCase() || 'THE FOLD', hint];
+  }
+  if (ride?.spine) {
+    if (ride.s >= fork - 50 && ride.s < fork)
+      return ['SUN GATE', 'D for Night Swim · Straight for Zone 1'];
     const at = state.driving.s, i = state.route.paid;
     const next = at < gate ? gate : at < join ? join : gates[i] ?? length;
     const label = at < gate ? 'Sun Gate' : at < join ? 'West crossing'

@@ -360,7 +360,7 @@ registerSystem({
             Math.hypot(
               p.pos.x - coast.x,
               p.pos.z - (network === 'east' ? 110 : 650),
-            ) < 155
+            ) < 390
           ) {
             build();
             city.root.visible = true;

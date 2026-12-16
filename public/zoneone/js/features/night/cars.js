@@ -222,7 +222,8 @@ export function cars(ctx, root, fleet) {
     tail = new T.Color(0.94, 0.019, 0.006),
     bright = new T.Color(3.65, 0.12, 0.042);
   const bounds = vehicles.map((car, i) => {
-    body.setColorAt(i, new T.Color(colors[i % colors.length]));
+    car.paint ??= colors[i % colors.length];
+    body.setColorAt(i, new T.Color(car.paint));
     return { x: car.x, z: car.z, w: 4.56, d: 2.08, h: 1.32 };
   });
   const meshes = [body, lamps, asphalt];
@@ -233,8 +234,10 @@ export function cars(ctx, root, fleet) {
     m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     root.add(m);
   }
+  const paint = new T.Color();
   function sync() {
     for (let i = 0; i < count; i++) {
+      body.setColorAt(i, paint.setHex(vehicles[i].paint));
       const {
         x,
         z,
@@ -284,7 +287,8 @@ export function cars(ctx, root, fleet) {
       box.d = 4.56 * c + 2.08 * s;
     }
     for (const m of meshes) m.instanceMatrix.needsUpdate = true;
-    motion.needsUpdate =
+    body.instanceColor.needsUpdate =
+      motion.needsUpdate =
       travel.needsUpdate =
       lamps.instanceColor.needsUpdate =
         true;

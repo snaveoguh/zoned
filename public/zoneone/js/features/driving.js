@@ -1,3 +1,10 @@
+import {
+  takeWheel,
+  networkStep,
+  networkPosition,
+  coastHeight,
+  flatHeight,
+} from './driving/network.js';
 import { position, village, join, gate } from './outback/viaduct.js';
 import { endlessFrame as frame, lap, edge } from './driving/orbit.js';
 import { span, nextExit, landing, flow, follow } from './driving/junctions.js';
@@ -178,7 +185,16 @@ registerSystem({
         chassis.reset();
         p.lastMode = p.mode;
         p.viewPan = 1;
-        if (!reset) {
+        if (!reset && car.network) {
+          p.pos.set(
+            car.x + 1.5 * Math.cos(car.yaw),
+            3,
+            car.s - 1.5 * Math.sin(car.yaw),
+          );
+          p.yaw = car.yaw - Math.PI;
+          p.pitch = -0.14;
+          hud.toast('On foot · T to drive', 1600);
+        } else if (!reset) {
           const local = index === 3 && car.s < join;
           const out = local
             ? { s: car.s, x: car.x + (car.x > 0 ? -1.48 : 1.48) }
@@ -202,6 +218,7 @@ registerSystem({
           if (!reset) dog.position.copy(p.pos).addScaledVector(axis, -0.8);
         }
       }
+      if (reset) status.network = status.roadCar = status.fleet = null;
       if (reset && mesh) {
         mesh.removeFromParent();
         if (index < 3) motors()?.parked?.(index, true);
@@ -226,22 +243,17 @@ registerSystem({
         brake: k.Space || gp?.jump,
       };
       const through = index === 3 && !status.highway;
-      if (through && car.s < join) {
-        // Steering is relative to the winding lane, with progressive recentering.
-        car.yaw *= Math.exp(-dt * (input.turn ? 2.3 : 6));
-        if (car.s < gate) car.speed = Math.min(car.speed, 12);
-      }
       const stop = (gates[state.route.paid] ?? length) - 2.08;
-      if (p.enabled)
-        advance(
-          car,
-          input,
-          dt,
-          status.highway
-            ? edge
-            : (s, x) =>
-                through && s < join ? ridgePoint(s, x) : roadPoint(s, x, stop),
-        );
+      const main = (s, x) =>
+        through && s < join ? ridgePoint(s, x) : roadPoint(s, x, stop);
+      if (p.enabled) {
+        if (through && (car.network || car.s < join)) {
+          if (!car.network && car.s < gate) car.speed = Math.min(car.speed, 12);
+          networkStep(car, input, dt, main, state.quayRide?.fleet);
+        } else advance(car, input, dt, status.highway ? edge : main);
+      }
+      status.network = car.network;
+      status.roadCar = car.network === 'fold' ? car : null;
       if (status.highway) {
         if (p.enabled) elapsed += dt;
         const cars = flow(car.s, elapsed, launch, car.x, delays);
@@ -262,15 +274,17 @@ registerSystem({
         status.metres = car.s;
         status.laps = Math.max(0, Math.floor((car.s - launch) / lap));
       }
-      const approach = through && car.s < join;
+      const approach = through && !car.network && car.s < join;
       // A resumed run always spawns on foot. The high span has no pavement
       // for pedestrians, so keep the last Kilima parking bay as a safe spawn.
-      if (approach) status.returnPoint ??= position(village - 2.75);
+      if (approach || car.network === 'east')
+        status.returnPoint ??= position(village - 2.75);
       else if (!ring) delete status.returnPoint;
-      status.spine = through;
+      status.spine = through && !car.network;
       status.s = car.s;
-      const world =
-        ring || (approach ? position(car.s, car.x) : point(car.s, car.x));
+      const world = car.network
+        ? networkPosition(car)
+        : ring || (approach ? position(car.s, car.x) : point(car.s, car.x));
       p.pos.copy(world);
       const yaw = (world.yaw ?? roadYaw) + car.yaw;
       p.yaw = yaw - Math.PI;
@@ -282,7 +296,15 @@ registerSystem({
         car,
         yaw,
         dt,
-        ring ? haloHeight : approach ? ridgeHeight : roadHeight,
+        car.network
+          ? car.network === 'east'
+            ? coastHeight
+            : flatHeight
+          : ring
+            ? haloHeight
+            : approach
+              ? ridgeHeight
+              : roadHeight,
       );
       status.airborne = body.airborne;
       p.grounded = !body.airborne;
@@ -328,7 +350,7 @@ registerSystem({
         target.z += view * 0.08 * (ahead.z - p.pos.z - 24 * Math.cos(ring.yaw));
       }
       // Retract before the camera swings through a building on a tight turn.
-      if (distance < 0 && !ring && !approach) {
+      if (distance < 0 && !car.network && !ring && !approach) {
         const focus = eye.clone().set(p.pos.x, eye.y, p.pos.z);
         const back = eye.clone().sub(focus).normalize();
         for (let i = 0.25; i < -distance; i += 0.25) {
@@ -351,13 +373,22 @@ registerSystem({
             ' ' +
             status.distance +
             ' M · Y RETURN'
-          : approach
+          : car.network === 'east'
             ? ' KM/H · M MAP · SPACE BRAKE'
-            : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
+            : car.network
+              ? ' KM/H · M MAP · SPACE BRAKE · T PARK'
+              : approach
+                ? ' KM/H · M MAP · SPACE BRAKE'
+                : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
     }
     this.onKey = (_, e) => {
       if (state.outback?.active && !status.active && e.code !== 'KeyT')
         return false;
+      if (status.network && status.active && e.code === 'KeyY') return true;
+      if (status.active && status.network === 'east' && e.code === 'KeyT') {
+        hud.toast('Park at the end of the viaduct', 1500);
+        return true;
+      }
       if (status.spine && car.s < join && e.code === 'KeyY') return true;
       if (
         status.spine &&
@@ -368,7 +399,22 @@ registerSystem({
         hud.toast('Viaduct · Park beyond the merge', 1500);
         return true;
       }
-      if (state.wilds?.inside && state.quayRide && !state.wilds.interior) {
+      const other =
+        e.code === 'KeyT' &&
+        !e.repeat &&
+        !status.active &&
+        status.network &&
+        state.wilds?.inside &&
+        candidates() !== 3 &&
+        state.quayRide?.candidate();
+      if (
+        !other &&
+        !status.active &&
+        candidates() !== 3 &&
+        state.wilds?.inside &&
+        state.quayRide &&
+        !state.wilds.interior
+      ) {
         if (e.code === 'KeyT') {
           if (
             !e.repeat &&
@@ -438,13 +484,18 @@ registerSystem({
         else leave();
         return true;
       }
-      const i = candidates();
+      if (other) {
+        takeWheel(car, other, mesh.material.uniforms.enamel.value);
+        mesh.position.copy(networkPosition(car));
+      }
+      const i = other ? 3 : candidates();
       if (i < 0) {
         hud.toast('Approach a parked car on foot', 1700);
         return true;
       }
       const reenter =
-        mesh && i === index && mesh.position.distanceTo(p.pos) < 3.25;
+        other ||
+        (mesh && i === index && mesh.position.distanceTo(p.pos) < 3.25);
       if (!reenter) {
         leave(true);
         index = i;
@@ -463,7 +514,11 @@ registerSystem({
         };
       }
       rideYaw =
-        (index === 3 && car.s < join ? position(car.s).yaw : roadYaw) + car.yaw;
+        (car.network
+          ? networkPosition(car).yaw
+          : index === 3 && car.s < join
+            ? position(car.s).yaw
+            : roadYaw) + car.yaw;
       view = reduced ? Number(p.mode === 'tp') : 1;
       unpack = 0;
 
@@ -477,9 +532,11 @@ registerSystem({
       const worker = scene.getObjectByName('Worker');
       if (worker) worker.visible = false;
       hud.toast(
-        index === 3
-          ? 'W to Zone 1 · A/D steer · M map · V view'
-          : 'Maya aboard · Y highway · W drive · A/D turn · Shift boost · V view',
+        car.network
+          ? 'W drive · A/D steer · Space brake · M map'
+          : index === 3
+            ? 'W drive · D at Sun Gate for the Fold · M map · V view'
+            : 'Maya aboard · Y highway · W drive · A/D turn · Shift boost · V view',
         3700,
       );
       tick(0);
@@ -507,7 +564,8 @@ registerSystem({
         this.onKey(ctx, { code: 'KeyT' });
         if (status.active) this.onKey(ctx, { code: 'KeyY' });
       }
-      if (state.wilds?.inside && state.quayRide) {
+      if (status.active) return;
+      if (candidates() !== 3 && state.wilds?.inside && state.quayRide) {
         const { driver, candidate } = state.quayRide;
         const nearby = !driver && candidate();
         dash.hidden = !(driver || nearby);
@@ -526,7 +584,6 @@ registerSystem({
           dash.textContent = nearby.auto ? 'T · TAKE OVER' : 'T · DRIVE';
         return;
       }
-      if (status.active) return;
       if (candidates() >= 0 && !dash.hidden) return;
       dash.hidden = candidates() < 0;
       if (!dash.hidden) dash.textContent = 'T · DRIVE';

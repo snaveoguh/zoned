@@ -81,7 +81,7 @@ export function nightBlock(ctx, parent) {
       root.position.set((11 - x) * 36, 0, (-2 - z) * 36);
       const p = local();
       street.step(dt);
-      if (p.y < 2 && !street.driver) {
+      if (p.y < 2 && !ctx.player.vehicle && !street.driver) {
         offset.copy(p);
         collide(p, obstacles);
         offset.sub(p);

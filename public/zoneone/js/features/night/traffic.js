@@ -13,7 +13,8 @@ const bends = [
   [102, 0],
 ];
 
-function lane(x, dir) {
+function lane(x, dir, through) {
+  if (through) return 2.85;
   let offset = 0;
   for (let i = 1; i < bends.length; i++) {
     const [a, from] = bends[i - 1],
@@ -29,14 +30,17 @@ function lane(x, dir) {
 function align(car, x) {
   const dir = car.dir;
   car.x = x;
-  car.z = lane(x, dir);
+  car.z = lane(x, dir, car.through);
   car.yaw =
-    (dir * Math.PI) / 2 - Math.atan(lane(x + 0.5, dir) - lane(x - 0.5, dir));
+    (dir * Math.PI) / 2 -
+    Math.atan(
+      lane(x + 0.5, dir, car.through) - lane(x - 0.5, dir, car.through),
+    );
 }
-export function createFleet() {
+export function createFleet(through = false) {
   const fleet = bends.slice(1, -1).map(([x, offset]) => ({
     x,
-    z: -2.7 * Math.sign(offset),
+    z: through ? -2.85 : -2.7 * Math.sign(offset),
     yaw: (-Math.sign(offset) * Math.PI) / 2,
     speed: 0,
     auto: false,
@@ -47,7 +51,14 @@ export function createFleet() {
     [101, -1, 6.4],
     [-16, 1, 6.3],
   ]) {
-    const car = { dir, cruise, speed: cruise, auto: true, spin: 0 };
+    const car = {
+      through,
+      dir: through ? 1 : dir,
+      cruise,
+      speed: cruise,
+      auto: true,
+      spin: 0,
+    };
     align(car, x);
     fleet.push(car);
   }
@@ -131,7 +142,7 @@ function run(car, fleet, driver, ped, dt) {
   let gap = Infinity;
   if (ped) {
     const ahead = (ped.x - car.x) * dir;
-    if (ahead > 0 && Math.abs(lane(ped.x, dir) - ped.z) < 1.6)
+    if (ahead > 0 && Math.abs(lane(ped.x, dir, car.through) - ped.z) < 1.6)
       gap = ahead - half - 0.87;
   }
   for (const other of fleet) {
@@ -140,7 +151,7 @@ function run(car, fleet, driver, ped, dt) {
     if (ahead <= 0 || ahead > 25) continue;
     if (other.auto && other !== driver && other.dir !== dir) continue;
     if (
-      Math.abs(lane(other.x, dir) - other.z) <
+      Math.abs(lane(other.x, dir, car.through) - other.z) <
       width + extent(other, 0, 1) + 0.14
     )
       gap = Math.min(gap, ahead - half - extent(other, 1, 0) - 0.85);

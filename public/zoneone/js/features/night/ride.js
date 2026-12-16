@@ -15,7 +15,10 @@ function distance(car, p) {
 }
 export function ride(ctx, root) {
   const { player: p, camera, state, hud } = ctx;
-  const fleet = createFleet(),
+  const fleet =
+      state.driving?.network === 'fold'
+        ? (state.driving.fleet ??= createFleet(true))
+        : createFleet(),
     remove = circuit(ctx, root);
   const base = new T.Vector3(),
     pos = new T.Vector3(),
@@ -202,7 +205,7 @@ export function ride(ctx, root) {
     base.copy(root.position).add(root.parent.position);
     const q = local();
     traffic(fleet, driver, driver || Math.abs(q.y) > 0.7 ? null : q, dt);
-    if (!driver && Math.abs(q.y) < 1.2) {
+    if (!driver && !p.vehicle && Math.abs(q.y) < 1.2) {
       const before = eye.copy(q);
       for (const car of fleet) {
         const dx = q.x - car.x,

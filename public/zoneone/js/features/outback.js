@@ -1,3 +1,4 @@
+import { eastRoad, fork } from './outback/east.js';
 import * as spine from './outback/viaduct.js';
 import { interiors } from './outback/interiors.js';
 import { sunhouse } from './outback/sunhouse.js';
@@ -28,6 +29,7 @@ registerSystem({
     root.position.y -= 0.04;
     scene.add(root);
     const link = spine.viaduct(ctx);
+    const eastern = eastRoad(ctx);
     const removeClock = sunhouse(ctx, root);
     const valley = trail(ctx, root),
       village = settlement(ctx, root);
@@ -136,8 +138,9 @@ registerSystem({
       return true;
     };
     this.update = (_, dt, time) => {
-      const onRoad = state.driving?.spine;
-      const s = state.driving?.s;
+      const east = state.driving?.network === 'east';
+      const onRoad = east || state.driving?.spine;
+      const s = east ? fork + state.driving.s : state.driving?.s;
       if (onRoad && s < spine.join !== area.active) activate(s < spine.join);
       if (!area.active) {
         root.visible = !!onRoad && s < spine.join + 85;
@@ -212,6 +215,7 @@ registerSystem({
     };
     this.dispose = () => {
       link.dispose();
+      eastern.dispose();
       rooms.dispose();
       activate(false);
       off();

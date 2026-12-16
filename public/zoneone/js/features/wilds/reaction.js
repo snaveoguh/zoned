@@ -76,7 +76,11 @@ export function streetReactions(ctx, root) {
       px = p.pos.x - root.position.x;
       pz = p.pos.z - root.position.z;
       sameLevel = Math.abs(p.pos.y - root.position.y) < 1.25;
-      car = sameLevel && p.vehicle?.night && state.quayRide?.driver;
+      car =
+        sameLevel &&
+        (p.vehicle?.night
+          ? state.quayRide?.driver
+          : state.driving?.active && state.driving.roadCar);
       if (car) {
         sin = Math.sin(car.yaw);
         cos = Math.cos(car.yaw);
