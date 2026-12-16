@@ -67,22 +67,66 @@ export function streetLook(i, { attach, oval, box, cut }) {
     [0.016, 1.641, 0.112],
     [0, 1.636, 0.111],
   );
-  const smile = [0.003, 0.006, -0.002, -0.004][i];
+  // Quiet smile, broad grin, an asymmetric smirk and a stern set mouth.
+  const smile = [0.005, 0.012, 0.007, -0.002][i],
+    width = [0.025, 0.035, 0.027, 0.025][i];
+  const left = [-width, 1.605 + smile * (i === 2 ? -0.35 : 0.63), 0.104];
+  const right = [width, 1.605 + smile, 0.104];
   patch(
     skull,
-    female ? 0xb33237 : 0x703830,
-    [-0.024, 1.605, 0.101],
-    [0.008, 1.61, 0.11],
-    [0.025, 1.605 + smile, 0.101],
-    [0.002, 1.596, 0.107],
+    female ? 0x992438 : 0x652634,
+    left,
+    [-0.006, 1.61, 0.113],
+    [0.001, 1.608, 0.114],
+    [0.008, 1.61, 0.113],
+    right,
+    [0, 1.595, 0.11],
   );
-  cord(
+  patch(
     skull,
-    ink,
-    0.0018,
-    [-0.023, 1.605, 0.103],
-    [0, 1.605, 0.111],
-    [0.023, 1.605 + smile, 0.103],
+    female ? 0xdd5350 : 0x8f4640,
+    left,
+    [0, 1.604, 0.114],
+    right,
+    [0.008, 1.596, 0.112],
+    [-0.006, 1.596, 0.112],
+  );
+  cord(skull, ink, 0.00165, left, [0, 1.604, 0.115], right);
+  if (i === 1) {
+    patch(
+      skull,
+      ink,
+      left,
+      [-0.016, 1.607, 0.115],
+      [0.015, 1.61, 0.116],
+      right,
+      [0.011, 1.597, 0.114],
+      [-0.014, 1.596, 0.114],
+    );
+    patch(
+      skull,
+      0xffecd5,
+      [-0.026, 1.61, 0.115],
+      [-0.011, 1.607, 0.119],
+      [0.014, 1.61, 0.12],
+      [0.029, 1.616, 0.114],
+      [0.013, 1.603, 0.12],
+      [-0.01, 1.601, 0.119],
+    );
+  } else
+    patch(
+      skull,
+      0xff9880,
+      [-0.006, 1.599, 0.114],
+      [0.008, 1.6, 0.114],
+      [0.002, 1.597, 0.115],
+    );
+  patch(
+    skull,
+    0xf9ac77,
+    [-0.004, 1.65, 0.137],
+    [0.002, 1.654, 0.136],
+    [0.005, 1.65, 0.136],
   );
   oval(skull, 0, 1.753, -0.016, 0.099, 0.077, 0.114, hair);
   for (const s of [-1, 1]) {
@@ -97,51 +141,119 @@ export function streetLook(i, { attach, oval, box, cut }) {
       ),
       trim,
     );
+    // Arched lash and lower waterline bound a curved eye surface. Project
+    // every inlay onto that same surface, including during the blink.
+    const blink = 'Blink';
+    const gold = [0xf9ab28, 0x863115, 0x43d5db, 0xc3ed3a][i];
+    const slant = [0.004, 0.001, 0.006, 0.004][i];
+    const open =
+      [0.0128, 0.009, 0.011, 0.0083][i] * (i === 2 && s > 0 ? 0.87 : 1);
+    const upper = (u) => 1.68 + slant * u + open * (1 - 0.88 * u * u);
+    const lower = (u) => 1.68 + slant * u - open * (0.89 - 0.91 * u * u);
+    const eye = (u, y, l = 0) => [
+      x + s * u * 0.024,
+      y,
+      0.106 - 0.014 * u - 0.006 * u * u + l,
+    ];
+    function strip(tint, lo, hi, layer, a = -1, b = 1) {
+      const geo = new T.BufferGeometry(),
+        v = [],
+        tri = [];
+      for (let j = 0; j <= 14; j++) {
+        const u = a + ((b - a) * j) / 14;
+        v.push(...eye(u, lo(u), layer), ...eye(u, hi(u), layer));
+        const k = 2 * j;
+        if (j) tri.push(k - 2, k, k - 1, k - 1, k, k + 1);
+      }
+      geo.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+      geo.setIndex(tri);
+      geo.computeVertexNormals();
+      attach(blink, geo, tint);
+    }
+    strip(0xffe6ce, lower, upper, 0);
+    strip(0xab7b73, (u) => upper(u) * 0.79 + lower(u) * 0.21, upper, 0.00035);
+    const offset = [-0.06, 0.03, -0.14, 0.06][i] * s - 0.05;
+    function iris(color, w, h, l, dy = 0) {
+      const arc = (u) =>
+        Math.sqrt(Math.max(0, 1 - ((u - offset) / w) ** 2)) * h;
+      strip(
+        color,
+        (u) => Math.max(lower(u), 1.68 + dy - arc(u)),
+        (u) => Math.min(upper(u), 1.68 + dy + arc(u)),
+        l,
+        offset - w,
+        offset + w,
+      );
+    }
+    iris(0x160d1e, 0.475, open * 1.11, 0.0008);
+    iris(gold, 0.391, open * 0.82, 0.0014, -open * 0.04);
+    iris(ink, 0.276, open * 0.81, 0.002, open * 0.17);
+    const shine = new T.Color(2.8, 2.5, 2.2);
+    const spark = eye(offset - 0.155 * s, 1.684, 0.0031);
+    oval(blink, ...spark, 0.00265, 0.0028, 0.0019, shine);
     oval(
-      skull,
-      x,
-      1.68,
-      0.097,
-      0.022,
-      0.009,
-      0.007,
-      0xebe2ca,
-      s * (female ? 0.23 : 0.06),
+      blink,
+      ...eye(offset + 0.17 * s, 1.676, 0.0032),
+      0.001,
+      0.001,
+      0.001,
+      shine,
     );
-    oval(skull, x - 0.002, 1.68, 0.102, 0.007, 0.008, 0.004, ink);
-    oval(skull, x - 0.004, 1.683, 0.106, 0.0016, 0.0016, 0.001, 0xffe7cf);
+    strip(
+      0x170d20,
+      upper,
+      (u) => upper(u) + (0.0014 + 0.0024 * (u + 1)),
+      0.0033,
+    );
+    strip(0x461c2a, (u) => lower(u) - 0.0016, lower, 0.0013, -0.32, 1);
+    patch(
+      blink,
+      ink,
+      eye(0.49, upper(0.49), 0.0035),
+      eye(0.9, upper(0.9) + 0.006, 0.0035),
+      [s * 0.073, 1.699, 0.073],
+      eye(1, lower(1), 0.0035),
+    );
+    if (female)
+      patch(
+        blink,
+        ink,
+        eye(0.78, upper(0.78) + 0.003, 0.0035),
+        [s * 0.061, 1.701, 0.086],
+        eye(0.92, upper(0.92), 0.0035),
+      );
+    const brow =
+      1.703 +
+      [0.003, 0.007, -0.003, -0.004][i] +
+      s * [0.004, 0.005, -0.003, 0.001][i];
     patch(
       skull,
       ink,
-      [s * 0.012, 1.682, 0.108],
-      [s * 0.037, 1.688, 0.107],
-      [s * 0.067, 1.696, 0.079],
-      [s * 0.049, 1.684, 0.099],
-    );
-    patch(
-      skull,
-      ink,
-      [0.013 * s, 1.699, 0.107],
-      [0.016 * s, 1.708, 0.109],
-      [s * 0.051, 1.716, 0.094],
-      [s * 0.07, 1.705, 0.073],
-      [s * 0.047, 1.708, 0.101],
+      [s * 0.011, brow - 0.003, 0.111],
+      [s * 0.015, brow + 0.005, 0.112],
+      [s * 0.048, brow + 0.012, 0.099],
+      [s * 0.068, brow + 0.005, 0.076],
+      [s * 0.046, brow + 0.007, 0.101],
     );
     if (female) {
       patch(
         skull,
-        ink,
-        [s * 0.053, 1.686, 0.092],
-        [s * 0.067, 1.696, 0.083],
-        [s * 0.071, 1.701, 0.08],
+        0xa94336,
+        [s * 0.023, 1.66, 0.107],
+        [s * 0.057, 1.666, 0.09],
+        [s * 0.048, 1.657, 0.098],
       );
-      patch(
-        skull,
-        0x8a373b,
-        [s * 0.029, 1.669, 0.106],
-        [s * 0.052, 1.671, 0.092],
-        [s * 0.046, 1.667, 0.097],
-      );
+      for (let n = 0; n < 3; n++) {
+        const x0 = 0.034 + n * 0.006;
+        const z0 = 0.104 - n * 0.003;
+        patch(
+          skull,
+          0xf28f62,
+          [s * x0, 1.658, z0],
+          [s * (x0 + 0.002), 1.663, z0],
+          [s * (x0 + 0.003), 1.663, z0],
+        );
+      }
     }
     if (i === 0) {
       // Brass marks echo the chevrons around the hood.
@@ -154,7 +266,7 @@ export function streetLook(i, { attach, oval, box, cut }) {
       );
     }
     if (i === 2 && s === 1)
-      oval(skull, 0.047, 1.646, 0.1, 0.0025, 0.0024, 0.002, ink);
+      oval(skull, 0.047, 1.646, 0.094, 0.0025, 0.0024, 0.002, ink);
     if (i === 3) {
       patch(
         skull,
