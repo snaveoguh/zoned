@@ -131,16 +131,45 @@
       article p {
         font-size: 15px;
       }
-      svg {
-        width: 100%;
-        height: 186px;
-        background: radial-gradient(ellipse, #213e3b, transparent 70%);
+
+      .plate {
+        margin: -22px -22px 18px;
+        padding: 0;
+        border: 0;
+        cursor: zoom-in;
+        overflow: hidden;
       }
-      .fabric {
-        height: 74px;
-        margin: 18px 0 0;
-        box-shadow: inset 0 0 12px #0004;
-        background-blend-mode: overlay, overlay, normal;
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .plate:hover img {
+        filter: brightness(1.08);
+      }
+      dialog {
+        padding: 0;
+        color: inherit;
+        background: #102225;
+        border: 1px solid #527273;
+        width: min(450px, 92vw, 78vh);
+      }
+      dialog::backdrop {
+        background: #030d10df;
+      }
+      dialog .row {
+        padding: 16px;
+      }
+      #caption {
+        margin: 0;
+      }
+      #close {
+        position: absolute;
+        right: 10px;
+        top: 10px;
+        background: #102225de;
+        padding: 6px 12px;
+        font-size: 20px;
       }
       footer {
         justify-content: center;
@@ -165,6 +194,9 @@
         article {
           padding: 18px;
         }
+        .plate {
+          margin: -18px -18px 16px;
+        }
       }
     </style>
   </head>
@@ -188,6 +220,14 @@
       <button id="prev">← Previous</button><span id="number"></span
       ><button id="next">Next →</button>
     </footer>
-    <script type="module" src="./js/register.js"></script>
+    <dialog id="viewer" aria-labelledby="caption">
+      <button id="close" aria-label="Close">×</button>
+      <div id="study"></div>
+      <div class="row">
+        <h2 id="caption"></h2>
+        <span id="visit"></span>
+      </div>
+    </dialog>
+    <script type="module" src="./js/register.js?v=art1"></script>
   </body>
 </html>

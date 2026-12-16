@@ -14,7 +14,7 @@ Additional controls, provenance and limitations are documented in skate.md, comb
 
 ## Review of playable revision 357ed1e
 
-The game and district register are served from `/zoneone/` and `/zoneone/catalog.html`. The register reads the same source modules as gameplay. Both JSON downloads contained 500 entries. Swatches and massing drawings are illustrative. Profile visits select a quay instance of that profile, which can be a lower-detail pedestrian. Building visits use the nearest matching parcel found in an outward search. Preview visits use save=0.
+The game and district register are served from `/zoneone/` and `/zoneone/catalog.html`. The register reads the same source modules as gameplay. Both JSON downloads contained 500 entries. The [art register](register.md) now shows staged portraits and building renders. Profile visits select a quay instance of that profile, which can be a lower-detail pedestrian. Building visits use the nearest matching parcel found in an outward search. Preview visits use save=0.
 
 All 195 Node checks passed. The 38 unique browser checks were split across three successful runs of scripts/zoneone/smoke.cjs with W=224 H=126 QS=q=low. The groups ran against successive revisions during integration. The original group covered the bike, combos, character, driving, tower, objectives, port, sharks, board and Fold. The second covered the other 26 checks then present. A screenshot timeout and a later interrupted session required retries. The updated bicycle check passed before the interruption. The final four checks covered port, shopkeepers, skykin and wilds, including ascending the ladder and talking to a resident. All three completed groups printed ALL PASS. There was no single uninterrupted run of the final tree.
 
