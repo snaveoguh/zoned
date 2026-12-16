@@ -21,7 +21,9 @@ function slope(x, z) {
   const ridge =
     sin(x * 0.034 + z * 0.015) +
     0.58 * cos(z * 0.043 - x * 0.036) +
-    0.18 * sin(x * 0.081 + z * 0.093);
+    0.18 * sin(x * 0.081 + z * 0.093) +
+    0.086 * sin(0.154 * x - 0.081 * z + sin(z * 0.12)) +
+    0.051 * cos(0.24 * z + 0.213 * x);
   const folds =
     1.32 * cos(0.14 * x + 0.09 * z) + 0.73 * sin(0.21 * z - 0.23 * x);
   return (
@@ -29,6 +31,55 @@ function slope(x, z) {
     rise(margin, 28, 135) * (39 + 14 * ridge + folds) +
     rise(margin, 105, 161) * 27
   );
+}
+// A seamless height-lit aggregate tile. Each stone is an oblique lens
+// sunk into packed clay, with a dark contact edge and a chipped sunny side.
+// Its mip chain lets the same sample read as fine silt from across a field.
+function aggregate() {
+  const size = 512,
+    data = new Uint8Array(size * size * 4);
+  let state = 7601;
+  const rnd = () =>
+    (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 82 + 76 * rnd();
+    data[i + 1] = rnd() * 255;
+    data[i + 2] = 128;
+    data[i + 3] = 255;
+  }
+  for (let i = 0; i < 13200; i++) {
+    const x = rnd() * size,
+      y = rnd() * size,
+      r = 1.4 + 8.7 * rnd() ** 6;
+    const a = rnd() * PI,
+      cs = cos(a) / r,
+      sn = sin(a) / r,
+      oval = 1.08 + rnd() * 0.89;
+    const tone = 56 + rnd() * 139;
+    for (let z = Math.floor(y - r); z <= y + r; z++)
+      for (let u = Math.floor(x - r); u <= x + r; u++) {
+        const sx = (u - x) * cs + (z - y) * sn,
+          sy = ((z - y) * cs - (u - x) * sn) * oval;
+        const d = sx * sx + sy * sy;
+        if (d > 1) continue;
+        const j = ((z & 511) * size + (u & 511)) * 4;
+        const sun = (x - u + (z - y) * 0.64) / r;
+        const v =
+          d > 0.75
+            ? 45 + sun * 32
+            : tone + sun * 83 + 28 * (1 - d) + rnd() * 29;
+        data[j] = Math.max(8, Math.min(255, v));
+        data[j + 2] = d > 0.75 ? 30 : 189 + 44 * (1 - d);
+      }
+  }
+  const tex = new T.DataTexture(data, size, size);
+  tex.generateMipmaps = true;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.magFilter = T.LinearFilter;
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
 }
 function valley(ctx, group) {
   // Extra metre of flat seam around the play area keeps terrain triangles
@@ -59,8 +110,10 @@ function valley(ctx, group) {
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
+  const gravel = aggregate();
   const m = new T.MeshStandardMaterial({ roughness: 0.94 });
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.shale = { value: gravel };
     sh.uniforms.grass = { value: tex };
     sh.uniforms.loam = { value: ctx.mats.floorConc.map };
     sh.uniforms.rock = { value: ctx.mats.wallPaint.map };
@@ -76,7 +129,11 @@ function valley(ctx, group) {
     `,
       );
     sh.fragmentShader =
-      `uniform sampler2D grass,loam,rock;
+      `uniform sampler2D grass,loam,rock,shale;
+      float trailNoise(vec2 q){
+        vec2 f=fract(q);f=f*f*(3.-2.*f);
+        return texture2D(shale,(floor(q)+f+.5)/512.).g;
+      }
       varying vec3 trailP,centre,incline,terrainNormal;
     ` +
       sh.fragmentShader
@@ -88,30 +145,51 @@ function valley(ctx, group) {
       vec3 d=abs(trailP.x-centre)*incline;
       float lane=min(d.x,min(d.y,d.z));
       float width=d.y<=lane?2.58:1.71;
-      float lumps=texture2D(rock,q*.027).r;
-      float pebbles=texture2D(loam,q*.38).r;
-      float dirt=texture2D(rock,q*.136).g;
-      float dust=1.-smoothstep(width-.44,width+.33,lane+.7*dirt+.35*lumps-.31);
-      float rut=1.-smoothstep(.04,.21,abs(lane-.87+.031*sin(q.y*.62)));
+      float pockets=trailNoise(q*.18);
+      float bank=trailNoise(q*.84);
+      float dirt=trailNoise(q*3.94);
+      vec3 chips=texture2D(shale,q*.21).rgb;
+      float gravel=texture2D(shale,mat2(.67,.74,-.74,.67)*q*.49).r;
+      float scuff=texture2D(loam,q*.44).r;
+      float loose=(pockets-.5)*.63+(bank-.5)*.53+(dirt-.5)*.38;
+      float dust=(1.-smoothstep(width-.63,width+.22,lane+loose))*(1.-smoothstep(.05,1.5,trailP.y));
+      float axle=abs(lane-.87+.049*sin(q.y*.62)+.061*(bank-.5));
+      float rut=1.-smoothstep(.074,.23,axle);
+      float ridge=1.-smoothstep(.01,.07,abs(axle-.222));
+      float tread=step(.7,fract(q.y*6.2+axle*3.5))*rut;
       vec3 turf=texture2D(grass,q*.31).rgb;
-      vec3 meadow=vec3(.058,.079,.024)+turf*vec3(1.16,1.06,.78);
-      meadow*=.65+.87*lumps+.38*pebbles;
-      meadow=mix(meadow,vec3(.16,.157,.14)*(.39+1.66*dirt),1.-smoothstep(.37,.86,terrainNormal.y));
-      vec3 earth=vec3(.42,.237,.106)*(.41+pebbles*1.44+.56*dirt+.26*lumps);
-      vec3 grains=fract(floor(q.xyx*64.)*.1031);
-      grains+=dot(grains,grains.yzx+33.33);
-      float grit=fract((grains.x+grains.y)*grains.z);
-      earth*=.906+.188*grit-rut*.24;
-      earth=mix(earth,meadow,.23*(1.-smoothstep(.18,.57,lane)));
+      vec3 meadow=mix(vec3(.048,.081,.024),vec3(.27,.219,.062),pockets);
+      meadow=(meadow*.58+turf*vec3(1.46,1.41,.89))*(.53+.58*bank+.42*dirt);
+      vec3 earth=mix(vec3(.267,.13,.056),vec3(.64,.409,.217),.52*bank+.48*pockets);
+      float fleck=(chips.r-.5)*1.56+(gravel-.5)*.91;
+      earth*=max(.17,.68+scuff*.53+fleck*(.45+.51*smoothstep(.36,width,lane))+.28*dirt-.31*rut+.17*ridge-.078*tread);
+      earth+=vec3(.13,.095,.062)*smoothstep(.83,.98,chips.r)*bank;
+      earth=mix(earth,meadow,.39*(1.-smoothstep(.18,.57,lane+loose))*(.44+bank));
       vec3 col=mix(meadow,earth,dust);
-      float mist=smoothstep(9.,83.,trailP.y);
-      diffuseColor.rgb=mix(col,vec3(.29,.394,.414),mist);
+      // Exposed tilted strata with rock faces and thin shelves of scrub.
+      vec2 cliff=vec2(q.x*.67+q.y*.45,trailP.y*.46+q.x*.095);
+      float layer=trailNoise(cliff*vec2(.24,3.8)+bank*.34);
+      float stone=texture2D(rock,cliff*.13).r;
+      float rocky=1.-smoothstep(.53,.94,terrainNormal.y+.23*(pockets-.5));
+      vec3 rockCol=mix(vec3(.12,.098,.083),vec3(.48,.385,.26),layer)*(.43+stone+bank*.32);
+      col=mix(col,rockCol,rocky);
+      col*=.72+.28*smoothstep(.22,.84,pockets+layer*.43)+.12*gravel;
+      float mist=smoothstep(16.,112.,trailP.y);
+      // Anchor the two awnings, well and approach lanterns to the soil.
+      vec2 aq=abs(vec2(q.x-1.3,min(abs(q.y+23.7),abs(q.y+244.))));
+      float awning=max(aq.x-1.66,aq.y-.96);
+      float shade=.61*(1.-smoothstep(-.16,1.04,awning));
+      shade+=.49*(1.-smoothstep(.94,2.03,length(q+vec2(0.,125.))));
+      vec2 lightQ=vec2(abs(q.x-5.)-3.48,q.y);
+      float post=min(min(abs(q.y+24.),abs(q.y+126.)),min(abs(q.y+144.),min(abs(q.y+238.),abs(q.y+254.))));
+      shade+=.49*(1.-smoothstep(.045,.48,length(vec2(lightQ.x,post))));
+      diffuseColor.rgb=mix(col,vec3(.23,.303,.316),mist*.56)*(1.-shade);
     `,
         )
         .replace(
           '#include <opaque_fragment>',
           `
-        outgoingLight=mix(outgoingLight,vec3(.58,.57,.515),.68*mist);
+        outgoingLight=mix(outgoingLight,vec3(.58,.57,.515),.44*mist);
         #include <opaque_fragment>
       `,
         );
@@ -119,7 +197,12 @@ function valley(ctx, group) {
   const land = new T.Mesh(g, m);
   land.receiveShadow = true;
   group.add(land);
-  return tex;
+  return {
+    dispose() {
+      tex.dispose();
+      gravel.dispose();
+    },
+  };
 }
 
 // Folded sprays of needle clusters. Wind bends the tips only.
@@ -129,14 +212,18 @@ function spruce() {
   for (let k = 0; k < 12; k++) {
     const a = k * 2.3999,
       y = 0.19 + 0.063 * k,
-      r = (1 - y) * 0.35;
+      r = (1 - y) * (0.34 + 0.07 * sin(k * 12.93));
     for (let j = 0; j < 5; j++) {
       const t = a + (2 * PI * j) / 5;
       const at = (u, b, h) => [u * sin(b), h, u * cos(b)];
       const v = [
         at(0, t, y + 0.159),
         at(r * 0.8, t - 0.69, y),
-        at(r, t, y - 0.058),
+        at(
+          r * (0.91 + 0.22 * sin(t * 13.7)),
+          t,
+          y - 0.046 + 0.063 * cos(t * 14.21),
+        ),
         at(r * 0.79, t + 0.68, y),
       ];
       for (const i of [0, 1, 2, 0, 2, 3]) {
@@ -161,15 +248,15 @@ function tussock() {
       x = 0.32 * sin(a),
       z = 0.32 * cos(a);
     pts.push(
-      x - 0.083,
+      x - 0.037,
       0,
-      z - 0.06,
+      z - 0.018,
       x * 1.52,
       0.6 + 0.4 * sin(i * 1.8),
       z * 1.56,
-      x + 0.083,
+      x + 0.037,
       0,
-      z + 0.06,
+      z + 0.018,
     );
     shade.push(0.29, 0.29, 0.27, 1, 1, 0.81, 0.39, 0.39, 0.37);
   }
@@ -215,10 +302,12 @@ export function trail(ctx, root) {
       x,
       y,
       z,
+      H * (0.67 + 0.48 * (1 + sin(x + z))),
       H,
-      H,
-      H,
+      H * (0.81 + 0.32 * (1 + cos(x))),
       random() * 6,
+      0.053 * sin(z),
+      0.06 * cos(x),
     );
   }
   for (let i = 0; i < 1300; i++) {
@@ -248,7 +337,7 @@ export function trail(ctx, root) {
       x = 5 + random() * 146 - 73;
     const road = Math.min(...paths(-z).map((v) => Math.abs(v - x)));
     if (road < 2.3) continue;
-    const h = 0.18 + random() * 0.49;
+    const h = 0.108 + random() * 0.37;
     add(
       'grass',
       i % 4 ? 0xa3a450 : 0xcdab53,
@@ -558,9 +647,10 @@ export function trail(ctx, root) {
             vertexColors: plants,
             side: plants ? T.DoubleSide : T.FrontSide,
           });
-    if (k === 'box') {
+    if (k === 'box' || k === 'crag' || k === 'post') {
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.pitting = { value: ctx.mats.wallPaint.map };
+        sh.uniforms.weather = { value: ctx.mats.rust.map };
         sh.vertexShader =
           'varying vec3 masonry;\n' +
           sh.vertexShader.replace(
@@ -570,16 +660,23 @@ export function trail(ctx, root) {
         masonry=(instanceMatrix*vec4(position,1.)).xyz;`,
           );
         sh.fragmentShader =
-          'uniform sampler2D pitting;varying vec3 masonry;\n' +
+          'uniform sampler2D pitting,weather;varying vec3 masonry;\n' +
           sh.fragmentShader.replace(
             '#include <color_fragment>',
             `
         #include <color_fragment>
-        if(masonry.z < -262.){
-          vec2 q=masonry.xy+masonry.z*vec2(.26,.11);
-          float wash=texture2D(pitting,q*vec2(.61,.081)).r;
-          float pits=texture2D(pitting,q*.53).g;
-          diffuseColor.rgb*=.57+.81*pits+.46*wash;
+        vec2 course=vec2(masonry.x+masonry.z,masonry.y);
+        float pits=texture2D(pitting,course*.57).g;
+        float runoff=texture2D(weather,course*vec2(.55,.063)).r;
+        diffuseColor.rgb*=.43+.96*pits+.53*runoff;
+        if(masonry.z< -262.||masonry.z> -4.){
+          vec2 bond=course*vec2(1.03,2.7);
+          bond.x+=.5*mod(floor(bond.y),2.);
+          vec2 joint=abs(fract(bond)-.5);
+          float mortar=smoothstep(.441,.49,max(joint.x,joint.y)+.045*(pits-.5));
+          float chip=texture2D(weather,course*1.6).g;
+          diffuseColor.rgb*=.81+.56*chip-.35*mortar;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.11,.067,.032),.48*(1.-smoothstep(.04,1.03,masonry.y+runoff)));
         }`,
           );
       };
@@ -625,6 +722,12 @@ export function trail(ctx, root) {
         transformed.x+=sin(t)*position.y*position.y*.072/max(.85,length(instanceMatrix[0].xyz));
       `,
           );
+        sh.fragmentShader = sh.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+          outgoingLight=max(outgoingLight,diffuseColor.rgb*vec3(.37,.48,.34));
+          #include <opaque_fragment>`,
+        );
       };
     const mesh = new T.InstancedMesh(geo[k], mat, list.length);
     list.forEach(([m, c], i) => {
