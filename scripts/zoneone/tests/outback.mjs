@@ -99,3 +99,28 @@ test('market goods and moving well keep the central path clear', async () => {
   assert.notDeepEqual(before, meshes[1].instanceMatrix.array);
   assert.ok(meshes[1].instanceMatrix.array.every(Number.isFinite));
 });
+
+test('sun clock uses one batch and leaves the roof exit open', async () => {
+  const Three = await import('three');
+  const { sunhouse } =
+    await import('../../../public/zoneone/js/features/outback/sunhouse.js');
+  const root = new Three.Group();
+  const dispose = sunhouse({ mats: { rust: { map: null } } }, root);
+  assert.equal(root.children.length, 1);
+  const exit = new Three.Raycaster(
+    new Three.Vector3(2, 3.3, 7),
+    new Three.Vector3(-1, 0, 0),
+    0,
+    4,
+  );
+  assert.equal(exit.intersectObject(root, true).length, 0);
+  const dial = new Three.Raycaster(
+    new Three.Vector3(5, 4.25, -10),
+    new Three.Vector3(0, 0, 1),
+    0,
+    6.4,
+  );
+  assert.ok(dial.intersectObject(root, true).length);
+  dispose();
+  assert.equal(root.children.length, 0);
+});

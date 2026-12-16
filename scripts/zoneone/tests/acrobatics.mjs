@@ -253,3 +253,15 @@ test('Shift clears low obstacles and Space never slows a fall', () => {
   for (let i = 0; i < 40; i++) p.update(1 / 60);
   assert.ok(p.vel.y < -6);
 });
+
+test('a low beam over the landing prevents an automatic launch', () => {
+  const { p, builder } = rig();
+  builder.addColliderLocal(15, -0.3, 0, 24, 0, 9);
+  builder.addColliderLocal(14, 1.85, 0, 15.1, 2, 9);
+  p.keys.ShiftLeft = p.keys.KeyW = true;
+  for (let i = 0; i < 102; i++) {
+    p.update(1 / 60);
+    assert.ok(p.pos.y <= FLOOR_Y);
+  }
+  assert.ok(!p.grounded);
+});

@@ -1,3 +1,4 @@
+import { sunhouse } from './outback/sunhouse.js';
 import { steam } from './outback/steam.js';
 import { neon } from './outback/neon.js';
 import { horizon } from './outback/horizon.js';
@@ -24,6 +25,7 @@ registerSystem({
     root.position.copy(O);
     root.position.y -= 0.04;
     scene.add(root);
+    const removeClock = sunhouse(ctx, root);
     const valley = trail(ctx, root),
       village = settlement(ctx, root);
     const trade = encounters(ctx, root);
@@ -180,6 +182,7 @@ registerSystem({
       off();
       forget();
       pack.dispose();
+      removeClock();
       bar.dispose();
       weather.dispose();
       signs?.dispose();
