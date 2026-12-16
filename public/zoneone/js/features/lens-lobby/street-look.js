@@ -168,7 +168,11 @@ export function streetLook(i, { attach, oval, box, cut }) {
       geo.setAttribute('position', new T.Float32BufferAttribute(v, 3));
       geo.setIndex(tri);
       geo.computeVertexNormals();
-      attach(blink, geo, tint);
+      attach(
+        layer >= 0.0008 && layer <= 0.002 && tint !== 0x461c2a ? 'Iris' : blink,
+        geo,
+        tint,
+      );
     }
     strip(0xffe6ce, lower, upper, 0);
     strip(0xab7b73, (u) => upper(u) * 0.79 + lower(u) * 0.21, upper, 0.00035);
@@ -190,7 +194,7 @@ export function streetLook(i, { attach, oval, box, cut }) {
     iris(ink, 0.276, open * 0.81, 0.002, open * 0.17);
     const shine = new T.Color(2.8, 2.5, 2.2);
     const spark = eye(offset - 0.155 * s, 1.684, 0.0031);
-    oval(blink, ...spark, 0.00265, 0.0028, 0.0019, shine);
+    oval('Iris', ...spark, 0.00265, 0.0028, 0.0019, shine);
     oval(
       blink,
       ...eye(offset + 0.17 * s, 1.676, 0.0032),

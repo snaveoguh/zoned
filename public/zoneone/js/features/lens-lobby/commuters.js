@@ -1,3 +1,4 @@
+import { cel } from '../../ink.js';
 import { finishing } from './finishing.js';
 import { streetLook } from './street-look.js';
 // Lens office staff. Reuse the original worker's rig, hands and facial features,
@@ -83,7 +84,14 @@ export function tailor(worker, keep, id, material, outfit) {
       vertices.push(x, y, z);
       normals.push(n.getX(i), n.getY(i), n.getZ(i));
       tones.push(color.r, color.g, color.b);
-      binding.push(joints[joint || (x > 0 ? 'RWrist' : 'LWrist')], 0, 0, 0);
+      binding.push(
+        joint === 'Blink' || joint === 'Iris'
+          ? joints.Skull
+          : joints[joint || (x > 0 ? 'RWrist' : 'LWrist')],
+        joint === 'Blink' ? 1 + (id % 4) : joint === 'Iris' ? 5 + (id % 4) : 0,
+        0,
+        0,
+      );
     }
     for (let i = 0; i < ix.length; i += 3) {
       if (
@@ -577,21 +585,36 @@ export function streetMaterial(ctx) {
     { boxProj: false },
   );
   const patch = mat.onBeforeCompile;
-  mat.customProgramCacheKey = () => 'lens-ink-2';
+  const time = { value: 0 };
+  mat.onBeforeRender = () => {
+    time.value = ctx.time ?? 0;
+  };
+  mat.customProgramCacheKey = () => 'quay-ink-4';
   mat.onBeforeCompile = function (sh, renderer) {
     patch.call(this, sh, renderer);
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
-    float key=dot(geometryNormal,normalize(vec3(-.54,.83,.5)));
-    float edge=abs(dot(geometryNormal,geometryViewDir));
-    vec3 ink=diffuseColor.rgb*(vec3(.2,.18,.29)+vec3(.51,.5,.43)*smoothstep(-.05,.015,key)+vec3(.49,.44,.36)*smoothstep(.59,.65,key));
-    outgoingLight=ink+.15*min(vec3(1.),outgoingLight);
-    outgoingLight+=vec3(.12,.24,.32)*smoothstep(.34,.8,geometryNormal.x)*(1.-smoothstep(.15,.49,edge));
-    outgoingLight*=.23+.77*smoothstep(.025,.13,edge);
-    #include <opaque_fragment>
-   `,
-    );
+    sh.uniforms.faceTime = time;
+    sh.vertexShader =
+      'uniform float faceTime;\n' +
+      sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+    #include <begin_vertex>
+    // skinIndex.y has zero weight. It identifies eyelid or iris and timing.
+    if(skinIndex.y>0.){
+      float id=mod(skinIndex.y-1.,4.);
+      float clock=faceTime+id*.87;
+      float period=3.15+.33*id;
+      float phase=mod(clock,period)-1.74;
+      float blink=step(.001,faceTime)*smoothstep(-.069,-.013,phase)*(1.-smoothstep(.019,.141,phase));
+      transformed.y=mix(position.y,1.676+.105*(position.y-1.68),blink);
+      if(skinIndex.y>4.){
+       float glance=.0021*smoothstep(.48,.56,sin(clock*1.47));
+       transformed.x+=glance;
+       transformed.z-=sign(position.x)*glance*.58;
+      }
+    }`,
+      );
+    sh.fragmentShader = cel(sh.fragmentShader, false, ctx.ink !== false);
   };
   return mat;
 }

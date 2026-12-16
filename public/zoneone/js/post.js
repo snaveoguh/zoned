@@ -1,3 +1,4 @@
+import { contours } from './ink.js';
 // ZONE ONE post pipeline (all HDR until the last pass):
 //   scene -> hdr (half float, MSAA, depth)
 //   volumetrics: raymarch the sun's own depth map through dusty air -> half-res, blurred
@@ -116,7 +117,7 @@ uniform sampler2D t; uniform vec2 px; uniform float first;
 vec3 s(vec2 uv) { vec3 c = texture(t, uv).rgb; return first > .5 ? min(finiteLight(c), vec3(400.)) : c; }
 void main() {
   vec3 c = s(vUv) * 4.0 + s(vUv + vec2(-px.x, -px.y)) + s(vUv + vec2(px.x, -px.y)) + s(vUv + vec2(-px.x, px.y)) + s(vUv + px);
-  o = vec4(c / 8.0, 1.); }`;
+  o = vec4(c / 8.0, texture(t,vUv).a); }`;
 const UP_FS = /* glsl */`
 uniform sampler2D t, prev; uniform vec2 px;
 void main() {
@@ -152,6 +153,7 @@ void main() {
   o = vec4(e, lum, 0., 1.); }`;
 
 const FINAL_FS = FINITE + /* glsl */`
+${contours}
 uniform sampler2D tHdr, tFog, tBloom, tExp; uniform float bloomK, time, grain, distort, ca, vig, fade, thirst, hit;
 uniform vec2 res;
 uniform sampler2D streetDepth;
@@ -243,7 +245,7 @@ void main() {
   float e = texture(tExp, vec2(.5)).x;
   c = finiteLight(c) * e;
   // sensor: slight lift in shadows, cooler blacks (cheap CMOS)
-  c = agx(c);
+  c = inkLine(tHdr,uv,agx(c));
   c = mix(c, c * vec3(0.96, 1.0, 1.04), 0.4);
   float vg = 1. - smoothstep(0.25, 1.25, length(p * vec2(1., 1.15)));
   c *= mix(1.0, vg, vig);
@@ -275,7 +277,7 @@ void main() {
   float j = ign(gl_FragCoord.xy + frame * 3.71);
   vec3 c = vec3(0.);
   for (int i = 0; i < 8; i++) c += texture(t, vUv - vel * ((float(i) + j) / 8.0 - 0.5)).rgb;
-  o = vec4(c / 8.0, 1.);
+  o = vec4(c / 8.0, texture(t,vUv).a);
 }`;
 
 export class Post {

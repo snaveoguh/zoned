@@ -75,7 +75,7 @@ export async function portraits(T, renderer) {
   bg.frustumCulled = false;
   bg.renderOrder = -1;
   studio.add(bg);
-  const heroMaterial = streetMaterial({ patchMaterial: (m) => m });
+  const heroMaterial = streetMaterial({ ink:false, patchMaterial: (m) => m });
   return function render(profile) {
     const { id, cloth, trim, hair, headwear } = profile;
     let seed = id * 907 + 191;

@@ -1,3 +1,4 @@
+import { cel } from '../ink.js';
 import {climbPose} from './lens-lobby/limits.js';
 // A skinned maintenance worker, driven by the existing motor and camera.
 import { drape } from './player/drape.js';
@@ -69,7 +70,7 @@ function worn(ctx, canvas, hideChest) {
           : `#include <color_fragment>
 diffuseColor.rgb*=.92+.16*vnoise(restP.xy*330.+restP.z*99.);`,
       );
-    sh.fragmentShader = runnerLight(sh.fragmentShader, canvas);
+    sh.fragmentShader = cel(runnerLight(sh.fragmentShader, canvas),true);
   };
   return m;
 }
