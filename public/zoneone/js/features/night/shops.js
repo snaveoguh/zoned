@@ -1,3 +1,4 @@
+import { vendors } from './vendors.js';
 import * as T from 'three';
 // Parcel edges and actual entrance coordinates, ordered along each quay.
 export const bays = [];
@@ -157,6 +158,7 @@ export function shops(ctx, root) {
  gl_FragColor=vec4(mix(rgb,vec3(.06,.052,.104),.55*smoothstep(30.,115.,length(eye))),1.);
  }`,
   });
+  const stalls = [];
   const rows = [[], [], []],
     meshes = [];
   let seed = 73;
@@ -291,32 +293,8 @@ export function shops(ctx, root) {
       for (let l = -2; l <= 2; l++)
         b(a, 2.29 + l * 0.077, 5.98, 0.31, 0.017, 0.31, ink, 1);
     }
-    // Aproned traders with wrap, goggles, cuffs, sleeve patches.
     const clerk = center + width * (r() - 0.5) * 0.36;
-    const skin = [0x88553f, 0x9b6a40, 0xd79668][i % 3];
-    b(clerk, 1.23, 6.77, 0.51, 0.63, 0.32, steel, 1);
-    b(clerk, 1.24, 6.58, 0.38, 0.51, 0.045, tone);
-    b(clerk, 1.68, 6.75, 0.246, 0.32, 0.245, skin, 1);
-    b(clerk, 1.77, 6.77, 0.305, 0.168, 0.312, ink, 1);
-    b(clerk, 1.728, 6.62, 0.239, 0.07, 0.061, black);
-    b(clerk, 1.74, 6.58, 0.17, 0.011, 0.013, neon);
-    b(clerk, 1.59, 6.67, 0.225, 0.133, 0.158, ink, 1);
-    for (const v of [-1, 1]) {
-      b(
-        clerk + v * 0.29,
-        1.31,
-        6.71,
-        0.149,
-        0.34,
-        0.17,
-        tone,
-        1,
-        0.45,
-        0.13 * v,
-      );
-      b(clerk + v * 0.29, 1.171, 6.49, 0.122, 0.36, 0.14, ink, 1, 1.42);
-      b(clerk + v * 0.29, 1.138, 6.3, 0.105, 0.092, 0.153, skin, 1);
-    }
+    stalls.push({ x: clerk, side: s, id: i });
     for (let k = 0; k < Math.floor(width * 2); k++) {
       const a = center - width * 0.5 + 0.26 + 0.5 * k;
       if (Math.abs(a - clerk) < 0.57) continue;
@@ -357,11 +335,14 @@ export function shops(ctx, root) {
     root.add(mesh);
     meshes.push(mesh);
   });
+  const staff = vendors(ctx, root, stalls);
   return {
     update(time) {
+      staff.update(time);
       uniforms.clock.value = time;
     },
     dispose() {
+      staff.dispose();
       for (const mesh of meshes) {
         mesh.removeFromParent();
         mesh.dispose();
