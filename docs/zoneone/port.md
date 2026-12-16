@@ -1,0 +1,13 @@
+# Salt Quay
+
+Walk out of Holloway Heights and take the first left on the causeway. At the water taxi board, dismount and press E. The taxi is an instant transfer. Press E under the Holloway board to return. For review only, use `?gi=fast&wake=0&tour=port&save=0`.
+
+The 2.26 km coastal walk circles the island. Face down the promenade on arrival. The market is on the right, with the first trader 8 metres ahead. Follow the seaward edge for 60 metres to board the ferry during its stop. Twelve staircases descend to the tide. Swim back to the wall and press E to climb out anywhere along it.
+
+The quay loads on first arrival. Coordinates are metres of arc and inland offset, with an 80 m sea boundary from the path centre. A resumed swim or ferry trip starts on the adjacent dry deck. A district excursion resumes at the taxi if the district has no saved location.
+
+## Sources and checks
+
+The circular mesh, worn sandstone and plank shader, lights, stairways and taxi boards are original code in `features/port.js` and `features/port/path.js`. The water uses the existing exterior surface. No external assets were added for the quay. The player uses the normal motor with a local ground sampler. Shop fronts constrain movement. Smaller lights and bollards remain decorative.
+
+Run `node --test scripts/zoneone/tests/port.mjs` to exercise coordinates, market bounds, stairs and water. The port smoke check covers the crossing, an obstructed stall, a swim, the climb and the trip back.

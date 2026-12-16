@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+// Mirror index.html's import map without installing another Three build.
+const base = new URL('../../../public/zoneone/vendor/', import.meta.url).href;
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(`
+  export function resolve(id,ctx,next){
+    if(id==='three')return next('${base}three.module.min.js',ctx);
+    if(id.startsWith('three/addons/'))return next('${base}'+id.slice(6),ctx);
+    return next(id,ctx);
+  }
+`),
+);
+const T = await import('three');
+const {
+  portPoint,
+  portCoords,
+  inlandLimit,
+  swimLimit,
+  portGround,
+  circumference,
+  quay,
+} = await import('../../../public/zoneone/js/features/port/path.js');
+
+test('the entire promenade is continuous on both sides of the seam', () => {
+  const g = new T.Group(),
+    dispose = quay(g);
+  const slab = g.children[0].geometry.attributes.position;
+  for (let j = 0; j < 3; j++)
+    assert.ok(
+      new T.Vector3()
+        .fromBufferAttribute(slab, j)
+        .distanceTo(
+          new T.Vector3().fromBufferAttribute(slab, slab.count - 3 + j),
+        ) < 0.001,
+    );
+  for (let s = -5; s <= circumference + 10; s += 0.5) {
+    for (const x of [-9.99, -5, 0, 7.7, 10]) {
+      const q = portPoint(s, x),
+        c = portCoords(q);
+      assert.ok(portPoint(c.s, c.lateral).distanceTo(q) < 1e-8);
+      assert.equal(portGround(q, 3), 3);
+    }
+  }
+  dispose();
+});
+test('stalls block the edge but leave openings between traders', () => {
+  for (let i = 0; i < 141; i++) {
+    assert.equal(inlandLimit(i * 16 + 8), 7.7);
+    assert.equal(inlandLimit(i * 16 + 12), 10);
+  }
+  assert.equal(inlandLimit(2261.9), 10);
+});
+test('swimming remains offshore and cannot snap through the foundation', () => {
+  for (const s of [0, 60, 1200, 2261]) {
+    assert.ok(portGround(portPoint(s, -14), 3) < 0);
+    assert.ok(portGround(portPoint(s, -9), 1.4) < 0);
+    for (const x of [-90, -24, 0]) {
+      const p = portPoint(s, x).setY(0.34);
+      swimLimit(p);
+      assert.equal(p.y, 0.34);
+      assert.ok(
+        Math.abs(portCoords(p).lateral - T.MathUtils.clamp(x, -80, -10.32)) <
+          1e-8,
+      );
+    }
+  }
+});
+
+test('shore stairs descend to the tide and allow a change of direction', () => {
+  let y = 3;
+  for (let j = 0; j <= 8; j++) {
+    const step = portGround(portPoint(0, -10.16 - 0.33 * j), y);
+    assert.ok(y > step && y - step < 0.21);
+    y = step;
+  }
+  assert.ok(y < 1.4);
+  for (let j = 7; j >= 0; j--)
+    y = portGround(portPoint(0, -10.16 - 0.33 * j), y);
+  assert.equal(portGround(portPoint(0, -9.9), y), 3);
+});
