@@ -480,7 +480,7 @@ registerSystem({
     this.cull = ctx.params.get('portals') !== '0';
     this.update = (_, dt, time) => {
       clock.value = time;
-      const view = this.cull ? visibility() : 2;
+      const view = ctx.state.outback?.active ? 0 : this.cull ? visibility() : 2;
       ctx.state.city.outlook = view;
       if (view) ctx.camera.layers.enable(layer);
       else ctx.camera.layers.disable(layer);
@@ -550,7 +550,8 @@ registerSystem({
       ctx.events.emit('city:time', ctx.state.city.slot);
       if (dark || storm || ctx.state.city.ready) ctx.rebake();
     };
-    this.setTime(ctx.params.get('city'));
+    const village = !ctx.params.get('tour') || ctx.params.get('tour') === 'village';
+    this.setTime(ctx.params.get('city') || (village && ctx.params.get('start') !== 'city' && ctx.systems.get('outback') ? 'golden' : 'rain'));
     ctx.state.city.ready = true;
     this.dispose = () => {
       this.setTime('golden');

@@ -121,6 +121,7 @@ function floor(builder) {
     box.min.y = start.y - 0.38;
     boxes.push(builder.addCollider(box));
   }
+  for (const box of boxes) box.crossing = true;
   return () => boxes.forEach((b) => builder.removeCollider(b));
 }
 

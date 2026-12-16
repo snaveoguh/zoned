@@ -22,6 +22,13 @@ const districts = [
 export function guidance(ctx) {
   const { state, player: p, O } = ctx,
     { s, lateral } = coords(p.pos);
+  if (state.outback?.active) {
+    const { x, y, z } = p.pos;
+    if (x >= -0.3 && x <= 13.3 && z >= -0.3 && z <= 9.3)
+      return ["KILIMA · SALT FLATS", y > O.y + 2.5 ? "Drop through the west parapet gap. Head north." : "E by the mattress opening · Lift Maya and climb."];
+    const d = Math.hypot(x - 5, z + 264);
+    return ["KILIMA · " + state.money + " CR", "Sun Gate · " + Math.round(d) + " m · " + (Math.abs(x - 5) > 12 ? (x > 5 ? "Northwest" : "Northeast") : "North")];
+  }
   if (state.driving?.highway) {
     const { exit, armed } = state.driving;
     const action = armed

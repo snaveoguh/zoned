@@ -299,6 +299,7 @@ registerSystem({
           : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
     }
     this.onKey = (_, e) => {
+      if (ctx.state.outback?.active) return false;
       if (status.highway && e.code === 'KeyE' && e.repeat) return true;
       if (
         status.active &&

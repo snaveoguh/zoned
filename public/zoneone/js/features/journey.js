@@ -1,3 +1,4 @@
+import { valleyMap } from "./outback/map.js";
 import { registerSystem } from '../systems.js';
 import { tolls, items, halls } from './route/economy.js';
 import { shops } from './route/districts.js';
@@ -39,10 +40,17 @@ registerSystem({
       events.on('run:ended', close),
       events.on('run:started', close),
     ];
-    let prev;
+    let prev, map;
     this.update = () => {
       const r = state.route;
       if (panel.hidden || !r) return;
+      if (state.outback?.active) {
+        map ??= valleyMap(panel, state.outback.huts);
+        map(ctx);
+        prev = undefined;
+        return;
+      }
+      map = null;
       const trip = state.driving;
       const key = [
         state.zone,

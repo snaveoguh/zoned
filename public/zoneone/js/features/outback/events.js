@@ -40,7 +40,7 @@ export function encounters(ctx, root) {
   const neutral = new T.MeshBasicMaterial({ color: 0x2e374a });
   const silhouette = new T.CapsuleGeometry(0.24, 1.04, 4, 8);
   function add(mesh) {
-    mesh.layers.set(ctx.layers.EXTERIOR);
+    mesh.layers.set(ctx.layers.DYNAMIC);
     root.add(mesh);
     return mesh;
   }

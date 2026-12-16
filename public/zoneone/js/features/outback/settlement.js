@@ -418,7 +418,7 @@ export function settlement(ctx, root) {
       kinds[j] = k;
     });
     geo[i].setAttribute('kind', new T.InstancedBufferAttribute(kinds, 1));
-    m.layers.set(ctx.layers.EXTERIOR);
+    m.layers.set(ctx.layers.DYNAMIC);
     group.add(m);
     return m;
   });
@@ -452,7 +452,7 @@ export function settlement(ctx, root) {
     o.updateMatrix();
     shade.setMatrixAt(i * 2 + 1, o.matrix);
   });
-  shade.layers.set(ctx.layers.EXTERIOR);
+  shade.layers.set(ctx.layers.DYNAMIC);
   group.add(shade);
   const pivot = new T.Matrix4(),
     shift = new T.Matrix4(),

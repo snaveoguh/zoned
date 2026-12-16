@@ -59,6 +59,7 @@ registerSystem({
       set: work.restore,
     });
     const onDeck = () =>
+      !state.outback?.active &&
       p.enabled &&
       run.active &&
       !run.dying &&

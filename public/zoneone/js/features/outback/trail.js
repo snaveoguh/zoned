@@ -287,6 +287,23 @@ export function trail(ctx, root) {
     iron = 0x293035,
     brass = 0xb57536;
   const box = (...args) => add('box', ...args);
+  // Match the surviving roof walls, open west landing and cistern bounds.
+  for (const [x, z, w, d] of [
+    [6.5, -0.15, 13.6, 0.3],
+    [6.5, 9.15, 13.6, 0.3],
+    [-0.15, 2.9, 0.3, 5.8],
+    [-0.15, 8.7, 0.3, 0.6],
+    [13.15, 4.5, 0.3, 9],
+  ]) {
+    box(stone, x, 3.24, z, w, 0.9, d);
+    box(cream, x, 3.695, z, w + 0.06, 0.09, d + 0.06);
+  }
+  for (const z of [5.8, 8.4]) box(brass, -0.15, 3.26, z, 0.32, 0.95, 0.15);
+  box(stone, 5.05, 2.95, -1.5, 3.3, 5.9, 4.2);
+  box(iron, 5.05, 5.92, -1.5, 3.61, 0.14, 4.46);
+  box(iron, 8.75, 4.89, 1.8, 2.5, 1.6, 1.6);
+  for (const y of [4.12, 5.6]) box(brass, 8.75, y, 1.8, 2.56, 0.08, 1.66);
+  for (const x of [7.65, 9.85]) box(timber, x, 3.45, 1.8, 0.2, 1.32, 1.32);
   for (const sign of [-1, 1]) {
     const x = 5 + sign * 6.02;
     box(stone, x, 6.4, -266, 4.5, 12.8, 7);
@@ -397,7 +414,7 @@ export function trail(ctx, root) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  group.traverse((m) => m.layers.set(ctx.layers.EXTERIOR));
+  group.traverse((m) => m.layers.set(ctx.layers.DYNAMIC));
   return {
     update(dt, t) {
       time.value = t;

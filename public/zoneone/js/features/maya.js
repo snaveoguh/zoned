@@ -124,7 +124,9 @@ registerSystem({
     ctx.scene.add(dog);
     const off = ctx.events.on('run:started', reset);
     const regroup = () => {
-      if (ctx.player.pos.y < ctx.O.y + 2.6) return;
+      const {x,y,z}=ctx.player.pos;
+      const outside=ctx.state.outback?.active && (x<-.3 || x>13.3 || z<-.3 || z>9.3);
+      if (!outside && y < ctx.O.y + 2.6) return;
       trail.length = route.length = 0;
       carrying = state.sit = false;
       state.roof = true;

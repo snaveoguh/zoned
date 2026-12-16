@@ -30,6 +30,7 @@ registerSystem({
     });
     const end = ctx.events.on('run:ended', stop);
     this.onKey = (_, e) => {
+      if (ctx.state.outback?.active) return false;
       // J on the bike must never abandon an active job.
       if (p.bicycle && e.code === 'KeyJ') return true;
       if (e.code !== 'KeyB' || p.vehicle || e.repeat || !ctx.run.active || !p.enabled)

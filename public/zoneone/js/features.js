@@ -40,6 +40,7 @@ import './features/motors.js';
 // n
 import './features/neighbours.js';
 // o
+import './features/outback.js';
 import './features/outlook.js';
 // p
 import './features/parkour.js';

@@ -150,7 +150,7 @@ registerSystem({
       state.phase = 0;
     }
     function blocked(q, wall) {
-      if (!ctx.state.route || q.x >= -0.3 || q.y < O.y + roof - 0.12)
+      if (ctx.state.outback?.active || !ctx.state.route || q.x >= -0.3 || q.y < O.y + roof - 0.12)
         return false;
       const { s, lateral } = coords(q);
       if (s < 0) return false;

@@ -51,6 +51,7 @@ registerSystem({
       'Pad4',
     ];
     this.onKey = (_, e) => {
+      if (ctx.state.outback?.active) return false;
       if (s.active && block.includes(e.code)) return true;
       if (
         e.code !== 'KeyN' ||

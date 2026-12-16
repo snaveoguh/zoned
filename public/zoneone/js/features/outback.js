@@ -1,0 +1,123 @@
+import * as T from 'three';
+import { registerSystem } from '../systems.js';
+import { trail } from './outback/trail.js';
+import { settlement } from './outback/settlement.js';
+import { encounters } from './outback/events.js';
+
+registerSystem({
+  id: 'outback',
+  init(ctx) {
+    const { player: p, scene, state, params, O } = ctx;
+    const tour = params.get('tour');
+    if ((tour && tour !== 'village') || params.get('start') === 'city') return;
+    const root = new T.Group();
+    root.name = 'Kilima';
+    root.position.copy(O);
+    root.position.y -= 0.04;
+    scene.add(root);
+    const valley = trail(ctx, root),
+      village = settlement(ctx, root);
+    const trade = encounters(ctx, root);
+    const area = (state.outback = { active: true, huts: village.huts });
+    const ground = root.position.y;
+    const box = (x, z, w, d, h, base = 0) =>
+      new T.Box3(
+        new T.Vector3(x - w / 2, ground + base, z - d / 2),
+        new T.Vector3(x + w / 2, ground + h, z + d / 2),
+      );
+    const local = [
+      box(5, -113, 152, 304, 0, -1),
+      box(-70, -113, 2, 304, 20),
+      box(80, -113, 2, 304, 20),
+      box(5, 36, 152, 2, 20),
+      box(5, -264, 152, 2, 20),
+      ...village.huts.map(({ x, z, w, d }) => box(x, z, w, d, 3.1)),
+    ];
+    let original,
+      street,
+      count,
+      preview = tour === 'village' && params.get('save') === '0';
+    const height = (q) =>
+      q.x >= 0 && q.x <= 13 && q.z >= 0 && q.z <= 9 && q.y > O.y + 2
+        ? O.y + 2.75
+        : ground;
+    function activate(active) {
+      root.visible = area.active = active;
+      if (!active && original) {
+        p.col = original;
+        p.streetY = street;
+        original = null;
+        ctx.camera.layers.enable(ctx.layers.EXTERIOR);
+      }
+    }
+    const off = ctx.events.on('run:started', () => activate(true));
+    const forget = ctx.run.persist('outback', {
+      get: () => ({ crossed: !area.active }),
+      set: (data) => activate(data?.crossed !== true),
+    });
+    const gate = () =>
+      p.enabled && p.grounded && Math.abs(p.pos.x - 5) < 5 && p.pos.z < -257;
+    this.prompt = () =>
+      area.active
+        ? gate()
+          ? 'SUN GATE · ENTER THE FOLD'
+          : trade.prompt()
+        : null;
+    this.onInteract = () => {
+      if (!area.active) return false;
+      if (!gate()) return trade.interact();
+      const fold = ctx.systems.get('wilds');
+      if (!fold?.arriveByRail) return false;
+      activate(false);
+      fold.arriveByRail({ x: 0, z: 0 });
+      return true;
+    };
+    this.update = (_, dt, time) => {
+      if (!area.active) return;
+      if (preview && state.awake && ctx.run.active && p.enabled) {
+        preview = false;
+        p.pos.set(5, ground, -15);
+        p.vel.set(0, 0, 0);
+        p.yaw = p.pitch = 0;
+        p.grounded = true;
+        if (state.maya) state.maya.roof = true;
+        scene
+          .getObjectByName('Maya')
+          ?.position.copy(p.pos)
+          .add(new T.Vector3(0.5, 0.008, 0.5));
+      }
+      if (
+        state.port?.inside ||
+        state.lobby?.inside ||
+        state.driving?.highway ||
+        p.pos.y < O.y - 4 ||
+        Math.abs(p.pos.x - 5) > 78 ||
+        Math.abs(p.pos.z + 113) > 154
+      ) {
+        activate(false);
+        return;
+      }
+      if (!original || count !== original.length) {
+        if (!original) {
+          original = p.col;
+          street = p.streetY;
+          p.streetY = height;
+        }
+        count = original.length;
+        p.col = original.filter((b) => !b.crossing).concat(local);
+      }
+      valley.update(dt, time);
+      village.update(dt, time);
+      trade.update(dt, time);
+    };
+    this.dispose = () => {
+      activate(false);
+      off();
+      forget();
+      trade.dispose();
+      village.dispose();
+      valley.dispose();
+      root.removeFromParent();
+    };
+  },
+});

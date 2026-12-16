@@ -118,7 +118,7 @@ registerSystem({
         arrived: info.arrived,
       }),
       set(data) {
-        const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0) + (state.rebels?.earned || 0) + (state.towns?.earned || 0);
+        const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0) + (state.rebels?.earned || 0) + (state.towns?.earned || 0) + (state.trailTrade?.earned || 0);
         if (!money.restore(data, state, earnings)) return;
         if (state.lobby?.paid) state.money = Math.max(0, state.money - 2);
         if (
@@ -147,7 +147,7 @@ registerSystem({
         refresh();
       },
     });
-    const here = () => p.enabled && Math.abs(p.pos.y - streetY(p.pos)) < 1.75;
+    const here = () => !state.outback?.active && p.enabled && Math.abs(p.pos.y - streetY(p.pos)) < 1.75;
     const demand = i => money.hasFavour(state)
       ? 'CALL IN A FAVOUR · CROSS FREE'
       : 'BRIBE PATROL · ' + tolls[i] + ' CR';
@@ -261,7 +261,7 @@ registerSystem({
         }
         combo.advance(dt);
       }
-      if (state.port?.inside) {
+      if (state.outback?.active || state.port?.inside) {
         panel.hidden = true;
         speech.update();
         crowd.tickWanted(dt);
