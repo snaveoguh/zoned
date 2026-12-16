@@ -28,3 +28,43 @@ test('Kilima has wide alternate paths with shared meeting points', () => {
     assert.ok(-69 < a && a <= b && b <= c && c < 79);
   }
 });
+
+test('the live map tracks off-road movement and the stolen purse', async () => {
+  const { valleyMap } =
+    await import('../../../public/zoneone/js/features/outback/map.js');
+  const nodes = [];
+  const panel = {
+    svg: { append: (n) => nodes.push(n) },
+    footer: {},
+    b: {},
+    querySelector(name) {
+      return this[name];
+    },
+  };
+  globalThis.document = {
+    createElementNS(_, kind) {
+      return {
+        kind,
+        setAttribute(k, v) {
+          this[k] = v;
+        },
+      };
+    },
+  };
+  try {
+    const paint = valleyMap(panel, [{ x: 12, z: -20, w: 7, d: 5 }]);
+    const state = { money: 4, trailTrade: { chase: 1 } };
+    const player = { pos: { x: -45, z: -72 }, yaw: 0 };
+    paint({ state, player });
+    assert.equal(nodes.filter((n) => n.kind === 'polyline').length, 3);
+    assert.match(nodes.at(-1).transform, /translate\(-45 -72\)/);
+    assert.match(panel.footer.textContent, /purse/);
+    player.pos.x = 60;
+    state.trailTrade = { chase: 2, first: 2, second: 1 };
+    paint({ state, player });
+    assert.match(nodes.at(-1).transform, /translate\(60 -72\)/);
+    assert.match(panel.footer.textContent, /Nori/);
+  } finally {
+    delete globalThis.document;
+  }
+});
