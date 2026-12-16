@@ -6,7 +6,15 @@ registerSystem({
   init(ctx) {
     const { state, player: p, hud } = ctx;
     const shift = stops.map(() => 0);
-    const towns = (state.towns = { shift });
+    const towns = (state.towns = {
+      shift,
+      get earned() {
+        return shift.reduce(
+          (sum, phase, i) => sum + (phase === 4 ? briefs[i].fee : 0),
+          0,
+        );
+      },
+    });
     const panel = hud.addPanel(document.createElement('div'), { slot: 'tl' });
     panel.style.cssText =
       'padding:7px 11px;background:#0f151ced;border-left:2px solid #ebba76;color:#ffe2a7;font:600 12px/1.6 monospace;white-space:pre-line';
@@ -26,7 +34,6 @@ registerSystem({
           return;
         values.forEach((n, i) => {
           shift[i] = n;
-          if (n === 4) state.money += briefs[i].fee;
         });
       },
     });
