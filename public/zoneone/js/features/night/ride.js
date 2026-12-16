@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { drive } from './handling.js';
 import { createFleet, traffic, constrain } from './traffic.js';
-import { contain, circuit } from './circuit.js';
+import { streetBounds, circuit } from './circuit.js';
 
 function distance(car, p) {
   const dx = p.x - car.x,
@@ -24,8 +24,7 @@ export function ride(ctx, root) {
     fwd = new T.Vector3();
   let driver = null,
     oldMode,
-    angle,
-    notice = 0;
+    angle;
   const local = () => pos.copy(p.pos).sub(base);
   const reduced =
     typeof matchMedia !== 'undefined' &&
@@ -75,15 +74,20 @@ export function ride(ctx, root) {
     for (let i = 0; i < steps; i++) {
       drive(car, input, elapsed / steps);
       constrain(car, fleet, true, true);
-      contain(car);
+      streetBounds(car);
     }
     p.pos.set(car.x, 0, car.z).add(base);
     p.yaw = car.yaw - Math.PI;
     p.pitch = -0.11;
     fwd.set(Math.sin(car.yaw), 0, Math.cos(car.yaw));
-    p.vel.copy(fwd).multiplyScalar(car.speed);
+    // In a drift the body points into the bend while the momentum vector
+    // still points down the street. Chase the latter to expose the tail.
+    const heading = car.yaw - car.slip;
+    p.vel
+      .set(Math.sin(heading), 0, Math.cos(heading))
+      .multiplyScalar(car.speed);
     p.speed = Math.abs(car.speed);
-    const delta = car.yaw - angle;
+    const delta = heading + car.slip * 0.24 - angle;
     angle +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 8));
     const back = p.mode === 'tp';
@@ -95,7 +99,11 @@ export function ride(ctx, root) {
     if (back && car.x >= 0 && car.x <= 108 && Math.abs(car.z) < 5)
       eye.z = base.z + T.MathUtils.clamp(eye.z - base.z, -4.3, 4.3);
     eye.y += back ? 2.32 + p.speed * 0.023 : 1.23;
-    target.copy(p.pos).addScaledVector(fwd, back ? 4 : 10);
+    target.copy(p.pos).addScaledVector(fwd, back ? 1.5 : 10);
+    if (back) {
+      target.x += Math.sin(heading) * 2.5;
+      target.z += Math.cos(heading) * 2.5;
+    }
     target.y += back ? 0.98 : 0.86;
     if (!reduced) {
       eye.y += (car.y || 0) * (back ? 0.36 : 0.86);
@@ -153,7 +161,7 @@ export function ride(ctx, root) {
       p.yaw = car.yaw - Math.PI;
       p.pitch = -0.1;
     }
-    car.speed = car.yawRate = car.steer = car.slip = 0;
+    car.speed = car.yawRate = car.steer = car.slip = car.breakaway = 0;
     car.braking = false;
     driver = null;
     delete p.vehicle;
@@ -187,10 +195,7 @@ export function ride(ctx, root) {
     const dog = ctx.scene.getObjectByName('Maya');
     if (dog) dog.visible = false;
     tick(0);
-    hud.toast(
-      'Maya aboard · W drive · S reverse · Space brake · V camera',
-      3200,
-    );
+    hud.toast('Maya aboard · W + steer + tap Space to drift · V camera', 3200);
     return true;
   }
   function step(dt) {
@@ -217,23 +222,6 @@ export function ride(ctx, root) {
       before.sub(q);
       p.pos.sub(before);
       camera.position.sub(before);
-    }
-    if (driver) {
-      notice -= dt;
-      if (
-        notice <= 0 &&
-        Math.abs(driver.x - 54) > 65 &&
-        Math.abs(driver.z) < 5 &&
-        driver.speed * Math.sin(driver.yaw) * (driver.x - 54) > 0
-      ) {
-        hud.toast(
-          driver.x > 54
-            ? 'Left bend · Follow amber lights'
-            : 'Right bend · Follow amber lights',
-          1800,
-        );
-        notice = 6;
-      }
     }
   }
   return {

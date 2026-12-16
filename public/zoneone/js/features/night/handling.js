@@ -65,6 +65,7 @@ export function drive(car, inputs, dt) {
     car.steer ??= 0;
     car.yawRate ??= 0;
     car.slip ??= 0;
+    car.breakaway = 0;
     car.reverseDelay = 0;
     settle(0);
   }
@@ -87,10 +88,35 @@ export function drive(car, inputs, dt) {
     if (!brake) car.reverseDelay = 0;
     else if (speed > 0) car.reverseDelay = 0.2;
     else car.reverseDelay = Math.max(0, car.reverseDelay - h);
-    const drag = 0.63 + 0.009 * v * v;
+    // The rear tyres can stay loose under power after a quick handbrake
+    // tap. Require steering and forward speed to break traction. Opposite
+    // lock catches the tail and letting off the throttle plants it again.
+    const fast = clamp((speed - 3.5) / 3.5, 0, 1);
+    const catchSlide = turn * car.slip > 0.024;
+    const flick = lock && Math.abs(turn) > 0.13 && !catchSlide;
+    const power =
+      !braking && !catchSlide && car.breakaway > 0.4
+        ? gas *
+          clamp(Math.abs(car.slip) * 4, 0.61, 1) *
+          Math.min(1, Math.abs(turn) * 2)
+        : 0;
+    if (!car.airborne)
+      car.breakaway = approach(
+        car.breakaway,
+        fast * (flick ? 1 : 0.85 * power),
+        flick ? 22 : catchSlide || braking ? 12 : gas ? 4 : 9,
+        h,
+      );
+    const loose = car.breakaway * fast;
+    const scrub = loose * Math.abs(Math.sin(car.slip));
+    const drag = 0.63 + 0.009 * v * v + 5.5 * scrub;
     const stopping =
       braking || lock || (!gas && !brake) || car.reverseDelay > 0;
-    const limit = lock ? 6.5 : braking ? 11.4 * Math.max(gas, brake) : drag;
+    const limit = lock
+      ? 6.5 - 4 * gas * loose
+      : braking
+        ? 11.4 * Math.max(gas, brake)
+        : drag;
     const engine = gas ? (gas * 7.7) / (1 + 0.0025 * v * v) : -brake * 4.1;
     if (!car.airborne) {
       car.speed = stopping
@@ -103,21 +129,33 @@ export function drive(car, inputs, dt) {
     }
     const angle = (-turn * 0.82) / (1 + 0.013 * v * v);
     car.steer = approach(car.steer, angle, turn ? 10 : 16, h);
-    // Relax the angular velocity and let the nose rotate farther than the
-    // velocity vector when the rear wheels lose traction on wet cobbles.
     const rate = (car.speed * Math.tan(car.steer)) / wheelbase;
-    const traction = lock ? 5.4 : braking ? 7.1 : 9.5;
+    const traction = braking ? 7.1 : 9.5;
     const cap = Math.min(2.35, traction / Math.max(v, 1));
-    const target = clamp(rate, -cap, cap) * (lock ? 1.85 : 1);
+    // Unload the rear axle for turn-in. Rotation can outrun the direction
+    // of travel until grip returns. Never swivel a stationary car.
+    const spin = loose * (lock ? 1.38 : 0.55);
+    const target = clamp(rate, -cap, cap) * (1 + spin);
+    const oldSlip = car.slip;
     if (!car.airborne) {
-      car.yawRate = approach(car.yawRate, target, lock ? 6.7 : 12, h);
+      car.yawRate = approach(car.yawRate, target, catchSlide ? 15 : 12, h);
       if (Math.abs(car.speed) < 0.02) car.yawRate = 0;
-      const recovery = lock ? 1.85 : 10.5;
-      const slide = (car.yawRate * Math.min(1, v / 8)) / recovery;
-      car.slip = clamp(approach(car.slip, slide, recovery, h), -0.84, 0.84);
     }
     const delta = car.yawRate * h;
-    const heading = car.yaw + delta * 0.5 - car.slip;
+    // Integrate the difference between the body angle and the momentum
+    // vector. Limit lateral tyre acceleration while grip is recovering.
+    const grip = 10.5 * Math.pow(lock ? 0.135 : 0.21, loose);
+    const sideways = clamp(
+      oldSlip * grip,
+      -16 / Math.max(v, 1),
+      16 / Math.max(v, 1),
+    );
+    const travelTurn = car.airborne
+      ? 0
+      : delta * (1 - Math.min(1, v / 8)) + sideways * h;
+    car.slip = clamp(oldSlip + delta - travelTurn, -0.83, 0.83);
+    if (!car.airborne && Math.abs(car.speed) < 0.02) car.slip = 0;
+    const heading = car.yaw + (delta - oldSlip - car.slip) * 0.5;
     const travel = 0.5 * (speed + car.speed) * h;
     car.x += Math.sin(heading) * travel;
     car.z += Math.cos(heading) * travel;

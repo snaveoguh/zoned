@@ -69,3 +69,32 @@ test('Return lanes ride flat off both ends and north of the shops', () => {
     assert.ok(Math.abs(c.y + 0.037 + 0.004 * 1.08) < 0.0021);
   }
 });
+
+test('A short handbrake flick holds a powered drift, opposite steering catches it', () => {
+  for (const steer of [-1, 1]) {
+    const c = { ...coupe(9), z: -36 };
+    run(c, { steer, gas: 1, handbrake: true }, 0.1);
+    run(c, { steer, gas: 1 }, 0.7);
+    assert.ok(c.speed > 9 && c.breakaway > 0.7);
+    assert.ok(-steer * c.slip > 0.34 && Math.abs(c.slip) < 0.61);
+    const oldX = c.x,
+      oldZ = c.z;
+    drive(c, { steer: -steer, gas: 1 }, 1 / 60);
+    const momentum = Math.atan2(c.x - oldX, c.z - oldZ);
+    assert.ok(-steer * (c.yaw - momentum) > 0.3);
+    run(c, { steer: -steer, gas: 1 }, 0.3);
+    assert.ok(Math.abs(c.slip) < 0.05 && c.breakaway < 0.05);
+    run(c, { gas: 1 }, 0.6);
+    assert.ok(Math.abs(c.slip) < 0.005);
+  }
+});
+
+test('Straight stops and parking turns cannot trigger power slides', () => {
+  const c = run(coupe(12), { gas: 1, handbrake: true }, 2);
+  assert.equal(c.speed, 0);
+  assert.equal(c.breakaway, 0);
+  assert.equal(c.slip, 0);
+  run(c, { gas: 1, steer: 1 }, 0.45);
+  run(c, { gas: 1, steer: 1, handbrake: true }, 0.15);
+  assert.equal(c.breakaway, 0);
+});
