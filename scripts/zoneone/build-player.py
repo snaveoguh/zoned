@@ -77,7 +77,7 @@ def oval(x, y, z, w, h, d, col, b, n=12, rows=7):
     sweep(rings, col, b, n)
 
 
-def pad(x, y, z, w, h, d, col, b="Spine", n=10):
+def pad(x, y, z, w, h, d, col, b="Spine", n=8):
     sweep(
         [
             (x, y + h * t, z, w * k, d * k)
@@ -107,7 +107,7 @@ def tint(col):
     return np.array([int(col[i : i + 2], 16) / 255 for i in (0, 2, 4)]) ** 2.2
 
 
-def tube(points, radius, color, bone, sides=5):
+def tube(points, radius, color, bone, sides=4):
     """Sewn piping, lace or trim with an orthogonal circular section."""
     m = len(vertices[group])
     rgb = tint(color)
@@ -815,6 +815,7 @@ skull[:, 1] -= 0.043 * weight
 covered = np.clip((1.672-skull[:,1])/.024,0,1)
 skull[:,2] -= np.maximum(0,skull[:,2]-.103)*covered
 skull[:,0] *= 1-.09*covered
+head_mask &= (skull[:, 1] > 1.620) & (skull[:, 1] < 1.767)
 surface(head_mask, skull, headcolor, "Skull")
 for s in (-1, 1):
     x, y, z = human(center("eye") * [s, 1, 1])
@@ -851,7 +852,7 @@ for face in parts["body"]:
         continue
     direction = unit(np.cross(patch[1] - patch[0], patch[2] - patch[0]))
     area = np.linalg.norm(np.cross(patch[1] - patch[0], patch[2] - patch[0]))
-    for k in range(int(area * 39700)):
+    for k in range(int(area * 26500)):
         u, v = rnd(), rnd()
         pos = (patch[0] * (1 - u) + patch[1] * u) * (1 - v) + (
             patch[-1] * (1 - u) + patch[2] * u
