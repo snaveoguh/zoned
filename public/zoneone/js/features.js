@@ -60,6 +60,7 @@ import './features/thirst.js';
 // v
 // w
 import './features/waking.js';
+import './features/wilds.js';
 // x
 // y
 // z

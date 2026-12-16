@@ -29,19 +29,52 @@ export function guidance(ctx) {
         : 'PATROL LOCKED';
     return [
       'HALO · ORBITAL EXPRESSWAY',
-      exit
-        ? action + '  /  ' + exit.name
-        : 'Y · Return to the crossing',
+      exit ? action + '  /  ' + exit.name : 'Y · Return to the crossing',
     ];
   }
   const run = state.route;
-  if (state.lobby?.inside)
+  if (state.wilds?.inside) {
+    const { name, x, z, found } = state.wilds;
     return [
-      'ZONE 1 · LENS ARCHIVE',
-      state.lobby.complete
-        ? 'Return to the lift.'
-        : 'Read the transfer record at the archive.',
+      'THE FOLD · ' + name.toUpperCase() + ' · ' + x + ' / ' + z,
+      found + ' echoes · Explore glowing circles · L to return on foot',
     ];
+  }
+  if (state.port?.inside)
+    return [
+      'ZONE 5 · SALT QUAY',
+      p.swimming
+        ? 'Swim to the wall and press E to climb out.'
+        : state.port.riding
+          ? 'On the Kaskazi ferry.'
+          : 'Blue ring at 32 m · Ferry at 60 m · E to interact',
+    ];
+  if (state.lobby?.inside) {
+    const { stage, complete, hidden, pursuit, blocked, direction } =
+      state.lobby;
+    if (stage === 'climb')
+      return [
+        'ZONE 1 · LENS FACADE',
+        blocked
+          ? 'X · Pulse the Eye'
+          : 'Climb with W + ' + (direction || 'A') + ' · E to retreat',
+      ];
+    if (stage === 'roof')
+      return [
+        'ZONE 1 · LENS ROOF',
+        complete
+          ? 'Record found. Return to the window.'
+          : 'Search the glass archive for Nora.',
+      ];
+    return [
+      'ZONE 1 · LENS OFFICES',
+      hidden
+        ? 'Stay low.'
+        : pursuit
+          ? 'Crouch by a desk or reach the far window.'
+          : 'Find the open window past the turnstiles.',
+    ];
+  }
   if (state.parkour?.swimming)
     return ['ZONE 5 · FLOOD', 'Swim to the west winch. Use E to return.'];
   if (p.pos.y < O.y - 0.6) return ['ZONE 5 · HOLLOWAY HEIGHTS', ''];
@@ -72,13 +105,13 @@ export function guidance(ctx) {
           : 'WEST CROSSING';
   const where = 'ZONE ' + z + ' · ' + place;
   if (p.vehicle && s >= length - 15)
-    return [where, 'Stop and press T to approach the lift on foot.'];
+    return [where, 'Stop and press T to approach the entrance on foot.'];
   if (s >= length - 5)
     return [
       where,
       state.lobby?.complete
         ? 'Transfer confirmed. Return along the crossing.'
-        : 'Use E at the gold lift to enter the Lens.',
+        : 'Use E at the entrance to enter the Lens.',
     ];
   if (state.neighbours?.active) return [where, ''];
   if (run?.hostiles?.some((a) => a.active))
@@ -99,9 +132,12 @@ export function guidance(ctx) {
     ];
   }
   if (s < 19)
-    return [where, 'First left for a car · T to drive · B for the bike'];
+    return [
+      where,
+      'First left for Salt Quay · Right for the Fold · B to cycle',
+    ];
   if (s < 32 && lateral > 3)
-    return [where, 'Go to the end of the street. T beside the coupe.'];
+    return [where, 'E for Salt Quay · T beside the coupe.'];
   if (isQuarter(s) && Math.abs(lateral) > 4)
     return [where, 'Explore the shops and alleys. E to interact.'];
   const fare = tolls[run?.paid];
