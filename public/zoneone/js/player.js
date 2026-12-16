@@ -116,33 +116,36 @@ export class Player {
       this.placeCamera(dt);
       return;
     }
-    if (this.traverse?.(dt, gp)) { this.animate(dt); this.placeCamera(dt); return; }
-    let fx = 0, fz = 0;
-    if (this.enabled) {
-      fz = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-      fx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
-      if (gp) { fx += gp.mx; fz += gp.mz; this.yaw -= gp.lx * dt * 2.4; this.pitch = Math.max(-1.45, Math.min(1.42, this.pitch - gp.ly * dt * 1.8)); }
-    }
-    const crouching = k.KeyC || k.ControlLeft || gp?.crouch;
-    const ceil = this._ceiling(this.pos, this.pos.y);
-    const wantCrouch = crouching || ceil - this.pos.y < 1.8;
-    this.crouch += ((wantCrouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 8);
-    const run = (k.ShiftLeft || gp?.run) && !wantCrouch;
-    const maxV = wantCrouch ? 1.2 : run ? 4.4 : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
-    const len = Math.hypot(fx, fz) || 1;
-    const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
-    const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
-    const wz = (-cz * fz - sx * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
-    // Ease into a sprint, brake more firmly and preserve momentum in air.
-    const reversing = wx * this.vel.x + wz * this.vel.z < 0;
-    const rate = !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : run ? 8.5 : 11;
-    const response = -Math.expm1(-dt * rate);
+    if (!this.skate && this.traverse?.(dt, gp)) { this.animate(dt); this.placeCamera(dt); return; }
     const wasGrounded = this.grounded;
     const landingSpeed = -this.vel.y;
-    this.vel.x += (wx - this.vel.x) * response;
-    this.vel.z += (wz - this.vel.z) * response;
-    this.vel.y -= 9.81 * dt;
-    if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
+    if (this.skate) this.skate.tick(dt, gp);
+    else {
+      let fx = 0, fz = 0;
+      if (this.enabled) {
+        fz = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+        fx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+        if (gp) { fx += gp.mx; fz += gp.mz; this.yaw -= gp.lx * dt * 2.4; this.pitch = Math.max(-1.45, Math.min(1.42, this.pitch - gp.ly * dt * 1.8)); }
+      }
+      const crouching = k.KeyC || k.ControlLeft || gp?.crouch;
+      const ceil = this._ceiling(this.pos, this.pos.y);
+      const wantCrouch = crouching || ceil - this.pos.y < 1.8;
+      this.crouch += ((wantCrouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 8);
+      const run = (k.ShiftLeft || gp?.run) && !wantCrouch;
+      const maxV = wantCrouch ? 1.2 : run ? 4.4 : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
+      const len = Math.hypot(fx, fz) || 1;
+      const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
+      const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
+      const wz = (-cz * fz - sx * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
+      // Ease into a sprint, brake more firmly and preserve momentum in air.
+      const reversing = wx * this.vel.x + wz * this.vel.z < 0;
+      const rate = !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : run ? 8.5 : 11;
+      const response = -Math.expm1(-dt * rate);
+      this.vel.x += (wx - this.vel.x) * response;
+      this.vel.z += (wz - this.vel.z) * response;
+      this.vel.y -= 9.81 * dt;
+      if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
+    }
     // integrate in substeps
     const n = Math.ceil(Math.max(0.0001, this.vel.length() * dt) / 0.08);
     for (let i = 0; i < n; i++) {
@@ -165,7 +168,7 @@ export class Player {
     }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     // One heel strike per step. Share the distance scale with the visible gait.
-    const stepLength = .68 + .68 * THREE.MathUtils.clamp((this.speed - 1.8) / 2.6, 0, 1) - .15 * this.crouch;
+    const stepLength = .76 + .60 * THREE.MathUtils.clamp((this.speed - 1.8) / 2.6, 0, 1) - .15 * this.crouch;
     this.stride += this.speed * dt * Math.PI / (1.2 * stepLength);
     this.animate(dt);
     this.placeCamera(dt);

@@ -13,6 +13,7 @@
 
 // a
 // b
+import './features/skate.js';
 import './features/driving.js';
 import './features/bicycle.js';
 import './features/billboards.js';
@@ -56,6 +57,7 @@ import './features/thirst.js';
 // u
 // v
 // w
+import './features/waking.js';
 // x
 // y
 // z

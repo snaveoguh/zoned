@@ -384,7 +384,7 @@ function frame(now) {
   }
 
   // footsteps
-  if (player.grounded && player.speed > 0.4) {
+  if (!player.skate && player.grounded && player.speed > 0.4) {
     const ph = Math.floor(player.stride * 1.2 / Math.PI);
     if (ph !== stepPhase) {
       stepPhase = ph; const p = player.pos;

@@ -31,3 +31,27 @@ test('shoulders settle asymmetrically and the walk layer fades cleanly', () => {
     assert.ok(Math.abs(stroll(2.1, 0)[k]) === 0);
   }
 });
+
+import { drape } from '../../../public/zoneone/js/features/player/drape.js';
+test('wind moves the free hem while the belt and hands stay fixed', () => {
+  const updated = new Map();
+  const position = {
+    count: 3,
+    getY: (i) => [0.42, 1, 0.4][i],
+    getX: () => 0.16,
+    getZ: () => -0.17,
+    setXYZ: (i, ...xyz) => updated.set(i, xyz),
+  };
+  const skirt = drape({
+    geometry: {
+      attributes: { position, skinIndex: { getX: (i) => (i === 2 ? 0 : 1) } },
+    },
+    skeleton: { bones: [{ name: 'Wrist' }, { name: 'Spine' }] },
+  });
+  for (let i = 0; i < 60; i++) skirt.update(i / 60, 1 / 60, 0, 0, 0);
+  const rest = updated.get(0);
+  assert.notEqual(rest[2], -0.17);
+  for (let i = 0; i < 45; i++) skirt.update(1 + i / 60, 1 / 60, 4.4, 0, 0);
+  assert.ok(updated.get(0)[2] < rest[2] - 0.06);
+  assert.deepEqual([...updated.keys()], [0]);
+});
