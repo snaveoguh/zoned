@@ -40,6 +40,18 @@ module.exports = async ({ page, expect }) => {
     for (let i = 0; i < 20; i++) p.update(0.05);
     const stopped = p.speed === 0 && p.grounded;
     p.keys.Space = false;
+    const worker = scene.getObjectByName('Worker');
+    let peak=0, compression=0;
+    for(let frame=0;frame<102;frame++){
+      p.keys.KeyJ=frame<34;
+      p.update(1/60);
+      bike.update(ctx,1/60,frame/60);
+      runner.update(ctx,1/60,frame/60);
+      peak=Math.max(peak,pack.position.y-p.pos.y);
+      if (frame>84) compression=Math.max(compression,p.bicycle.squash);
+      if (Math.abs(pack.position.y-worker.position.y)>.001) return {detached:true};
+    }
+    const hop=peak>.83&&peak<1&&compression>.22&&p.bicycle.lift<.05;
     mount();
     for (let i = 0; i < 38; i++) {
       p.update(0.05);
@@ -56,7 +68,7 @@ module.exports = async ({ page, expect }) => {
       hidden: !pack.visible,
       distance,
       riding,
-      stopped,
+      stopped,hop,peak,compression,
       dismounted: !p.bicycle && !ctx.state.bicycle.riding,
     };
   });
@@ -67,7 +79,7 @@ module.exports = async ({ page, expect }) => {
       result.repacked &&
       result.hidden &&
       result.riding &&
-      result.stopped &&
+      result.stopped && result.hop &&
       result.dismounted,
     'bicycle, rider, brake and dismount ' + JSON.stringify(result),
   );

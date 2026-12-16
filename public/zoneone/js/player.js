@@ -54,6 +54,7 @@ export class Player {
     this.camOff = new THREE.Vector3();
     this.compression = 0;
     this.bank = 0;
+    this.rideOffset = 0;
     this.viewPan = 1;
     this.panOffset = new THREE.Vector3();
     this.lastMode = this.mode;
@@ -210,6 +211,12 @@ export class Player {
     const bx = Math.sin(this.stride * 0.6) * 0.012 * s;
     this.lookLag.multiplyScalar(Math.exp(-dt * 7));
     const head = new THREE.Vector3(this.pos.x, this.pos.y + eye + by, this.pos.z);
+    // Follow the rider's rise without copying every tyre displacement into the lens.
+    const bike = this.bicycle;
+    const target = bike ? (bike.lift || 0) - .125 * (bike.squash || 0) : 0;
+    const close = this.mode === 'fp';
+    this.rideOffset += ((close ? target : .77 * target) - this.rideOffset) * -Math.expm1(-dt * (close ? 32 : 12));
+    head.y += this.rideOffset;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3 + this.bank, 'YXZ'));
     if (this.lastMode !== this.mode) {
       this.lastMode=this.mode;

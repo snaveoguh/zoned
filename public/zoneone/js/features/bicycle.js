@@ -30,6 +30,8 @@ registerSystem({
     });
     const end = ctx.events.on('run:ended', stop);
     this.onKey = (_, e) => {
+      // J on the bike must never abandon an active job.
+      if (p.bicycle && e.code === 'KeyJ') return true;
       if (e.code !== 'KeyB' || p.vehicle || e.repeat || !ctx.run.active || !p.enabled)
         return false;
       if (p.bicycle) {
@@ -45,7 +47,7 @@ registerSystem({
         state.stage = 'unfolding';
         hinted = true;
         ctx.hud.toast(
-          'W pedal · Shift sprint · A / D steer · S brake · B dismount',
+          'W pedal · Shift sprint · Hold J then release to hop · Space brake · B fold',
           4300,
         );
       } else ctx.hud.toast(ctx.state.wilds?.inside

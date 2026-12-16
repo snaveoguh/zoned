@@ -253,7 +253,7 @@ export function bicycleModel(ctx) {
       new T.Vector3(0, 1, 0),
       Math.PI / 2,
     );
-  const local = new T.Vector3(),
+  const road = new T.Euler(), local = new T.Vector3(),
     heading = new T.Quaternion(),
     tmp = new T.Quaternion();
   return {
@@ -275,7 +275,7 @@ export function bicycleModel(ctx) {
         root.quaternion.copy(carry);
       } else {
         if (root.parent !== ctx.scene) ctx.scene.add(root);
-        root.rotation.set(b.pitch || 0, b.heading + Math.PI, b.roll, 'YXZ');
+        root.rotation.set((b.pitch || 0) - (b.nose || 0), b.heading + Math.PI, b.roll, 'YXZ');
         heading.copy(root.quaternion);
         const arc = Math.sin(Math.PI * unpack);
         local.set(
@@ -284,6 +284,7 @@ export function bicycleModel(ctx) {
           0,
         );
         root.position.copy(p.pos).add(local.applyQuaternion(heading));
+        root.position.y += b.lift || 0;
         if (unpack < 1 && spine) {
           local.set(0, 0.016, -0.317);
           spine.localToWorld(local);
@@ -296,7 +297,14 @@ export function bicycleModel(ctx) {
       }
       shadow.visible = t > 0.63;
       shadow.scale.set(t > 0.63 ? 0.33 : 0, 1, t > 0.63 ? 0.867 : 0);
-      shadow.rotation.z = -b.roll;
+      // Leave the contact patch on the road during the airborne arc.
+      if (shadow.visible) {
+        tmp.copy(root.quaternion).invert();
+        shadow.position.set(0, 0.025 - (b.lift || 0), 0).applyQuaternion(tmp);
+        shadow.quaternion.copy(tmp).multiply(heading.setFromEuler(
+          road.set(b.pitch || 0, b.heading + Math.PI, 0, 'YXZ')));
+        shadow.material.opacity = 0.39 / (1 + 3 * (b.lift || 0));
+      }
       fork.rotation.y = b.steer * sit;
       rear.rotation.x = Math.PI * (1 - rearOpen);
       hinge.rotation.y = Math.PI * (1 - mainOpen);

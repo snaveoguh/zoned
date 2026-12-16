@@ -23,7 +23,8 @@ function chain(first, second, a, b, drop, reach, spread, sign) {
 
 export function rider(parts, model, b, p) {
   model.position.copy(p.pos);
-  model.rotation.set(b.pitch || 0, b.heading + Math.PI, b.roll, 'YXZ');
+  model.position.y += b.lift || 0;
+  model.rotation.set((b.pitch || 0) - (b.nose || 0), b.heading + Math.PI, b.roll, 'YXZ');
   const t = b.progress ?? 1;
   const sit = MathUtils.smoothstep(t, 0.72, 1);
   const bend = Math.sin(Math.PI * MathUtils.smoothstep(t, 0.18, 0.84));
@@ -31,10 +32,11 @@ export function rider(parts, model, b, p) {
   const swing = Math.sin(Math.PI * sit);
   const stand = (b.stand || 0) * sit;
   const push = Math.sin(b.phase);
-  const rise = stand * (0.073 + 0.036 * push * push),
-    lead = 0.1 * stand,
+  const load = (b.squash || 0) * sit;
+  const rise = stand * (0.073 + 0.036 * push * push) - load * (0.045 + stand * 0.065),
+    lead = 0.1 * stand - 0.036 * load,
     rock = stand * 0.037 * push;
-  const lean = 0.5 + (0.09 * b.speed) / 11 + 0.046 * stand;
+  const lean = 0.5 + (0.09 * b.speed) / 11 + 0.046 * stand + 0.22 * load;
   parts.Pelvis.position.set(
     -0.08 * swing + rock,
     0.925 + 0.072 * sit - 0.129 * bend + 0.075 * swing + rise,
