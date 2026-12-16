@@ -1,5 +1,11 @@
-# Night line
+# Night Line
 
-Walk along the seaward side of Salt Quay toward the ferry. At the N7 sign 17 metres from the water taxi, stand on foot beside the centre doors and press E. A six-second boarding and carriage view cuts between the two ends of the line. The train picks Brineglass, Rootwake or Night Loom, excluding the most recent destination. At the far end turn around and press E beside the doors for the return trip. L still provides the Fold's emergency exit. Preview with `?gi=fast&wake=0&save=0&tour=train`.
+At Salt Quay walk 17 m seaward to the N7 platform. Press E at the train door on foot. For a temporary start use `?gi=fast&wake=0&save=0&tour=train`. The six-second carriage shot cuts between stations. The train takes you to one of three Fold parcels and prioritises towns without a witness. Board again behind the arrival point to return to Salt Quay.
 
-Both station platforms, tracks, carriages, board lettering and door motion are original procedural Three.js geometry and canvas work. Geometry is created on first approach and reused across the stops. The train is an interaction and camera sequence with a cut at speed, not a continuous traversal of all intervening parcels. The ride uses a controls lock and the Fold's existing streaming and origin rebasing. No third-party models or textures.
+Brineglass, Rootwake and Night Loom each have a Zone office with one short shift. Apply, finish two tasks and return for 12, 15 or 18 credits. At the amber chevron join Low Tide and follow Neema and Kito to two relays. These three missions share their interaction pattern and pay 11, 14 or 17 credits once. Allies are NPCs. Neither job excludes the other.
+
+Each town corroborates one part of Nora's story. Completing either local job reveals that town's lead. The Lens confirms the transfer, and checking it with three sources identifies Ward 33. The player still needs to reach the rooftop archive. There is no playable ward or final rescue in this build.
+
+The station, train, towns, terminals and missions are original procedural work. The people reuse the [cast](cast.md) and [worker](runner2.md) sources. Towns are small quest sites in the existing Fold world. They do not yet have independent street plans or an uninterrupted track connecting them.
+
+The ride excludes the previous destination. L remains the Fold's emergency exit. Geometry is created on first approach and reused. Boarding uses a temporary controls lock and the Fold's existing origin rebasing.

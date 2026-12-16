@@ -7,6 +7,12 @@ const state = new URLSearchParams(location.search);
 let sites = state.get('view') === 'buildings',
   page = Math.max(0, Number(state.get('page')) | 0);
 el('search').value = state.get('q') || '';
+const looks = [
+  'Indigo mantle · gold braid',
+  'Ferry jacket · red visor',
+  'Kiln apron · ceramic charms',
+  'Split coat · lime lacing',
+];
 function card(a) {
   const plot = sites ? locate(a.id) : null;
   const subtitle = sites ? a.trade + ' / ' + a.roof : a.occupation;
@@ -28,7 +34,9 @@ function card(a) {
     '<h2>' +
     a.name +
     '</h2><small>' +
-    (sites ? 'The Fold' : a.garment + ' · ' + a.headwear + ' · ' + a.pattern) +
+    (sites
+      ? 'The Fold'
+      : (looks[a.id] ?? a.garment + ' · ' + a.headwear + ' · ' + a.pattern)) +
     '</small><p>' +
     detail +
     '</p><a href="./?gi=fast&wake=0&save=0&tour=' +
@@ -53,6 +61,7 @@ function render() {
           a.name,
           a.occupation,
           a.history,
+          sites ? '' : looks[a.id],
           a.headwear,
           a.garment,
           a.trade,
