@@ -57,7 +57,27 @@ export function settlement(ctx, root) {
   vec3 c=col;
   float light=.51+.77*max(dot(normalize(n),vec3(-.68,.54,.49)),0.);
   float ao=.56+.44*smoothstep(0.,1.39,loc.y);
-  if(k==4.){
+  if(k==5.){
+    // Punched diamond lattice. Keep the rails solid above and below.
+    vec2 cell=abs(fract(st*vec2(14.,3.))-.5);
+    if(abs(st.y-.5)<.46 && abs(cell.x+cell.y-.48)>.103)discard;
+    c*=.86+.32*st.y;
+  } else if(k==6.){
+    // Ochre and shell-white tide marks, brushed onto a plaster band.
+    float salt=texture2D(wall,t*.63).r;
+    float u=st.x*13.+.048*sin(9.*t.x)+.052*salt;
+    float saw=abs(fract(u)-.5);
+    float v=abs(st.y-.5);
+    float star=abs(saw+v-.298);
+    float brush=min(min(star,abs(v-.419)),length(vec2(saw,v)));
+    c=mix(col,vec3(.98,.78,.43),1.-smoothstep(.012,.058,brush+.029*salt));
+    c*=.53+salt*.9;
+  } else if(k==7.){
+    float blade=fract(st.y*9.);
+    float inset=step(.082,st.x)*step(st.x,.918)*step(.07,st.y)*step(st.y,.93);
+    c*=mix(1.15,.36+.65*blade,inset);
+    c*=.84+.52*texture2D(rust,t*.55).g;
+  } else if(k==4.){
    vec4 tuft=texture2D(reeds,st);if(tuft.a<.42)discard;
    c*=tuft.r*(.3+1.35*st.y);light=1.;ao=1.;
   } else if(k==3.){
@@ -127,6 +147,13 @@ export function settlement(ctx, root) {
       add(0, c, x + u, y, z + v, b, f, e, k);
     a(wall, h / 2, 0, 0, w, h, d, 1);
     a(timber, h, 0, 0, w + 0.35, 0.19, d + 0.37);
+    // Keep the layout RNG untouched. Orient the expensive elevations toward
+    // the nearest lane, even where it branches back around the second bend.
+    const nearest = paths(-z).reduce((a, b) =>
+      Math.abs(x - a) < Math.abs(x - b) ? a : b,
+    );
+    const dir = nearest > x ? 1 : -1;
+    const style = Math.abs(Math.floor(x * 37 + z * 17)) % 5;
     const shed = r() > 0.6;
     if (shed) {
       for (const s of [-1, 1])
@@ -150,14 +177,169 @@ export function settlement(ctx, root) {
         a(wall, h + 0.23, 0, s * d * 0.49, w, 0.43, 0.21, 1);
       }
       if (r() > 0.32) {
-        add(1, paint, x + 0.86, h + 0.75, z, 1.52, 1.46, 1.52, 2);
+        const tank = x + (style === 0 || z === -17 ? 1 : -dir) * w * 0.234;
+        add(1, paint, tank, h + 0.75, z, 1.52, 1.46, 1.52, 2);
         for (const up of [0.24, 0.63, 1.32])
-          add(1, coal, x + 0.86, h + up, z, 1.56, 0.07, 1.56);
+          add(1, coal, tank, h + up, z, 1.56, 0.07, 1.56);
       }
     }
     for (let i = -3; i <= 3; i++)
       a(timber, h - 0.18, (w * i) / 7, 0, 0.123, 0.12, d + 0.69);
     const side = d * 0.5;
+    const edge = (c, up, offset, along, width, height, depth, k = 0) =>
+      a(c, up, dir * (w * 0.5 + offset), along, depth, height, width, k);
+    edge(paint, 0.56, 0.019, 0, d + 0.045, 0.48, 0.08, 6);
+    edge(paint, h - 0.354, 0.033, 0, d + 0.23, 0.282, 0.123, 6);
+    for (const s of [-1, 1]) {
+      edge(timber, 1.04, 0.098, s * d * 0.246, 1.23, 0.108, 0.288);
+      edge(timber, 2.214, 0.116, s * d * 0.246, 1.39, 0.101, 0.352);
+      a(paint, 2.234, s * w * 0.327, side + 0.105, 1.23, 0.164, 0.214, 6);
+      for (const j of [-1, 1])
+        a(
+          paint,
+          1.635,
+          s * w * 0.327 + 0.604 * j,
+          side + 0.083,
+          0.279,
+          1.036,
+          0.085,
+          7,
+        );
+    }
+    if (shed) {
+      // Stepped gable infill and a vent projecting above the ridge.
+      for (let j = 0; j < 4; j++)
+        a(
+          wall,
+          h + 0.081 + d * j * 0.033,
+          0,
+          0,
+          w - 0.03,
+          0.17,
+          d * (0.92 - 0.228 * j),
+          1,
+        );
+      a(wall, h + 0.74, -w * 0.27, -0.41, 0.56, 1.48, 0.58, 1);
+      a(coal, h + 1.45, -w * 0.27, -0.41, 0.71, 0.126, 0.73);
+      if (style % 2 === 0)
+        add(
+          0,
+          paint,
+          x + dir * (w * 0.5 + 0.62),
+          2.426,
+          z,
+          1.63,
+          0.096,
+          d + 0.37,
+          2,
+          0,
+          -dir * 0.176,
+        );
+    } else if (style === 0 || z === -17) {
+      // A narrow windcatcher above the outer room. Vertical cooling vents
+      // sit under the cornice, each separated by a white stone mullion.
+      const center = -w * 0.275;
+      a(wall, h + 1.49, center, 0, 1.68, 2.94, 1.94, 1);
+      a(timber, h + 2.94, center, 0, 2.16, 0.137, 2.35);
+      a(paint, h + 3.11, center, 0, 1.92, 0.26, 2.18, 6);
+      for (const s of [-1, 1]) {
+        a(coal, h + 2.27, center, s * 0.976, 1.34, 1.07, 0.024);
+        a(coal, h + 2.27, center + s * 0.844, 0, 0.024, 1.07, 1.62);
+        for (const j of [-1, 0, 1]) {
+          a(
+            wall,
+            h + 2.27,
+            center + j * 0.32,
+            s * 0.981,
+            0.111,
+            1.144,
+            0.096,
+            1,
+          );
+          a(
+            wall,
+            h + 2.27,
+            center + s * 0.85,
+            j * 0.41,
+            0.096,
+            1.144,
+            0.123,
+            1,
+          );
+        }
+      }
+    } else if (style <= 2 || z === -18) {
+      // Rooftop sleeping room and overhanging gallery. A solid rear wall
+      // hides the cistern, with the tank side kept clear for maintenance.
+      const extent = d * 0.76;
+      edge(wall, h + 1.36, -w * 0.265, 0, extent, 2.62, w * 0.47, 1);
+      edge(timber, h + 2.71, -w * 0.228, 0, extent + 0.49, 0.166, w * 0.59);
+      edge(paint, h + 2.55, -w * 0.25, 0, extent + 0.16, 0.221, w * 0.49, 6);
+      edge(coal, h + 1.31, -w * 0.03, 0, extent * 0.79, 1.97, 0.095);
+      edge(timber, h + 0.42, 0.13, 0, extent + 0.41, 0.169, 1.89);
+      edge(timber, h + 1.49, 1.038, 0, extent + 0.43, 0.119, 0.156);
+      add(
+        3,
+        paint,
+        x + dir * (w * 0.5 + 1.04),
+        h + 1,
+        z,
+        extent + 0.27,
+        0.98,
+        1,
+        5,
+        (dir * Math.PI) / 2,
+      );
+      for (const s of [-1, 1]) {
+        edge(
+          paint,
+          h + 1.6,
+          -0.021,
+          s * extent * 0.304,
+          extent * 0.188,
+          1.56,
+          0.143,
+          7,
+        );
+        edge(timber, h + 0.157, 0.54, s * extent * 0.388, 0.11, 0.47, 0.153);
+        for (const f of [0.092, 1.034])
+          edge(
+            timber,
+            h + 0.97,
+            f,
+            s * (extent * 0.5 + 0.127),
+            0.123,
+            1.1,
+            0.133,
+          );
+        edge(
+          timber,
+          h + 1.484,
+          0.57,
+          s * (extent * 0.5 + 0.127),
+          0.133,
+          0.117,
+          1.06,
+        );
+      }
+    } else {
+      for (const s of [-1, 1])
+        edge(timber, h + 1.18, 0.022, s * side * 0.82, 0.094, 2.28, 0.12);
+      edge(timber, h + 2.23, 0.019, 0, d * 0.91, 0.085, 0.119);
+      for (let j = -1; j <= 1; j++)
+        add(
+          2,
+          fabric[style + j - 2],
+          x + dir * (w * 0.5 + 0.07),
+          h + 1.63,
+          z + j * d * 0.25,
+          d * 0.21,
+          1.14,
+          1,
+          3,
+          (dir * Math.PI) / 2,
+        );
+    }
     for (const s of [-1, 1]) {
       a(coal, 1.12, 0, s * (side + 0.026), 1.31, 2.24, 0.066);
       for (let j = -3; j <= 3; j++)
@@ -188,7 +370,7 @@ export function settlement(ctx, root) {
             0.113,
             1.13,
             0.358,
-            2,
+            7,
           );
       }
     }
