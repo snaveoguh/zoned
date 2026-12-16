@@ -1,3 +1,4 @@
+import {climbPose} from './lens-lobby/limits.js';
 // A skinned maintenance worker, driven by the existing motor and camera.
 import { drape } from './player/drape.js';
 import { comboPose } from './player/combo.js';
@@ -528,6 +529,7 @@ registerSystem({
         }
       }
       if (!scoop && !pat && !swimming) comboPose(parts, model, ctx);
+      if (ctx.state.lobby?.stage === 'climb') climbPose(parts, ctx.state.lobby);
     };
     this.dispose = () => {
       disposed = true;
