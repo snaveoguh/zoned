@@ -33,3 +33,15 @@ The beacon pulses green after the repair. Return to the counter to collect
 The ledger accepts old ice-only integer saves and stores both stages when
 a repair has started. The mechanic uses the existing seller slot with a
 separate model. The beacon uses the crowd’s shared instance batches.
+
+## Residents
+
+`js/features/catalog/people.js` provides 500 deterministic fictional profiles.
+Each trade has compatible garments, head coverings, a memory and a greeting.
+Residents combine those with personal ambitions, a fabric palette, a face
+shape and body proportions. Talk twice to hear the greeting and history.
+The quay reuses these profiles across 1,551 slots. Similar faces and shared
+lines will recur. Closer figures have tapered limbs, patterned hems, individual
+garment cuts and headwear including moving scarf tails. These are procedural
+instanced figures with text dialogue. All profiles and clothing are authored
+in code with no third-party assets.

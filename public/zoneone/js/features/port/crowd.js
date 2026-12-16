@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { character } from '../catalog/people.js';
 import {
   portPoint,
   portCoords,
@@ -29,25 +30,6 @@ const answers = [
   'Here. Take this block to the fish seller at the next stall, 16 m toward the ferry.',
   'That will keep the catch fresh. Here’s your 12 CR.',
 ];
-const voices = [
-  'My brother gets in on the last boat. I’ll wait here.',
-  'Those blue buckets? The bottom ones leak.',
-  'The early ferry carries water. The late one carries gossip.',
-  'Fresh tamarind at the next stall. Ask for the sour ones.',
-  'Keep the change. Bring back the bottle.',
-  'Three more baskets and I can close for the day.',
-  'The salt gets into everything. Even the radio.',
-  'Mind the tide. The steps vanish after dark.',
-  'They moved the queue again. I was first this morning.',
-  'The tide turned before the bells today.',
-  'If you need work, ask about ice at the first stall.',
-  'You can smell the cloves from the ferry.',
-];
-const colours = [
-  0xca6532, 0x296575, 0x96823b, 0xaf333c, 0x49406c, 0xbb9563, 0x43795f,
-  0x314354, 0xc6c5b2, 0x6c3c46, 0x278689, 0xd19a38,
-];
-const skin = [0x653c2b, 0x8d5032, 0x633227, 0xa5643f, 0x543126, 0x713c2d];
 const dark = 0x1a1516;
 const delta = (a, b) => a - b - Math.round((a - b) / circuit) * circuit;
 
@@ -100,12 +82,8 @@ export function population() {
       seated: vendor && id % 3 === 0,
       shop: vendor ? stalls.indexOf(s) : -1,
       phase: rng() * TAU,
-      skin: skin[Math.floor(rng() * skin.length)],
-      cloth: colours[Math.floor(rng() * colours.length)],
-      trim: colours[Math.floor(rng() * colours.length)],
-      height: 0.91 + 0.18 * rng(),
-      width: 0.85 + 0.28 * rng(),
-      style: Math.floor(rng() * 6),
+      profile: character(id * 137),
+      chats: 0,
       talk: 0,
       hit: 0,
       alarm: 0,
@@ -159,10 +137,10 @@ export function crowd(ctx, group) {
   const soft = batch(
     shape([
       [-0.5, 0],
-      [-0.45, 0.36],
-      [-0.31, 0.49],
-      [0.28, 0.5],
-      [0.46, 0.37],
+      [-0.425, 0.26],
+      [-0.15, 0.45],
+      [0.17, 0.5],
+      [0.408, 0.4],
       [0.5, 0],
     ]),
     3400,
@@ -171,11 +149,11 @@ export function crowd(ctx, group) {
     shape([
       [-0.5, 0.01],
       [-0.48, 0.51],
-      [-0.22, 0.48],
-      [0.02, 0.41],
-      [0.36, 0.49],
-      [0.44, 0.43],
-      [0.5, 0.2],
+      [-0.35, 0.475],
+      [-0.098, 0.394],
+      [0.23, 0.487],
+      [0.387, 0.495],
+      [0.5, 0.147],
     ]),
     900,
   );
@@ -273,20 +251,36 @@ export function crowd(ctx, group) {
       width,
       0.056 + Math.hypot(y - endY, z - endZ),
       width,
-      Math.atan2(endZ - z, endY - y),
+      Math.atan2(z - endZ, y - endY),
     );
   }
   function render(a, t, distance) {
     const near = distance < 24;
-    const { id, cloth, trim, phase, style, seated } = a;
+    const { id, phase, seated } = a;
+    const {
+      skin,
+      hair,
+      cloth,
+      trim,
+      trousers: legs,
+      height,
+      width,
+      garment,
+      face,
+      headwear,
+      pattern,
+      stride,
+    } = a.profile;
+    const longSleeve =
+      garment === 'coat' || garment === 'robe' || headwear === 'hijab';
     const walk = a.speed && !a.talk ? 1 : 0;
-    const swing = walk * Math.sin(phase);
+    const swing = walk * Math.sin(phase) * stride;
     const nod = 0.009 * Math.sin(t * 2 + id);
     const hip = seated ? 0.55 : 0.91 - 0.026 * walk * Math.cos(2 * phase);
     const top = hip + 0.53 + nod;
     const lean = -0.16 * a.hit;
     base.makeRotationY(-a.s / radius + a.heading);
-    base.scale(obj.scale.set(a.width, a.height, 1));
+    base.scale(obj.scale.set(width, height, 0.94 + width * 0.06));
     base.setPosition(portPoint(a.s, a.lane));
     part(shade, 0x070909, 0, 0.019, 0, 0.81, 1, 0.69);
     // Beyond the stalls where hands and feet shrink below a pixel,
@@ -294,16 +288,16 @@ export function crowd(ctx, group) {
     if (distance > 48) {
       if (!seated)
         for (const k of [-1, 1])
-          limb(0x252934, k * 0.105, hip, 0, 0.07, k * 0.275 * swing, 0.187);
+          limb(legs, k * 0.105, hip, 0, 0.07, k * 0.275 * swing, 0.187);
       part(drape, cloth, 0, hip + 0.21, 0, 0.614, 0.673, 0.354);
-      part(soft, a.skin, 0, top + 0.141, 0, 0.231, 0.299, 0.238);
+      part(soft, skin, 0, top + 0.141, 0, 0.231, 0.299, 0.238);
       return;
     }
     if (seated) {
       part(soft, 0x584537, 0, 0.26, 0, 0.36, 0.54, 0.36);
       part(soft, 0xb8a27e, 0, 0.48, 0, 0.39, 0.044, 0.39);
     }
-    const legs = style === 1 || style === 5 ? trim : 0x252934;
+
     for (const k of [-1, 1]) {
       const footZ = seated ? 0.43 : k * 0.275 * swing;
       const footY = seated
@@ -318,6 +312,8 @@ export function crowd(ctx, group) {
         limb(legs, x, hip, 0, knee, kneeZ, 0.185);
         limb(legs, x, knee, kneeZ, footY, footZ, 0.14);
         part(soft, dark, x, footY - 0.012, footZ + 0.055, 0.142, 0.119, 0.257);
+        part(soft, trim, x, footY - 0.062, footZ + 0.054, 0.146, 0.038, 0.262);
+        part(soft, legs, x, knee, kneeZ, 0.151, 0.178, 0.155);
       } else limb(legs, x, hip, 0, footY, footZ, 0.168);
       const elbow = top - 0.29,
         ez = -k * swing * 0.127;
@@ -325,102 +321,269 @@ export function crowd(ctx, group) {
         (a.talk || a.alarm) && k === 1 ? 0.42 + 0.05 * Math.sin(6 * t) : 0;
       const wrist = elbow - 0.252 + (seated ? 0.18 : 0) + wave;
       const wz = seated ? 0.41 : ez * 1.85 + 0.09 + wave * 0.53;
-      limb(cloth, k * 0.247, top - 0.036, lean, elbow, ez, 0.141);
-      limb(a.skin, k * 0.247, elbow, ez, wrist, wz, 0.098);
+      limb(
+        garment === 'vest' ? trim : cloth,
+        k * 0.225,
+        top - 0.026,
+        lean,
+        elbow,
+        ez,
+        0.152,
+      );
+      limb(
+        longSleeve ? cloth : skin,
+        k * 0.242,
+        elbow + 0.026,
+        ez,
+        wrist,
+        wz,
+        longSleeve ? 0.127 : 0.105,
+      );
       if (near)
-        part(soft, a.skin, k * 0.247, wrist - 0.037, wz, 0.09, 0.148, 0.099);
+        part(soft, skin, k * 0.247, wrist - 0.037, wz, 0.09, 0.148, 0.099);
     }
-    const skirt = (style === 1 || style === 5) && !seated;
-    if (skirt) part(drape, trim, 0, hip - 0.215, 0, 0.547, 0.64, 0.49);
+    // Garment lengths and openings alter the silhouette as well as the dye.
+    const hem = seated
+      ? 0.044
+      : ({ robe: 0.647, coat: 0.326, tunic: 0.182 }[garment] ?? 0.053);
+    const depth = garment === 'coat' ? 0.38 : 0.324;
     part(
       drape,
       cloth,
       0,
-      hip + 0.24,
+      hip + 0.235,
       lean * 0.5,
-      0.494,
-      0.617,
-      0.338,
-      lean * 1.5,
+      0.476,
+      0.604,
+      depth,
+      lean * 1.55,
     );
-    part(soft, a.skin, 0, top + 0.016, lean, 0.14, 0.155, 0.153);
+    if (hem > 0.08) {
+      part(
+        drape,
+        cloth,
+        0,
+        hip - hem * 0.5,
+        0.025,
+        0.519,
+        hem + 0.135,
+        0.44,
+        0,
+        0.052 * swing,
+      );
+      part(
+        soft,
+        trim,
+        0,
+        hip - hem + 0.012,
+        0.025,
+        0.525,
+        0.048,
+        0.46,
+        0,
+        0.052 * swing,
+      );
+    }
+    part(soft, skin, 0, top + 0.006, lean, 0.134, 0.169, 0.148);
     const head = top + 0.157;
-    part(soft, a.skin, 0, head, lean + 0.015, 0.194, 0.256, 0.218);
+    const jaw =
+      face === 'square'
+        ? 0.213
+        : face === 'round'
+          ? 0.207
+          : face === 'angular'
+            ? 0.178
+            : 0.186;
+    const skull = face === 'long' ? 0.282 : face === 'round' ? 0.224 : 0.25;
+    part(soft, skin, 0, head, lean + 0.015, jaw, skull, 0.217);
+    const covered =
+      headwear === 'hijab' || headwear === 'wrap' || headwear === 'turban';
     part(
       soft,
-      style === 1 ? trim : dark,
+      covered ? trim : hair,
       0,
-      head + 0.081,
-      lean - 0.004,
-      0.209,
-      0.139,
-      0.231,
+      head + 0.076,
+      lean - 0.016,
+      jaw + 0.023,
+      0.159,
+      0.225,
     );
-    if (!near) return;
-    part(soft, trim, 0, hip + 0.009, 0, 0.51, 0.054, 0.353);
-    if (style === 1 || style === 5) {
+    if (headwear === 'hijab') {
+      part(drape, trim, 0, head - 0.028, lean - 0.042, 0.272, 0.399, 0.253);
+      part(soft, trim, 0, top - 0.011, lean, 0.399, 0.141, 0.321, -0.26);
+      for (const k of [-1, 1])
+        part(
+          soft,
+          trim,
+          k * 0.096,
+          head - 0.018,
+          lean + 0.044,
+          0.069,
+          0.247,
+          0.095,
+          0,
+          0.098 * k,
+        );
+    } else if (headwear === 'scarf') {
+      part(soft, trim, 0, top + 0.012, lean, 0.328, 0.122, 0.31, 0.16);
+      // Two linked tails react to wind and walking speed.
+      const wind = 0.26 + 0.145 * Math.sin(t * 2 + id) + 0.4 * walk;
+      const y = top - 0.145 * Math.cos(wind),
+        z = lean - 0.107 - 0.145 * Math.sin(wind);
+      part(drape, trim, 0.083, y, z, 0.139, 0.341, 0.035, wind);
+      part(
+        drape,
+        trim,
+        0.091,
+        2 * y - top - 0.119,
+        2 * z - lean + 0.107 - 0.164 * Math.sin(wind + 0.33),
+        0.142,
+        0.336,
+        0.033,
+        wind + 0.33,
+        0.14,
+      );
+    } else if (headwear === 'turban' || headwear === 'wrap') {
       for (let i = 0; i < 3; i++)
         part(
           soft,
-          cloth,
+          i === 1 ? cloth : trim,
           0,
-          head + 0.091 + i * 0.027,
+          head + 0.084 + i * 0.033,
           lean,
-          0.232 - i * 0.012,
-          0.068,
-          0.24,
-          -0.12,
-          0.12,
+          0.247 - i * 0.009,
+          0.097,
+          0.258,
+          -0.08,
+          i % 2 ? 0.21 : -0.16,
         );
-      part(soft, trim, 0, top, lean, 0.31, 0.069, 0.259);
-    } else if (style === 2) {
-      part(soft, dark, 0, head + 0.111, lean - 0.086, 0.162, 0.151, 0.154);
-    } else if (style === 3) {
-      part(soft, trim, 0, head + 0.09, lean, 0.362, 0.04, 0.392);
-      part(soft, trim, 0, head + 0.132, lean, 0.224, 0.11, 0.236);
-    }
-    if (style === 0 || style === 4) {
+      if (headwear === 'wrap')
+        part(soft, trim, 0.044, head + 0.178, lean - 0.09, 0.144, 0.13, 0.145);
+    } else if (headwear === 'brim' || headwear === 'cap') {
+      const wide = headwear === 'brim';
+      part(
+        soft,
+        trim,
+        0,
+        head + 0.088,
+        lean + (wide ? 0 : 0.12),
+        wide ? 0.414 : 0.202,
+        0.028,
+        wide ? 0.426 : 0.188,
+        0.085,
+      );
+      part(soft, cloth, 0, head + 0.13, lean, 0.219, 0.126, 0.239);
+    } else if (id % 3 === 1)
+      part(soft, hair, 0, head + 0.092, lean - 0.113, 0.179, 0.184, 0.172);
+    if (!near) return;
+    part(soft, trim, 0, hip + 0.044, 0, 0.459, 0.049, depth + 0.006);
+    if (garment === 'apron') {
+      part(
+        drape,
+        trim,
+        0,
+        hip + 0.085,
+        0.169,
+        0.32,
+        seated ? 0.53 : 0.786,
+        0.042,
+        0.03,
+      );
+      part(boxes, cloth, 0, hip + 0.021, 0.201, 0.208, 0.138, 0.018);
+    } else if (garment === 'vest' || garment === 'coat') {
+      for (const k of [-1, 1]) {
+        part(
+          drape,
+          trim,
+          0.057 * k,
+          top - 0.14,
+          lean + 0.153,
+          0.071,
+          0.26,
+          0.033,
+          -0.04,
+          -k * 0.45,
+        );
+        part(boxes, trim, 0.122 * k, hip + 0.166, 0.154, 0.101, 0.029, 0.024);
+      }
+    } else if (pattern === 'stripe' || pattern === 'check') {
+      for (let i = 0; i < 3; i++)
+        part(
+          soft,
+          trim,
+          0,
+          top - 0.132 - i * 0.057,
+          lean * 0.76,
+          0.479,
+          0.019,
+          0.343,
+        );
+      if (pattern === 'check')
+        for (let i = -1; i <= 1; i++)
+          part(
+            boxes,
+            trim,
+            0.075 * i,
+            top - 0.178,
+            lean * 0.76 + 0.161,
+            0.014,
+            0.158,
+            0.024,
+          );
+    } else if (pattern === 'border') {
       part(
         boxes,
         0x6a4129,
         0.01,
         hip + 0.242,
         lean * 0.5 + 0.171,
-        0.043,
-        0.71,
+        0.044,
+        0.699,
         0.026,
         0.12,
         0.65,
       );
       part(soft, trim, 0.212, hip + 0.06, 0.134, 0.189, 0.242, 0.175);
-    } else {
-      for (let i = 0; i < 3; i++)
-        part(
-          soft,
-          trim,
-          0,
-          top - 0.139 - i * 0.051,
-          lean * (0.78 - i * 0.08),
-          0.467,
-          0.021,
-          0.349,
-        );
     }
-    for (const side of [-1, 1]) {
+    for (const k of [-1, 1]) {
       part(
         soft,
         dark,
-        side * 0.041,
-        head + 0.016,
-        lean + 0.118,
-        0.036,
-        0.015,
-        0.012,
+        k * 0.04,
+        head + 0.015,
+        lean + 0.116,
+        0.029,
+        0.011,
+        0.013,
       );
-      part(soft, a.skin, side * 0.095, head, lean, 0.026, 0.065, 0.04);
+      part(
+        soft,
+        hair,
+        k * 0.042,
+        head + 0.038,
+        lean + 0.111,
+        0.051,
+        0.012,
+        0.013,
+        0,
+        0.1 * k,
+      );
+      if (!covered)
+        part(soft, skin, k * jaw * 0.49, head, lean, 0.031, 0.064, 0.042);
     }
-    part(soft, a.skin, 0, head - 0.012, lean + 0.121, 0.034, 0.057, 0.034);
-    part(soft, 0x562a24, 0, head - 0.052, lean + 0.115, 0.051, 0.011, 0.011);
+    if (face === 'square')
+      part(soft, skin, 0, head - 0.048, lean + 0.018, 0.159, 0.119, 0.176);
+    part(
+      soft,
+      skin,
+      0,
+      head - 0.01,
+      lean + 0.118,
+      face === 'angular' ? 0.029 : 0.042,
+      0.061,
+      0.043,
+    );
+    part(soft, 0x502423, 0, head - 0.048, lean + 0.106, 0.054, 0.013, 0.014);
   }
   function update(dt, time, s) {
     local.length = 0;
@@ -530,9 +693,12 @@ export function crowd(ctx, group) {
     if (a.mechanic) return repairPrompts[market.repair];
     return a.shop === market.stage
       ? prompts[a.shop]
-      : a.vendor
-        ? 'TALK · TRADER'
-        : 'TALK · LOCAL';
+      : (
+          'TALK · ' +
+          a.profile.name +
+          ' · ' +
+          a.profile.occupation
+        ).toUpperCase();
   }
   function interact() {
     const a = nearest();
@@ -562,7 +728,13 @@ export function crowd(ctx, group) {
       if (market.stage === 3) {
         ctx.state.money += 12;
       }
-    } else ctx.hud.toast(voices[a.id % voices.length], 3100);
+    } else
+      ctx.hud.toast(
+        a.profile.name +
+          ' · ' +
+          (a.chats++ % 2 ? a.profile.history : a.profile.line),
+        4900,
+      );
     return true;
   }
   function strike(beat, style) {

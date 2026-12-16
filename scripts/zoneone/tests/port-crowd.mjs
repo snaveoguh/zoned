@@ -135,3 +135,36 @@ test('ice errands, witnesses and cleanup across the quay seam', () => {
   assert.equal(root.children.length, 0);
   assert.equal(ctx.state.portMarket, undefined);
 });
+
+test('all 500 named profiles appear on the quay with reproducible wardrobes', async () => {
+  const { character, characters } =
+    await import('../../../public/zoneone/js/features/catalog/people.js');
+  assert.equal(characters.length, 500);
+  assert.equal(
+    new Set(
+      population()
+        .filter((a) => !a.mechanic)
+        .map((a) => a.profile),
+    ).size,
+    500,
+  );
+  for (const field of ['name', 'history'])
+    assert.equal(new Set(characters.map((p) => p[field])).size, 500);
+  for (const [field, n] of Object.entries({
+    occupation: 20,
+    face: 4,
+    headwear: 7,
+    garment: 6,
+    pattern: 4,
+  }))
+    assert.equal(new Set(characters.map((p) => p[field])).size, n);
+  for (const p of characters) {
+    assert.equal(p, character(p.id + 500));
+    assert.equal(p, character(p.id - 500));
+    for (const color of [p.skin, p.cloth, p.trim, p.trousers, p.hair])
+      assert.ok(Number.isInteger(color) && color > 0 && color <= 0xffffff);
+    assert.ok(
+      p.width > 0.8 && p.width < 1.28 && p.height >= 0.9 && p.height < 1.12,
+    );
+  }
+});
