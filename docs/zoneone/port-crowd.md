@@ -1,0 +1,23 @@
+# Salt House • Ice run
+
+On foot, follow the amber diamond inland to the first counter. Use **E** to
+accept the job, collect ice two counters farther toward the ferry, then hand
+it to the seller at the next counter. The delivery pays **12 CR** once per
+run. Other residents stop for short text exchanges. A hit through the port's
+**Q** action alerts nearby residents and reports the assault to the route.
+
+The three counter locations are 8, 40 and 56 metres along the quay. The run
+snapshot stores only the completed step count. The ledger must register before
+the route so wallet restoration includes a completed job exactly once.
+
+The circuit has 141 sellers, 564 stationary bystanders and 846 walkers. Only
+residents within 115 metres along the quay are drawn. They share three body
+batches, a contact shadow batch and one job marker. Beyond 24 metres they lose
+facial and garment details, then switch to silhouettes beyond 48 metres.
+Pedestrians follow lanes and can pass through the player and each other.
+Conversations draw on a shared pool of text, without recorded dialogue.
+Models, animations and dialogue are original code and writing in
+`public/zoneone/js/features/port/crowd.js`. No external assets.
+
+Run `node --test scripts/zoneone/tests/port-crowd.mjs` for counts, instance
+buffers, the seam, interactions, payouts, save validation and disposal.

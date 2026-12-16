@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+// Mirror index.html's import map without installing another Three build.
+const base = new URL('../../../public/zoneone/vendor/', import.meta.url).href;
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(`
+  export function resolve(id,ctx,next){
+    if(id==='three')return next('${base}three.module.min.js',ctx);
+    if(id.startsWith('three/addons/'))return next('${base}'+id.slice(6),ctx);
+    return next(id,ctx);
+  }
+`),
+);
+const T = await import('three');
+const { population, crowd, marketLedger } =
+  await import('../../../public/zoneone/js/features/port/crowd.js');
+const { portPoint, circumference } =
+  await import('../../../public/zoneone/js/features/port/path.js');
+
+test('quay has seated sellers, moving lanes and a stable population', () => {
+  const all = population();
+  assert.equal(all.length, 1551);
+  assert.equal(all.filter((a) => a.vendor).length, 141);
+  assert.equal(all.filter((a) => a.seated).length, 47);
+  assert.equal(all.filter((a) => a.speed).length, 846);
+  assert.deepEqual(all[1], population()[1]);
+});
+
+test('ice errands, witnesses and cleanup across the quay seam', () => {
+  let restore,
+    reset,
+    reported = 0;
+  const ctx = {
+    state: {
+      money: 0,
+      route: {
+        report() {
+          reported++;
+        },
+      },
+    },
+    events: {
+      on(name, handler) {
+        assert.equal(name, 'run:started');
+        reset = handler;
+        return () => {};
+      },
+    },
+    run: {
+      active: true,
+      persist(name, h) {
+        assert.equal(name, 'portMarket');
+        restore = h;
+        return () => {};
+      },
+    },
+    player: { enabled: true, pos: new T.Vector3(), yaw: 0 },
+    hud: { toast() {} },
+    sound: { burst() {} },
+    layers: { EXTERIOR: 2 },
+    patchMaterial: (m) => m,
+  };
+  const stop = marketLedger(ctx);
+  const root = new T.Group();
+  const model = crowd(ctx, root);
+  function visit(s, lane = 6.9) {
+    ctx.player.pos.copy(portPoint(s, lane));
+    ctx.player.yaw = Math.PI / 2 - s / 360;
+    model.update(0.03, 1, s);
+    assert.equal(root.children.length, 5);
+    for (const m of root.children) {
+      assert.ok(m.isInstancedMesh);
+      assert.ok(
+        m.count < m.instanceMatrix.count || m.instanceMatrix.count === 1,
+      );
+      assert.ok(
+        m.instanceMatrix.array.subarray(0, m.count * 16).every(Number.isFinite),
+      );
+    }
+  }
+  visit(circumference - 0.1);
+  visit(40);
+  assert.doesNotMatch(model.prompt(), /COLLECT/);
+  for (const s of [8, 40, 56]) {
+    visit(s);
+    assert.match(model.prompt(), /ICE/);
+    assert.equal(ctx.state.money, 0);
+    assert.ok(model.interact());
+  }
+  assert.equal(ctx.state.money, 12);
+  assert.equal(restore.get(), 3);
+  model.interact();
+  assert.equal(ctx.state.money, 12);
+  visit(56, 7.5);
+  assert.ok(model.strike(1, 'straight'));
+  assert.equal(reported, 1);
+  reset();
+  assert.equal(ctx.state.portMarket.earned, 0);
+  restore.set(3);
+  assert.equal(ctx.state.portMarket.earned, 12);
+  restore.set(-1);
+  assert.equal(restore.get(), 0);
+  model.dispose();
+  stop();
+  assert.equal(root.children.length, 0);
+  assert.equal(ctx.state.portMarket, undefined);
+});
