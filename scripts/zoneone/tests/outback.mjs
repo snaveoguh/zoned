@@ -124,3 +124,81 @@ test('sun clock uses one batch and leaves the roof exit open', async () => {
   dispose();
   assert.equal(root.children.length, 0);
 });
+
+test('Kilima upper rooms block movement and support landings at the rendered roof height', async () => {
+  const T = await import('three');
+  const { Player } = await import('../../../public/zoneone/js/player.js');
+  const { settlement } =
+    await import('../../../public/zoneone/js/features/outback/settlement.js');
+  const root = new T.Group();
+  root.position.y = 59.96;
+  const ctx = {
+    params: new URLSearchParams(),
+    mats: { wallPaint: {}, rust: {} },
+    layers: { DYNAMIC: 1 },
+  };
+  const noop = () => {};
+  const grass = {
+    beginPath: noop,
+    moveTo: noop,
+    quadraticCurveTo: noop,
+    stroke: noop,
+    lineTo: noop,
+  };
+  globalThis.document = { createElement: () => ({ getContext: () => grass }) };
+  let village;
+  try {
+    village = settlement(ctx, root);
+  } finally {
+    delete globalThis.document;
+  }
+  const p = Object.create(Player.prototype);
+  p.col = village.solids;
+  const boxes = root.getObjectByName('Salt works').children[0];
+  const matrix = new T.Matrix4();
+  let rooms = 0,
+    towers = 0,
+    balconies = 0;
+  const near = (a, b) => Math.abs(a - b) < 1e-5;
+  for (let i = 0; i < boxes.count; i++) {
+    boxes.getMatrixAt(i, matrix);
+    const { x, y, z } = new T.Vector3()
+      .setFromMatrixPosition(matrix)
+      .add(root.position);
+    const size = new T.Vector3().setFromMatrixScale(matrix);
+    if (near(size.y, 0.169) && near(size.x, 1.89)) {
+      const deck = p.col.find(
+        (b) =>
+          near(b.max.y, y + size.y / 2) &&
+          b.containsPoint(new T.Vector3(x, y, z)),
+      );
+      assert.ok(deck && near(deck.min.y, y - size.y / 2));
+      assert.ok(deck.min.y > root.position.y + 1.8);
+      balconies++;
+      continue;
+    }
+    let top;
+    if (near(size.y, 2.62) && size.x > 2) {
+      rooms++;
+      top = y + 1.433;
+    } else if (near(size.y, 2.94) && near(size.x, 1.68)) {
+      towers++;
+      top = y + 1.75;
+    } else continue;
+    const feet = new T.Vector3(x, top, z);
+    assert.ok(near(p._ground(feet, top + 0.5), top));
+    const body = new T.Vector3(x, y, z + size.z / 2 + 0.05);
+    p._blocked(body, y, y + 1.7);
+    assert.ok(near(body.z, z + size.z / 2 + 0.26));
+    assert.ok(
+      p.col.some(
+        (b) =>
+          b.mantle &&
+          near(b.max.y, top) &&
+          b.containsPoint(new T.Vector3(x, y, z)),
+      ),
+    );
+  }
+  assert.ok(rooms > 0 && towers > 0 && balconies === rooms);
+  village.dispose();
+});

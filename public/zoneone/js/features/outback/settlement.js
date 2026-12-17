@@ -269,7 +269,18 @@ export function settlement(ctx, root) {
   const batches = geo.map(() => []),
     mills = [],
     huts = [],
+    solids = [],
     o = new T.Object3D();
+  // Use the same random choices and offsets as the drawn architecture.
+  // Keep each roof level separate so the surrounding terrace stays walkable.
+  function solid(x, z, w, d, bottom, top, mantle = true) {
+    const box = new T.Box3(
+      new T.Vector3(x - w / 2, bottom, z - d / 2),
+      new T.Vector3(x + w / 2, top, z + d / 2),
+    ).translate(root.position);
+    box.mantle = mantle;
+    solids.push(box);
+  }
   let cottage = null;
   function add(
     shape,
@@ -321,6 +332,7 @@ export function settlement(ctx, root) {
     const style = Math.abs(Math.floor(x * 37 + z * 17)) % 5;
     const shed = r() > 0.6;
     if (shed) hut.roof = h + d * .111 + .065;
+    solid(x, z, w, d, 0, hut.roof);
     if (shed) {
       for (const s of [-1, 1])
         add(
@@ -345,6 +357,7 @@ export function settlement(ctx, root) {
       if (r() > 0.32) {
         const tank = x + (style === 0 || z === -17 ? 1 : -dir) * w * 0.234;
         hut.tank = tank;
+        solid(tank, z, 1.54, 1.54, hut.roof, h + 1.48);
         add(1, paint, tank, h + 0.75, z, 1.52, 1.46, 1.52, 2);
         for (const up of [0.24, 0.63, 1.32])
           add(1, coal, tank, h + up, z, 1.56, 0.07, 1.56);
@@ -386,6 +399,7 @@ export function settlement(ctx, root) {
           d * (0.92 - 0.228 * j),
           1,
         );
+      solid(x - w * 0.27, z - 0.41, 0.56, 0.58, hut.roof, h + 1.513);
       a(wall, h + 0.74, -w * 0.27, -0.41, 0.56, 1.48, 0.58, 1);
       a(coal, h + 1.45, -w * 0.27, -0.41, 0.71, 0.126, 0.73);
       if (style % 2 === 0)
@@ -406,6 +420,7 @@ export function settlement(ctx, root) {
       // A narrow windcatcher above the outer room. Vertical cooling vents
       // sit under the cornice, each separated by a white stone mullion.
       const center = -w * 0.275;
+      solid(x + center, z, 1.68, 1.94, hut.roof, h + 3.24);
       a(wall, h + 1.49, center, 0, 1.68, 2.94, 1.94, 1);
       a(timber, h + 2.94, center, 0, 2.16, 0.137, 2.35);
       a(paint, h + 3.11, center, 0, 1.92, 0.26, 2.18, 6);
@@ -439,6 +454,17 @@ export function settlement(ctx, root) {
       // Rooftop sleeping room and overhanging gallery. A solid rear wall
       // hides the cistern, with the tank side kept clear for maintenance.
       const extent = d * 0.76;
+      solid(x + dir * w * 0.235, z, w * 0.47, extent, hut.roof, h + 2.793);
+      // The gallery is a thin slab. The lane underneath must remain open.
+      solid(
+        x + dir * (w * 0.5 + 0.13),
+        z,
+        1.89,
+        extent + 0.41,
+        h + 0.3355,
+        h + 0.5045,
+        false,
+      );
       edge(wall, h + 1.36, -w * 0.265, 0, extent, 2.62, w * 0.47, 1);
       edge(timber, h + 2.71, -w * 0.228, 0, extent + 0.49, 0.166, w * 0.59);
       edge(paint, h + 2.55, -w * 0.25, 0, extent + 0.16, 0.221, w * 0.49, 6);
@@ -653,6 +679,9 @@ export function settlement(ctx, root) {
           );
       }
     }
+    // One continuous shaft, with no invisible ledge midway up the frame.
+    solid(x, z, 1.76, 1.86, 0, H + 0.108);
+    solid(x, z, 0.97, 0.97, H + 0.108, H + 1.275);
     add(0, timber, x, H, z, 1.76, 0.216, 1.86);
     add(1, 0x904128, x, H + 0.67, z, 0.97, 1.21, 0.97, 2);
     const start = batches[0].length;
@@ -816,6 +845,7 @@ export function settlement(ctx, root) {
     m = new T.Matrix4();
   return {
     huts,
+    solids,
     update(dt, t) {
       mat.uniforms.time.value = t;
       const boxes = meshes[0];
