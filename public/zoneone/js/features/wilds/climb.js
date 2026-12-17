@@ -20,6 +20,7 @@ export function ascent(ctx, w) {
     )
       return;
     local.copy(p.pos).sub(w.base);
+    if (Math.abs(local.y) > 0.34) return;
     if (w.parcel.village && Math.hypot(local.x - 18, local.z - 21.3) < 2.3)
       return { tree: true, x: 18, z: 21.65, nx: 0, nz: 1, h: 24 };
     for (const b of w.parcel.plots) {
@@ -128,8 +129,14 @@ export function ascent(ctx, w) {
     if (w.climbing || ctx.state.hang?.active) return;
     if (up && !path.tree) {
       const b = path.b;
-      v.x = T.MathUtils.clamp(v.x, b.x - b.w / 2 + 0.36, b.x + b.w / 2 - 0.36);
-      v.z = T.MathUtils.clamp(v.z, b.z - b.d / 2 + 0.36, b.z + b.d / 2 - 0.36);
+      // A roof is supported by the wing itself. Allow jumps to adjacent
+      // roofs, retiring the ladder only after leaving its landing.
+      if (
+        Math.abs(v.x - b.x) > b.w / 2 + 0.16 ||
+        Math.abs(v.z - b.z) > b.d / 2 + 0.16 ||
+        !w.parcel.plots.includes(path.plot)
+      )
+        reset();
     } else if (w.parcel.village) {
       const x = v.x - 18,
         z = v.z - 18,

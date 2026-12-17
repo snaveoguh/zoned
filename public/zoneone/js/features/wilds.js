@@ -15,6 +15,7 @@ import { registerSystem } from '../systems.js';
 import { point, quarters, gates } from './route/path.js';
 import { portPoint } from './port/path.js';
 import { size, collide } from './wilds/plan.js';
+import { roofBoxes, rooftopGround } from './wilds/roofs.js';
 import { streets } from './wilds/streets.js';
 const names = [
   'Drowned Clocks',
@@ -58,7 +59,17 @@ registerSystem({
     let origin = legacy,
       network = null,
       signs;
-    const floor = () => 3 + w.deck;
+    let previousBoxes,
+      solids = [];
+    const floor = (pos, from) =>
+      w.parcel?.village && w.deck
+        ? 3 + w.deck
+        : rooftopGround(solids, pos, from, 3);
+    function clearSolids() {
+      if (p.col === solids) p.col = previousBoxes;
+      solids = [];
+      previousBoxes = activeId = null;
+    }
     const gatesRoot = new T.Group();
     scene.add(gatesRoot);
     const hoop = new T.TorusGeometry(1.65, 0.046, 8, 48),
@@ -136,6 +147,7 @@ registerSystem({
         night?.reset();
         climb.reset();
         w.inside = false;
+        clearSolids();
         if (p.portGround === floor) p.portGround = ground;
       }
       const nextCoastal = next === 'fold' || next === 'quay';
@@ -187,6 +199,7 @@ registerSystem({
       night?.reset();
       climb.reset();
       w.inside = false;
+      clearSolids();
       city.root.visible = false;
       p.portGround = ground;
       state.port.group.visible = state.port.inside;
@@ -400,7 +413,17 @@ registerSystem({
         tile = city.tiles.get(id);
       local.copy(p.pos).sub(city.root.position);
       w.base.copy(city.root.position);
+      const nearNight = x >= 8 && x <= 16 && z >= -5 && z <= 0;
+      if (nearNight) night ??= nightBlock(ctx, city.root);
       if (activeId !== id) {
+        if (p.col !== solids) previousBoxes = p.col;
+        p.col = solids = roofBoxes(
+          city.tiles,
+          city.root.position,
+          x,
+          z,
+          night?.surfaces,
+        );
         activeId = id;
         w.parcel = parcel(x, z);
         w.parcel.buildings = tile.buildings;
@@ -424,7 +447,12 @@ registerSystem({
         if (w.parcel.village) folk.update(dt, time);
       }
       if (village) village.root.visible = close;
-      if (!w.climbing && !w.deck && !(connected && p.vehicle))
+      if (
+        !w.climbing &&
+        !w.deck &&
+        !(connected && p.vehicle) &&
+        (forest || p.vehicle)
+      )
         collide(local, forest || tile.plots);
       if (connected && !p.vehicle && x === 0) local.x = Math.max(-5.1, local.x);
       climb.constrain(local);
@@ -451,10 +479,7 @@ registerSystem({
           : names[tile.kind];
       w.x = x;
       w.z = z;
-      if (
-        (x >= 8 && x <= 16 && z >= -5 && z <= 0) ||
-        night?.hasCarNearby(x, z)
-      ) {
+      if (nearNight || night?.hasCarNearby(x, z)) {
         night ??= nightBlock(ctx, city.root);
         night.place(x, z, dt);
         if (
@@ -481,6 +506,7 @@ registerSystem({
         night?.reset();
         climb.reset();
         w.inside = false;
+        clearSolids();
         if (state.port?.inside) p.portGround = ground;
         else delete p.portGround;
       }

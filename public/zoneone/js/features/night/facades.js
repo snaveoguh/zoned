@@ -3,7 +3,7 @@ import { pasteups } from './pasteups.js';
 
 // Salt-stained concrete podiums, cantilevered glass bays and service bridges.
 // Draw the whole street in two instanced batches. Coordinates are local metres.
-export function facades(ctx, root) {
+export function facades(ctx, root, surfaces = []) {
   const clock = { value: 0 };
   const mat = new T.ShaderMaterial({
     uniforms: {
@@ -158,6 +158,12 @@ export function facades(ctx, root) {
       const height = 17 + random() * 55;
       const bay = 6.06 + random() * 0.57;
       const type = (index + (s > 0 ? 1 : 0)) % 4;
+      // Keep contact and rendering on the same seeded dimensions.
+      surfaces.push(
+        [x, s * (bay + 5), w - 0.15, 10, 4.5, top],
+        [x, s * (bay + 7.5), w - 1, 12, top, top + height],
+        [x, s * 11, w * 0.4, 6, top + height, top + height + 1.75],
+      );
       // Podium with a projecting cornice, glass skin and layered parapets.
       add(x, (top + 4.5) / 2, s * (bay + 5), w - 0.15, top - 4.5, 10, stone, 0);
       add(x, 4.72, s * (bay + 0.46), w - 0.04, 0.44, 2.24, iron);
@@ -317,6 +323,7 @@ export function facades(ctx, root) {
     [34, 12],
     [76, 20],
   ]) {
+    surfaces.push([x, 0, 2.45, 16, y - 0.205, y + 0.205]);
     add(x, y, 0, 2.45, 0.41, 16, iron);
     for (const side of [-1, 1]) {
       const u = x + side * 1.17;

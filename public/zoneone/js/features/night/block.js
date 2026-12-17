@@ -38,9 +38,10 @@ export function nightBlock(ctx, parent) {
   const street = ride(ctx, root);
   ctx.state.quayRide = street;
   const parked = cars(ctx, city, street.fleet);
+  const surfaces = [];
   const parts = [
     parked,
-    facades(ctx, city),
+    facades(ctx, city, surfaces),
     shops(ctx, city),
     neon(ctx, city),
     road(ctx, root, reflection),
@@ -54,6 +55,7 @@ export function nightBlock(ctx, parent) {
       [91, 34],
     ])
       obstacles.push({ x, z: side * 6.8, w, d: 2.25 });
+  for (const { x, z, w, d } of obstacles) surfaces.push([x, z, w, d, 0, 4.5]);
   const pos = new T.Vector3(),
     offset = new T.Vector3();
   const local = () =>
@@ -66,6 +68,7 @@ export function nightBlock(ctx, parent) {
     ctx.post.nightStock = 0;
   }
   return {
+    surfaces,
     hasCarNearby(x, z) {
       return (
         street.driver ||
@@ -91,6 +94,7 @@ export function nightBlock(ctx, parent) {
     },
     near() {
       const p = local();
+      if (Math.abs(p.y) > 0.45) return null;
       return entrances.find(
         (e) =>
           Math.abs(e.x - p.x) < 1.07 &&
