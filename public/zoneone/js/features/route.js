@@ -1,3 +1,4 @@
+import { chain } from './player/combo.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import {
@@ -54,7 +55,7 @@ function salvage(caches, root) {
 
 registerSystem({
   id: 'route',
-  keys: ['KeyQ'],
+  keys: ['KeyQ', 'KeyU'],
   init(ctx) {
     const { player: p, state, hud, events } = ctx,
       root = new T.Group();
@@ -62,9 +63,25 @@ registerSystem({
     const road = buildPath(ctx, root),
       district = districts(ctx, root),
       crowd = people(ctx, root);
+    let portContact, roofContact;
+    const combo = chain((beat, style) => {
+      if (state.wilds?.inside) return !state.wilds.interior && !!state.streetHit?.(beat, style);
+      const roof = !!state.robodog?.onRoof?.();
+      if (state.outback?.active && !roof) return state.outback.strike(beat,style);
+      if (beat === 1) roofContact = roof;
+      else if (roof !== roofContact) return false;
+      if (roof) return state.robodog.strike(beat, style);
+      const port = !!state.port?.inside;
+      if (beat === 1) portContact = port;
+      else if (port !== portContact) return false;
+      return port ? !!state.port.strike?.(beat, style) : crowd.attack(beat, style);
+    });
+    hud.addKeyHint('Q chain · U guard');
     const money = economy(gates),
       refresh = salvage(money.caches, root);
     const info = (state.route = {
+      combo: combo.state,
+      report: crowd.report,
       s: 0,
       paid: 0,
       arrived: false,
@@ -83,6 +100,7 @@ registerSystem({
     function reset() {
       speech.stop();
       money.reset();
+      combo.reset();
       refresh();
       seen = false;
       info.arrived = false;
@@ -92,7 +110,7 @@ registerSystem({
     }
     // Isolated link for art review. Normal runs always start at the flat.
     let preview =
-      ctx.params?.get('tour') === 'park' && ctx.params?.get('save') === '0';
+      ctx.params?.get('save') === '0' && ['park', 'lens'].includes(ctx.params?.get('tour'));
     const off = events.on('run:started', reset);
     const unpersist = ctx.run.persist('route', {
       get: () => ({
@@ -102,7 +120,9 @@ registerSystem({
         arrived: info.arrived,
       }),
       set(data) {
-        if (!money.restore(data, state, state.neighbours?.earned)) return;
+        const earnings = (state.neighbours?.earned || 0) + (state.portMarket?.earned || 0) + (state.rebels?.earned || 0) + (state.towns?.earned || 0) + (state.trailTrade?.earned || 0) + (state.outback?.cottageEarnings || 0) + (state.respect?.earned || 0) + (state.foldJobs?.earned || 0);
+        if (!money.restore(data, state, earnings)) return;
+        if (state.lobby?.paid) state.money = Math.max(0, state.money - 2);
         if (
           Array.isArray(data.losses) &&
           data.losses.length === crowd.hostiles.length
@@ -129,12 +149,12 @@ registerSystem({
         refresh();
       },
     });
-    const here = () => p.enabled && Math.abs(p.pos.y - streetY(p.pos)) < 1.75;
+    const here = () => !state.outback?.active && p.enabled && Math.abs(p.pos.y - streetY(p.pos)) < 1.75;
     const demand = i => money.hasFavour(state)
       ? 'CALL IN A FAVOUR · CROSS FREE'
       : 'BRIBE PATROL · ' + tolls[i] + ' CR';
     function nearby() {
-      if (!here()) return null;
+      if (state.port?.inside || !here()) return null;
       const { s, lateral } = coords(p.pos);
       if (s < 0 || s > length + 1) return null;
       if (p.vehicle) {
@@ -223,12 +243,36 @@ registerSystem({
       } else return crowd.interact();
       return true;
     };
-    this.onKey = (_, e) =>
-      e.code === 'KeyQ' && !e.repeat && here() && crowd.attack();
+    const free = () => ctx.run.active && !ctx.run.dying && !state.outback?.fall && ((state.outback?.active || state.port?.inside || state.robodog?.onRoof?.()) ? p.enabled : here()) &&
+      p.grounded && !p.vehicle && !p.bicycle && !p.skate && !state.parkour?.move &&
+      !state.lobby?.inside && !state.hud?.paused &&
+      !['drink', 'pet'].includes(state.worker?.action);
+    this.onKey = (_, e) => {
+      if (e.repeat || !free()) return false;
+      if (e.code === 'KeyU') return combo.guard();
+      if (e.code !== 'KeyQ') return false;
+      const k = p.keys;
+      combo.press(k.KeyA ? 'left' : k.KeyD ? 'right' : k.KeyW ? 'rise' : 'straight');
+      return true;
+    };
     this.update = (_, dt, time) => {
-      if (preview && ctx.run.active && p.enabled && state.awake) {
+      if (dt > 0 && !state.hud?.paused) {
+        if ((combo.state.beat || combo.state.guard) && !free()) {
+          combo.clearBeat();
+          combo.state.guard = 0;
+        }
+        combo.advance(dt);
+      }
+      if (state.outback?.active || state.port?.inside || state.driving?.network) {
+        panel.hidden = true;
+        speech.update();
+        crowd.tickWanted(dt);
+        return;
+      }
+      if (preview && ctx.run.active && (p.enabled || state.lobby?.inside) && state.awake) {
         preview = false;
-        for (let i = 0; i < 2; i++) {
+        const tower = ctx.params.get('tour') === 'lens';
+        for (let i = 0; i < (tower ? 4 : 2); i++) {
           for (const c of money.caches)
             if (c.s < gates[i] && c.s >= gates[i] - 19) money.take(c, state);
           if (money.pay(i, state)) road.setGate(i, true);
@@ -236,6 +280,12 @@ registerSystem({
         info.paid = money.paid;
         refresh();
         seen = true;
+        if (tower) {
+          info.arrived = true;
+          info.s = length;
+          panel.hidden = true;
+          return;
+        }
         p.pos.copy(point(1490));
         p.vel.set(0, 0, 0);
         p.yaw = 1.925;
@@ -249,9 +299,23 @@ registerSystem({
       }
       road.update();
       const { s, lateral } = coords(p.pos);
+      if (state.driving?.spine) {
+        // In-car transponder uses the same one-shot salvage and patrol ledger as walkers.
+        const i = money.paid;
+        if (i < gates.length && Math.abs(lateral) < 4) {
+          for (const cache of money.caches) {
+            if (!cache.taken && Math.abs(cache.s - s) < 3.5 && money.take(cache, state)) refresh();
+          }
+          if (s >= gates[i] - 3.6 && money.pay(i, state)) {
+            road.setGate(i, true);
+            info.paid = money.paid;
+            hud.toast('Patrol paid · Zone ' + (4 - i), 1800);
+          }
+        }
+      }
       const active =
-        p.pos.y >= 62.5 &&
-        p.pos.y < 66 &&
+        (state.driving?.spine || p.pos.y >= 62.5) &&
+        (state.driving?.spine || p.pos.y < 66) &&
         s > -0.25 &&
         (Math.abs(lateral) < 13 || isQuarter(s));
 
@@ -319,7 +383,7 @@ registerSystem({
       const label =
         'ZONE ' +
         state.zone +
-        (p.vehicle ? '   T · EXIT' : s >= 5 ? '   B · BIKE' : '') +
+        (p.vehicle ? '   T · EXIT' : s >= 5 ? '   B · HOVERBOARD' : '') +
         '   ' +
         state.money +
         ' CR   ' +

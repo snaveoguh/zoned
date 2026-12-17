@@ -8,6 +8,9 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export function gait() {
   const pose = {
     phase: 0,
+    sprint: 0,
+    burst: 0,
+    step: 0,
     pivot: 0,
     turn: 0,
     move: 0,
@@ -30,25 +33,35 @@ export function gait() {
     z,
     angle,
     speed = 0,
+    riding = false,
     airborne = false,
     fallSpeed = 0,
     impact = 0;
   function reset() {
     x = undefined;
     speed = fallSpeed = impact = 0;
-    airborne = false;
+    riding = airborne = false;
     for (const ankle of feet) ankle.planted = false;
     for (const k in pose) pose[k] = 0;
   }
-  function advance(p, dt, swimming = false) {
+  function advance(p, dt, swimming = false, passenger = false) {
+    // The ferry moves and turns the whole deck under locked controls.
+    // Discard the shore anchors and rebase travel on the first frame ashore.
+    if (passenger) {
+      if (x !== undefined) reset();
+      return pose;
+    }
     const yaw = p.yaw + Math.PI;
-    if (x === undefined || Math.hypot(p.pos.x - x, p.pos.z - z) > 0.6) {
+    // Keep measuring velocity for the coat while riding, but start a fresh
+    // stance when the pedals release, including interrupted dismounts.
+    if ((riding && !p.bicycle) || x === undefined || Math.hypot(p.pos.x - x, p.pos.z - z) > 0.6) {
       reset();
       x = p.pos.x;
       z = p.pos.z;
       angle = yaw;
     }
-    if (swimming || !p.grounded || p.bicycle)
+    riding = !!p.bicycle;
+    if (swimming || !p.grounded || riding)
       for (const ankle of feet) ankle.planted = false;
     if (!dt) return pose;
     const dx = p.pos.x - x,
@@ -110,23 +123,39 @@ export function gait() {
     airborne = inFlight;
     pose.compression = ease(pose.compression, impact, 33, dt);
     impact *= Math.exp(-10 * dt);
-    // 0.68 m walking step, shorter in crouch and on lateral steps.
-    const step =
-      0.68 + 0.68 * pose.run - 0.15 * p.crouch - 0.13 * Math.abs(pose.lateral);
+    // 0.76 m walking step, shorter in crouch and on lateral steps.
+    const sprint = p.sprinting && p.grounded && !riding && !swimming;
+    pose.sprint = ease(pose.sprint, sprint ? 1 : 0, 12, dt);
+    pose.burst = ease(pose.burst, sprint ? p.sprintBurst || 0 : 0, 16, dt);
+    // A longer airborne stride keeps fast dashes below four contacts/sec.
+    // The rendering rig shortens the support phase to preserve leg reach.
+    const extra = clamp((dist / dt - 4.4) / 4.6) * 1.04;
+    const step = pose.step = 0.76 + 0.6 * pose.run - 0.15 * p.crouch -
+      0.13 * Math.abs(pose.lateral) + Math.max(0, extra);
     pose.phase =
       (pose.phase +
-        Math.PI * (dist / step + pivot * dt * 2) * (1 - 0.8 * pose.air)) %
+        Math.PI * (dist / step + pivot * dt * 2 * (1 - pose.move)) * (1 - 0.8 * pose.air)) %
       tau;
     return pose;
   }
   return { advance, reset, feet };
 }
 
+// A narrower contact arc lets the heel release before an overextended
+// leg forces the pelvis to dip. Keep the travel per step unchanged.
+export function contactArc(run) {
+  return 0.465 - 0.215 * run - 0.052 * run * (1 - run);
+}
+export function hipTravel(phase, run) {
+  const flight = Math.sin(phase) ** 2;
+  return (-0.031 - 0.032 * flight) * (1 - run) + (-0.074 + 0.028 * flight) * run;
+}
+
 // The stance half of a stride travels backwards at walking speed. The
 // returning ankle swings through smoothly, then settles at heel strike.
-export function cycle(phase, run) {
+export function cycle(phase, run, arc = 0.5 - 0.18 * run) {
   const a = wrap(phase);
-  const contact = Math.PI * (0.5 - 0.18 * run);
+  const contact = Math.PI * arc;
   // Roll over the toe before the swing. Ease the final 18 percent of
   // contact to meet the swing's zero endpoint velocity without a pop.
   const t = Math.abs(a) / contact;
@@ -155,8 +184,8 @@ function foot() {
 // Hold the stance ankle in world space. Cap the correction on hard reversals,
 // then hand back to the swing arc before toe-off. Offsets refer to the hip
 // joint after the root translation, hip shift and pelvis turn have been applied.
-export function plant(foot, phase, run, lock, x, z, yaw, width, reach) {
-  const stance = Math.abs(wrap(phase)) / (Math.PI * (0.5 - 0.18 * run));
+export function plant(foot, phase, run, lock, x, z, yaw, width, reach, arc = 0.5 - 0.18 * run) {
+  const stance = Math.abs(wrap(phase)) / (Math.PI * arc);
   foot.correction = 0;
   if (stance >= 1 || lock <= 0) {
     foot.planted = false;
@@ -223,5 +252,19 @@ export function solveLeg(drop, width, reach) {
     hip,
     knee: hinge + upperBind - lowerBind,
     roll: Math.atan2(width, drop),
+  };
+}
+
+// Weight settles on one side, the far shoulder swings through a beat later.
+// Forward walking only. Preserve the reach of the sprint and interaction rigs.
+export function stroll(phase, amount) {
+  const load = Math.cos(phase - 0.32);
+  const trail = Math.sin(phase - 0.46);
+  return {
+    sway: amount * (0.021 * load + 0.007),
+    turn: amount * 0.065 * trail,
+    shoulder: amount * (0.068 * load + 0.028),
+    nod: amount * (0.038 - 0.009 * Math.cos(2 * phase - 0.73)),
+    settle: amount * 0.005 * (1 + Math.sin(phase - 0.21)),
   };
 }

@@ -29,3 +29,31 @@ for (const hz of [20, 60, 144])
     drive(1, 4, false, 0, (s, x) => ({ s: Math.min(31, s), x }));
     assert.equal(c.s, 31);
   });
+
+for (const hz of [20, 60, 144]) {
+  test(
+    'a handbrake tap breaks traction and opposite lock catches it at ' +
+      hz +
+      'Hz',
+    () => {
+      const c = { ...initial(), speed: 16 };
+      function hold(turn, brake, duration) {
+        for (let i = 0; i < Math.round(hz * duration); i++)
+          advance(c, { turn, gas: 1, brake }, 1 / hz, straight);
+      }
+      hold(1, true, 0.2);
+      hold(1, false, 0.45);
+      assert.ok(c.slip > 0.32 && c.slip < 0.45 && c.speed > 14);
+      hold(-1, false, 0.25);
+      hold(0, false, 0.45);
+      assert.ok(Math.abs(c.slip) < 0.01 && c.speed > 20);
+    },
+  );
+}
+test('releasing the wheel retains world heading as the highway bends', () => {
+  const c = { ...initial(), speed: 13, yaw: 0.18 };
+  const frame = (s) => ({ yaw: s * 0.005 });
+  const heading = c.yaw + frame(c.s).yaw;
+  advance(c, { highway: true, turn: 0, gas: 1 }, 1, straight, frame);
+  assert.ok(Math.abs(c.yaw + frame(c.s).yaw - heading) < 1e-8 && c.x > 1);
+});

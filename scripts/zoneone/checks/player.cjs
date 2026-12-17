@@ -68,21 +68,20 @@ module.exports = async ({ page, frames, expect, setView }) => {
         const y = position.getY(i);
         if (
           name === 'Spine' &&
-          y < 0.895 &&
-          Math.abs(x) > 0.16 &&
-          color.getY(i) > color.getX(i) * 1.3
+          y < 0.83 &&
+          Math.abs(x) > 0.08 && position.getZ(i)<-.11 &&
+          color.getY(i) < .12
         )
           hem.add(Math.sign(x));
         if (
-          (name === 'LElbow' || name === 'RElbow') &&
-          y < 1.1 &&
-          color.getY(i) > 0.16
+          (name === 'LShoulder' || name === 'RShoulder') &&
+          y < 1.115 && Math.abs(x) > .214
         )
           sleeves.add(name);
       }
-      return hem.size === 2 && sleeves.size === 2;
+      return hem.size === 2 && sleeves.size === 2 && __z1.ctx.state.worker.outfit === 'ink';
     }),
-    'A loose petrol overshirt covers both hips and light undersleeves follow both elbows',
+    'Both shirt tails hang behind the hips, both torn sleeves reach the elbows and the cap is fitted',
   );
   await page.keyboard.press('KeyV');
   // A barrel crop used to paint the centre of each wide edge solid black.

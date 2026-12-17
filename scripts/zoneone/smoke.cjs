@@ -126,6 +126,10 @@ function nodeTests(fail) {
       .catch(() => errors.push('the loader never finished'));
     const lstat = await page.evaluate(() => document.getElementById('lstat')?.textContent);
     if (/^error/.test(lstat || '')) errors.push('boot failed: ' + lstat);
+    if (!errors.length && await page.evaluate(() => {
+      const { ctx, player } = window.__z1;
+      return !!ctx.state.worker && (!ctx.state.worker.ready || player.body.g.visible);
+    })) errors.push('start offered before the player rig was ready');
     const bootS = (Date.now() - t0) / 1000;
     if (!errors.length) {
       await page.click('#start');

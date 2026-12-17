@@ -13,20 +13,26 @@ module.exports = async ({ page, expect }) => {
     const started =
       ctx.state.driving.active && !p.bicycle &&
       scene.getObjectByName('Courier drive')?.visible;
+    const wheels = scene.getObjectByName('Courier drive').material.uniforms.travel.value;
+    let bounded = true;
+    function tick() {
+      p.update(1 / 60);
+      bounded &&= wheels.toArray().every((value) => Math.abs(value) <= 0.105);
+    }
     p.keys.KeyW = true;
-    for (let i = 0; i < 90; i++) p.update(1 / 60);
+    for (let i = 0; i < 90; i++) tick();
     const travelled = coords(p.pos).lateral;
     p.keys.KeyW = false;
     p.keys.Space = true;
-    for (let i = 0; i < 90; i++) p.update(1 / 60);
+    for (let i = 0; i < 90; i++) tick();
     p.keys.Space = false;
     driver.onKey(ctx, { code: 'KeyT' });
     const out = !p.vehicle && !ctx.state.driving.active;
     driver.onKey(ctx, { code: 'KeyT' });
-    return { started, travelled, out, reentered: ctx.state.driving.active };
+    return { started, travelled, bounded, out, reentered: ctx.state.driving.active };
   });
   expect(
-    r.started && r.travelled < 22 && r.out && r.reentered,
+    r.started && r.bounded && r.travelled < 22 && r.out && r.reentered,
     'Drive out of the market, brake, leave and return ' + JSON.stringify(r),
   );
 };

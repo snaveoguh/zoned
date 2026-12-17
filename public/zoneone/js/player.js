@@ -6,6 +6,15 @@ import { patchMaterial } from './materials.js';
 
 const R = 0.26, STEP = 0.34, EYE = 1.66, CROUCH_EYE = 1.08;
 
+// Boom length, elevation from the eye, shoulder offset and optical tilt.
+// Aim slightly above the rider so the path ahead stays in the upper frame.
+const views = [
+  { distance: 2.4, elevation: .08, shoulder: .42, tilt: .044 },
+  { distance: 5.6, elevation: .355, shoulder: .28, tilt: .238 },
+  { distance: 8, elevation: .68, shoulder: .12, tilt: .556 },
+];
+const boomRay = new THREE.Ray(), padded = new THREE.Box3(), hit = new THREE.Vector3();
+
 function makeBody() {
   const mat = (c, r = 0.9) => patchMaterial(new THREE.MeshStandardMaterial({ color: c, roughness: r }), { boxProj: true });
   const jacket = mat(0x3b4033), jeans = mat(0x2c3441), boot = mat(0x1d1a17, 0.7), skin = mat(0xa97c63, 0.6), shirt = mat(0x6d6258);
@@ -41,8 +50,10 @@ export class Player {
     this.cam = camera; this.world = world; this.col = world.colliders;
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0; this.grounded = false; this.crouch = 0;
-    this.mode = 'fp'; this.tpDist = 2.4; this.stride = 0; this.speed = 0;
+    this.mode = 'fp'; this.setViewPreset(1); this.viewTilt = 0; this.stride = 0; this.speed = 0;
     this.keys = {}; this.locked = false; this.enabled = false; this.bob = 0;
+    this.sprinting = false;
+    this.sprintBurst = this.sprintLean = this.burstCooldown = 0;
     this.lookLag = new THREE.Vector2();
     const b = makeBody(); this.body = b; b.g.traverse((o) => o.layers.set(1));
     scene.add(b.g);
@@ -54,12 +65,17 @@ export class Player {
     this.camOff = new THREE.Vector3();
     this.compression = 0;
     this.bank = 0;
+    this.rideOffset = 0;
     this.viewPan = 1;
     this.panOffset = new THREE.Vector3();
     this.lastMode = this.mode;
     this.reducePan = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     addEventListener('keydown', (e) => { this.keys[e.code] = true; });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+    // A key released in another tab never sends this window its keyup.
+    addEventListener('blur', () => {
+      for (const code in this.keys) this.keys[code] = false;
+    });
     addEventListener('mousemove', (e) => {
       if (!this.locked || !this.enabled) return;
       this.yaw -= e.movementX * 0.0022; this.pitch -= e.movementY * 0.0022;
@@ -84,6 +100,7 @@ export class Player {
     }
   }
   _ground(p, from) {
+    if (this.portGround) return this.portGround(p, from);
     let best = -1e9;
     for (const b of this.col) {
       if (b.max.y > from + STEP || b.max.y < from - 4) continue;
@@ -105,10 +122,29 @@ export class Player {
     }
     return best;
   }
-  rayDist(o, dir, max) { return this.world.rayDist(o, dir, max); }   // slab test, nearest hit (build.js)
+  setViewPreset(index) {
+    if (!Number.isInteger(index) || !views[index]) return;
+    this.viewPreset = index;
+    this.tpDist = views[index].distance;
+  }
+  rayDist(o, dir, max) {
+    // The outback swaps in local boxes. Include clearance for the near plane.
+    boomRay.set(o, dir);
+    for (const box of this.col) {
+      padded.copy(box).expandByScalar(.093);
+      if (padded.containsPoint(o)) continue;
+      if (boomRay.intersectBox(padded, hit)) max = Math.min(max, hit.distanceTo(o));
+    }
+    return max;
+  }
 
   update(dt, gp) {
     const k = this.keys;
+    this.burstCooldown = Math.max(0, this.burstCooldown - dt);
+    if (!this.enabled || this.vehicle || this.skate || this.bicycle || this.swimming) {
+      this.sprinting = false;
+      this.sprintBurst = this.sprintLean = 0;
+    }
     if (this.vehicle) { this.vehicle.tick(dt,gp); return; }
     if (this.bicycle) {
       this.bicycle.tick(dt, gp);
@@ -116,33 +152,50 @@ export class Player {
       this.placeCamera(dt);
       return;
     }
-    if (this.traverse?.(dt, gp)) { this.animate(dt); this.placeCamera(dt); return; }
-    let fx = 0, fz = 0;
-    if (this.enabled) {
-      fz = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-      fx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
-      if (gp) { fx += gp.mx; fz += gp.mz; this.yaw -= gp.lx * dt * 2.4; this.pitch = Math.max(-1.45, Math.min(1.42, this.pitch - gp.ly * dt * 1.8)); }
-    }
-    const crouching = k.KeyC || k.ControlLeft || gp?.crouch;
-    const ceil = this._ceiling(this.pos, this.pos.y);
-    const wantCrouch = crouching || ceil - this.pos.y < 1.8;
-    this.crouch += ((wantCrouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 8);
-    const run = (k.ShiftLeft || gp?.run) && !wantCrouch;
-    const maxV = wantCrouch ? 1.2 : run ? 4.4 : 1.6;    // a slow, careful walk; this is a body you're feeling your way in
-    const len = Math.hypot(fx, fz) || 1;
-    const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
-    const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
-    const wz = (-cz * fz - sx * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
-    // Ease into a sprint, brake more firmly and preserve momentum in air.
-    const reversing = wx * this.vel.x + wz * this.vel.z < 0;
-    const rate = !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : run ? 8.5 : 11;
-    const response = -Math.expm1(-dt * rate);
+    if (!this.skate && this.traverse?.(dt, gp)) { this.animate(dt); this.placeCamera(dt); return; }
     const wasGrounded = this.grounded;
     const landingSpeed = -this.vel.y;
-    this.vel.x += (wx - this.vel.x) * response;
-    this.vel.z += (wz - this.vel.z) * response;
-    this.vel.y -= 9.81 * dt;
-    if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
+    if (this.skate) this.skate.tick(dt, gp);
+    else {
+      let fx = 0, fz = 0;
+      if (this.enabled) {
+        fz = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+        fx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+        if (gp) { fx += gp.mx; fz += gp.mz; this.yaw -= gp.lx * dt * 2.4; this.pitch = Math.max(-1.45, Math.min(1.42, this.pitch - gp.ly * dt * 1.8)); }
+      }
+      const crouching = k.KeyC || k.ControlLeft || gp?.crouch;
+      const ceil = this._ceiling(this.pos, this.pos.y);
+      const wantCrouch = crouching || ceil - this.pos.y < 1.8;
+      this.crouch += ((wantCrouch ? 1 : 0) - this.crouch) * Math.min(1, dt * 8);
+      const run = !!(k.ShiftLeft || k.ShiftRight || gp?.run) && !wantCrouch;
+      const forward = run && fz > .5;
+      // Launch on a fresh forward sprint, then settle into a long stride.
+      // Holding Shift through a landing never buys another burst.
+      if (forward && !this.sprinting && this.grounded && !this.burstCooldown) {
+        this.sprintBurst = 1;
+        this.burstCooldown = .95;
+      }
+      this.sprinting = forward;
+      this.sprintBurst = forward && this.grounded ? Math.max(0, this.sprintBurst - dt / .38) : 0;
+      const maxV = wantCrouch ? 1.2 : forward ? 6.6 + 2.4 * this.sprintBurst : run ? 4.4 : 1.6;
+      const len = Math.hypot(fx, fz) || 1;
+      const sx = Math.sin(this.yaw), cz = Math.cos(this.yaw);
+      const wx = (-sx * fz + cz * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
+      const wz = (-cz * fz - sx * fx) / len * maxV * Math.min(1, Math.hypot(fx, fz));
+      // Ease into a sprint, brake more firmly and preserve momentum in air.
+      const reversing = wx * this.vel.x + wz * this.vel.z < 0;
+      // Signed turn from actual momentum to desired heading in the ground plane.
+      const turn = (this.vel.x * wz - this.vel.z * wx) / Math.max(1, this.speed * maxV);
+      const bank = forward && this.grounded ? THREE.MathUtils.clamp(2.4 * turn + .48 * fx, -1, 1) : 0;
+      this.sprintLean += (bank - this.sprintLean) * -Math.expm1(-dt * 10);
+      // Preserve the impulse between wall contacts while allowing air steering.
+      const rate = !this.grounded ? (this.wallCarry ? .48 : 2) : reversing ? 14 : !(fx || fz) ? 16 : forward ? 9 + 15 * this.sprintBurst : run ? 8.5 : 11;
+      const response = -Math.expm1(-dt * rate);
+      this.vel.x += (wx - this.vel.x) * response;
+      this.vel.z += (wz - this.vel.z) * response;
+      this.vel.y -= 9.81 * dt;
+      if (this.enabled && this.grounded && (this.traverse ? this.jumpEdge : (k.Space || gp?.jump))) { this.vel.y = 3.4; this.grounded = false; }
+    }
     // integrate in substeps
     const n = Math.ceil(Math.max(0.0001, this.vel.length() * dt) / 0.08);
     for (let i = 0; i < n; i++) {
@@ -165,7 +218,7 @@ export class Player {
     }
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     // One heel strike per step. Share the distance scale with the visible gait.
-    const stepLength = .68 + .68 * THREE.MathUtils.clamp((this.speed - 1.8) / 2.6, 0, 1) - .15 * this.crouch;
+    const stepLength = .76 + .60 * THREE.MathUtils.clamp((this.speed - 1.8) / 2.6, 0, 1) + .18 * Math.max(0, this.speed - 4.4) - .15 * this.crouch;
     this.stride += this.speed * dt * Math.PI / (1.2 * stepLength);
     this.animate(dt);
     this.placeCamera(dt);
@@ -198,10 +251,16 @@ export class Player {
     // bodycam: bob with the gait, lag a touch behind the head, roll into turns
     const s = this.grounded && !this.swimming && !this.bicycle ? Math.min(1, this.speed / 1.6) : 0;
     this.bob += dt * 6;
-    const by = Math.abs(Math.sin(this.stride * 1.2)) * 0.021 * s + Math.sin(this.bob * 0.21) * 0.004;
+    const by = Math.sin(this.stride * 1.2) ** 2 * (this.mode === 'fp' ? 0.01 : 0.004) * s + Math.sin(this.bob * 0.21) * 0.004;
     const bx = Math.sin(this.stride * 0.6) * 0.012 * s;
     this.lookLag.multiplyScalar(Math.exp(-dt * 7));
     const head = new THREE.Vector3(this.pos.x, this.pos.y + eye + by, this.pos.z);
+    // Follow the rider's rise without copying every tyre displacement into the lens.
+    const bike = this.bicycle;
+    const target = bike ? (bike.hover ?? .2) * (bike.progress ?? 1) + (bike.lift || 0) - .09 * (bike.squash || 0) : 0;
+    const close = this.mode === 'fp';
+    this.rideOffset = close ? target : THREE.MathUtils.damp(this.rideOffset, target, 12, dt);
+    head.y += this.rideOffset;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.pitch + this.lookLag.y, this.yaw + this.lookLag.x, -this.lookLag.x * 1.4 + bx * 0.3 + this.bank, 'YXZ'));
     if (this.lastMode !== this.mode) {
       this.lastMode=this.mode;
@@ -218,16 +277,25 @@ export class Player {
       head.x += Math.cos(this.yaw) * bx; head.z -= Math.sin(this.yaw) * bx;
       this.cam.position.copy(head); this.cam.quaternion.copy(q);
     } else {
-      const shoulder = head.clone().add(new THREE.Vector3(Math.cos(this.yaw) * 0.42, -0.05, -Math.sin(this.yaw) * 0.42));
-      const back = new THREE.Vector3(0, 0.1, 1).applyQuaternion(q).normalize();
-      const d = Math.min(this.tpDist, this.rayDist(shoulder, back, this.tpDist + 0.3) - 0.22);
-      // Retract immediately at a wall and ease back out without overshoot.
-      const limit = Math.max(.08, d);
-      this.camOff.lerp(back.multiplyScalar(limit), -Math.expm1(-dt * 14));
-      this.camOff.clampLength(0, limit);
-      this.cam.position.copy(shoulder).add(this.camOff);
+      const preset = views[this.viewPreset];
+      // Preserve the full look range near the poles without orbiting upside down.
+      const lift = Math.min(preset.elevation, Math.max(0, 1.49 + this.pitch));
+      const desired = new THREE.Vector3(preset.shoulder, Math.sin(lift) * this.tpDist, Math.cos(lift) * this.tpDist).applyQuaternion(q);
+      const ease = this.reducePan || !dt ? 1 : -Math.expm1(-12 * dt);
+      this.camOff.lerp(desired, ease);
+      // Sweep the actual eased offset, including its lateral component.
+      const len = this.camOff.length();
+      if (len > .001) {
+        const dir = this.camOff.clone().divideScalar(len);
+        const clear = Math.max(.025, this.rayDist(head, dir, len + .05) - .05);
+        this.camOff.clampLength(0, clear);
+      }
+      this.cam.position.copy(head).add(this.camOff);
       this.cam.quaternion.copy(q);
     }
+    const tilt = close ? 0 : Math.min(views[this.viewPreset].tilt, Math.max(0, 1.49 + this.pitch));
+    this.viewTilt = this.reducePan || !dt ? tilt : THREE.MathUtils.damp(this.viewTilt, tilt, 10, dt);
+    this.cam.rotateX(-this.viewTilt);
     if (this.viewPan < 1) {
       this.viewPan=Math.min(1,this.viewPan+dt/.44);
       const t=THREE.MathUtils.smoothstep(this.viewPan,0,1);

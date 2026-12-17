@@ -43,3 +43,38 @@ test('courier fits the side bay, rests on the deck and batches all rigid parts',
   assert.equal(wheels.size, 4);
   geometry.dispose();
 });
+
+test('parked, traffic and reused drive materials centre all four tyres', async () => {
+  const T = await import('three');
+  const { point } = await import('../../../public/zoneone/js/features/route/path.js');
+  const { getSystem } = await import('../../../public/zoneone/js/systems.js');
+  await import('../../../public/zoneone/js/features/motors.js');
+  const motors = getSystem('motors');
+  const ctx = {
+    scene: new T.Scene(),
+    layers: { EXTERIOR: 2 },
+    player: { pos: point(24, 27) },
+    state: { route: {} },
+  };
+  motors.init(ctx);
+  try {
+    motors.update(ctx, 0.02, 0);
+    function atRest(mesh) {
+      const travel = mesh.material.uniforms.travel.value.toArray();
+      assert.deepEqual(travel, [0, 0, 0, 0], mesh.name);
+    }
+    for (let i = 0; i < 3; i++) {
+      atRest(motors.vehicle(i));
+      const driven = motors.createCar(i);
+      atRest(driven);
+      driven.material.uniforms.travel.value.set(-0.07, 0.1, 0.04, -0.1);
+      atRest(motors.vehicle(i));
+      atRest(motors.createCar(i));
+    }
+    const traffic = motors.trafficCar();
+    atRest(traffic);
+    traffic.material.dispose();
+  } finally {
+    motors.dispose();
+  }
+});

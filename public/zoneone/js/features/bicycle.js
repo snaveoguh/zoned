@@ -30,25 +30,43 @@ registerSystem({
     });
     const end = ctx.events.on('run:ended', stop);
     this.onKey = (_, e) => {
-      if (e.code !== 'KeyB' || p.vehicle || e.repeat || !ctx.run.active || !p.enabled)
+      // J on the board must never abandon an active job.
+      if (p.bicycle && e.code === 'KeyJ') return true;
+      if (
+        e.code !== 'KeyB' ||
+        p.vehicle ||
+        e.repeat ||
+        !ctx.run.active ||
+        !p.enabled
+      )
         return false;
       if (p.bicycle) {
         if (b.direction === 0) {
           b.direction = -1;
           state.riding = false;
-          ctx.hud.toast('Packing bicycle', 1500);
+          ctx.hud.toast('Stowing hoverboard', 1500);
         } else b.direction *= -1;
       } else if (b.mount()) {
         model ??= bicycleModel(ctx);
         model.root.visible = true;
         model.draw(b, p, spine);
-        state.stage = 'unfolding';
+        state.stage = 'deploying';
         hinted = true;
         ctx.hud.toast(
-          'W pedal · Shift sprint · A / D steer · S brake · B dismount',
+          'HOVERBOARD · W glide · A/D steer · Shift boost · J hop · Space brake · B stow',
           4300,
         );
-      } else ctx.hud.toast('Stand in the middle of the bridge to ride', 2100);
+      } else
+        ctx.hud.toast(
+          p.skate
+            ? 'Press N to step off first'
+            : ctx.state.outback?.active
+              ? 'Press B on foot outside, at ground level'
+              : ctx.state.wilds?.inside
+                ? 'Stand on the street to deploy the hoverboard'
+                : 'Stand on the crossing to deploy the hoverboard',
+          2100,
+        );
       return true;
     };
     this.update = () => {
@@ -65,8 +83,13 @@ registerSystem({
           if (spine && p.mode === 'tp') model.draw(b, p, spine);
           else model.root.visible = false;
         }
-        if (!hinted && b.canRide() && ctx.state.route.s > 18) {
-          ctx.hud.toast('B · Ride a bicycle along the crossing', 3400);
+        if (
+          !hinted &&
+          !ctx.state.wilds?.inside &&
+          b.canRide() &&
+          (ctx.state.outback?.active || ctx.state.route?.s > 18)
+        ) {
+          ctx.hud.toast('B · Deploy hoverboard', 3400);
           hinted = true;
         }
         return;
@@ -76,8 +99,8 @@ registerSystem({
       state.stage = state.riding
         ? 'riding'
         : b.direction < 0
-          ? 'folding'
-          : 'unfolding';
+          ? 'stowing'
+          : 'deploying';
       state.speed = b.speed;
       model.draw(b, p, spine);
     };

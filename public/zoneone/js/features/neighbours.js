@@ -1,5 +1,5 @@
 import { registerSystem } from '../systems.js';
-import { point, streetY, coords, gates } from './route/path.js';
+import { point, streetY, coords, gates, shopCentres } from './route/path.js';
 import { districts, jobs, ledger } from './neighbours/jobs.js';
 import { street } from './neighbours/block.js';
 
@@ -59,6 +59,7 @@ registerSystem({
       set: work.restore,
     });
     const onDeck = () =>
+      !state.outback?.active &&
       p.enabled &&
       run.active &&
       !run.dying &&
@@ -127,7 +128,18 @@ registerSystem({
       hud.toast('Job left · Ask again to restart', 2100);
       return true;
     };
+    let tour = ctx.params?.get('tour') === 'shop' && ctx.params?.get('save') === '0';
     this.update = (_, dt, time) => {
+      if (tour && state.awake && run.active && p.enabled) {
+        tour = false;
+        p.pos.copy(point(shopCentres[0], -7.05));
+        p.vel.set(0, 0, 0);
+        p.grounded = true;
+        const d = point(shopCentres[0], -9.32).sub(p.pos);
+        p.yaw = Math.atan2(-d.x, -d.z);
+        p.pitch = -0.10;
+        p.placeCamera(.25);
+      }
       const { s, lateral: l } = coords(p.pos);
       actors.update(time, s, l);
       if (run.active && work.tick(dt))

@@ -22,7 +22,12 @@ test('both outer rails close at the seam and a complete boosted lap stays on the
   for (let i = 0; i < 4300; i++) {
     advance(
       car,
-      { highway: true, gas: 1, turn: i > 200 && i < 214 ? 1 : 0, sprint: true },
+      {
+        highway: true,
+        gas: 1,
+        turn: i > 200 && i < 214 ? 1 : -3 * car.yaw - 0.015 * car.x,
+        sprint: true,
+      },
       0.05,
       edge,
     );

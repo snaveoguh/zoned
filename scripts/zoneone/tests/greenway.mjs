@@ -48,3 +48,21 @@ test('Rain Gardens keeps the bike lane open and removes every collider on exit',
   dispose();
   assert.equal(boxes.size, 0);
 });
+
+test('the central wisteria fits in three batches and leaves the crossing clear', async()=>{
+  const {wisteria,tree}=await import('../../../public/zoneone/js/features/greenway/wisteria.js');
+  assert.equal(planting().trees.filter(t=>t.ancient).length,1);
+  assert.ok(tree.x-1.09>4);
+  let seed=78003;
+  const random=()=> (seed=seed*16807%2147483647)/2147483647;
+  const group=new T.Group();
+  const brush=new Proxy({},{get(){return ()=>{};}});
+  const sheet=()=>[brush,new T.Texture()];
+  wisteria(group,new T.Texture(),{value:0},{value:1},random,sheet,new Set());
+  assert.equal(group.children.length,3);
+  const [trunk,sprays,points]=group.children;
+  assert.ok(trunk.geometry.attributes.position.array.every(Number.isFinite));
+  assert.ok(sprays.isInstancedMesh && sprays.count>200);
+  assert.ok(sprays.instanceMatrix.array.every(Number.isFinite));
+  assert.ok(points.isPoints);
+});

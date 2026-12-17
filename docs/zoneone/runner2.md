@@ -1,5 +1,19 @@
 # Zone Five runner
 
+The playable character now wears a black long-sleeve shirt with a short front and two pointed back tails, loose charcoal trousers, sneakers and a backwards five-panel cap. Press **V** to change cameras and **Shift** while running to see the tails lift. [Rear](shots/fit/view0.jpg), [front](shots/fit/view1.jpg) and [sprint](shots/fit/view2.jpg) were captured in Kilima with the HUD hidden and a close camera.
+
+The original player-only geometry in `js/features/player/mantle.js` replaces the shared GLB clothing at load time. The existing eye surface remains. A narrower face covering conceals the missing lower face in the source rig. The cap follows the head, including the first-person visibility switch. Other characters retain their own outfits.
+
+The shirt, legs and shoes share one 7,632-triangle surface. The cap adds one 1,724-triangle draw. `player/drape.js` integrates two damped springs, ripples the sleeves and legs, then updates mesh normals once per active frame. Frame cost hasn't been isolated. Cloth can intersect the body on deep bends. No extra downloads or outfit controls are required.
+
+## Comic hands
+
+Press **U** while grounded for an open guard, **Q** for a strike and **V** to swap cameras. The runner uses original geometry built at load time in `player/hands.js`. The [Small Jutsu cover](https://patch.gg/games/andrew-shwetzer/small-jutsu) informed the contrast between fingertips and cuffs. The meshes and colours are made in code. No reference assets ship with the game.
+
+Both hands share the original skinned draw and use three sculpted forms, an open palm, a loose curl and a fist. Normal and position morphs blend before wrist rotation. Fingers move together along a single curl control. They do not solve individual contacts with props. No hardware frame cost was measured. The HUD-free captures in shots/hands use the game renderer with the combat phases held for inspection and a close camera for the external views.
+
+## Earlier mesh and source history
+
 Press **V** for third person. The existing 15-joint skeleton now carries a close-cropped head, shaped hands, a loose petrol work shirt over pale knit sleeves, reinforced black trousers and laced boots. The rust and stone stitches over the left shoulder blade identify the runner from behind. The overshirt stops at the hips so the legs stay visible through a stride or pedal stroke.
 
 The Meshopt GLB is 875,176 bytes and contains 57,112 triangles across the existing Canvas, Face and Hands surfaces. Each vertex keeps its original body region in the first joint slot for the bodycam shader. Up to three more weights smooth the transitions at the shoulders, elbows, neck, wrists, hips and knees. The shirt hem shares weights with the thighs so each pedal stroke lifts the fabric. The collar, pocket stitching and seams move with the cloth.

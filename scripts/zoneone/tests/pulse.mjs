@@ -148,3 +148,16 @@ test('no pulses while another system has the controls', () => {
   assert.equal(f.state.pulse.warning, false);
   f.close();
 });
+
+test('timed guard or a mid-dash evade cancels one incoming pulse', () => {
+  for (const guard of [0, 0.25]) {
+    const f = fixture();
+    f.step(1.6);
+    f.state.route.combo = { guard, riposte: 0 };
+    if (!guard) f.state.parkour = { move: 'dash', phase: 0.51 };
+    f.step(0.3);
+    assert.equal(f.state.fight.health, 100);
+    assert.ok(f.state.route.combo.riposte > 0);
+    f.close();
+  }
+});

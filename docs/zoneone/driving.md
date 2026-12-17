@@ -8,13 +8,19 @@ From Floor 21, use E at the opening near the mattress. Maya goes up first. Face 
 | W / S | Accelerate or brake into reverse |
 | A / D | Steer, with less lock at speed |
 | Shift + W | Boost up to 126 km/h |
-| Space | Brake |
+| Space | Handbrake. Tap during a turn under power to slide, then countersteer or lift to recover |
 | E | Call in a favour or bribe the patrol |
 | V | Blend between bodycam and shoulder, or bonnet and chase in a car |
 | O | While stationary on the roof or central crossing, frame a seven-second skyline shot. Look around, move or press O to cancel |
 | H | Hide or show the HUD |
 
 The camera turns toward the crossing as the player clears the roof. The Lens lift opens on the upper rings, then settles toward the register. Walking or turning overrides the reveal. Reduced motion skips the automatic sweeps and changes the optional panorama to a stationary high view.
+
+## Manual steering
+
+Start beside the red coupe with `?tour=village&save=0&wake=0&gi=fast`. At the Sun Gate fork use the right part of the road to take the east descent. Straighten the wheels to hold your world heading. The valley uses free movement between static collision boxes. Guardrails, closed gates and city building bounds still constrain cars. The gate and bridge require actual steering. Use S to slow before tight bends.
+
+The chassis runs up to 120 physics steps per second at 60 Hz, with four ground probes, compression stops, rebound damping and a separate chase camera. Body yaw can outpace momentum. Hold throttle with steering after a handbrake tap to sustain a power slide. The HUD shows slip in degrees. Straight braking stays available with Space. This is an arcade tyre model. Wall contacts use simplified bounds and curb and dirt heights are approximations. Hardware frame cost has not been measured.
 
 ## Sources and scope
 

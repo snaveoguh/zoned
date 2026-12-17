@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { frame } from './orbit.js';
+import { endlessFrame as frame } from './orbit.js';
 import { names, span } from './junctions.js';
 
 function sign(i, advance) {
@@ -44,21 +44,22 @@ function sign(i, advance) {
   return new T.MeshBasicMaterial({ map, color: new T.Color(1.85, 1.85, 1.85) });
 }
 
-export function traffic(ctx, group, pieces) {
+export function traffic(ctx, group) {
   const panels = new T.PlaneGeometry(17, 3.3);
   const materials = names.flatMap((_, i) => [sign(i, false), sign(i, true)]);
-  pieces.forEach((piece, j) => {
+  function signs(piece, j) {
     for (const k of [0, 1]) {
       const f = frame((j + 1 - 1 / 192 - k / 2) * span);
-      const board = new T.Mesh(panels, materials[(j % 6) * 2 + k]);
+      const board = new T.Mesh(panels, materials[(((j % 6) + 6) % 6) * 2 + k]);
       board.position.set(f.x, f.y + 10.9, f.z);
       board.rotation.y = f.yaw + Math.PI;
       piece.add(board);
     }
-  });
+  }
   const pool = [];
   const colours = [0x937146, 0xb4cbd4, 0x215867, 0x3f4354, 0xaa3921];
   return {
+    signs,
     update(cars, time) {
       while (pool.length < cars.length) {
         const car = ctx.systems.get('motors').trafficCar();

@@ -8,7 +8,7 @@ and the CC0 [Mesh2Motion fox skeleton and 21 clips](https://github.com/Mesh2Moti
 Three r183.1 GLTFLoader, SkeletonUtils and meshopt decoder are the stock engine addons.
 The rig fits the reshaped and subdivided model by automatic weights. To rebuild in a scratch directory, put husky.blend, skeleton.glb and the 21 animation GLBs there. Run build.py with bpy 5.3.1, then pack.mjs with @gltf-transform/core, @gltf-transform/extensions and meshoptimizer available. Move maya.glb to assets/maya. The packer expands normalized quaternion data before recompression and keeps only rotations and hip translation.
 
-K toggles sit and follow. Look down at Maya and press E to pet. Try &maya=sleep or &maya=howl to inspect a clip. The player wakes before follow starts. Paw correction uses two-segment leg solves against the flat floor. The navigation grid is for the flat only. No stairs, dynamic navmesh or obstacle avoidance for loose rubble. Coat colour and sheen, eye surfaces and guard hairs are procedural. Pose comparisons include close camera views. This remains a stylized canine, especially around the eyes and muzzle.
+K toggles sit and follow. Look down at Maya and press 1 or D-pad down to pet her. The controls legend lists the shortcut. No proximity prompt appears. Try &maya=sleep or &maya=howl to inspect a clip. The player wakes before follow starts. Paw correction uses two-segment leg solves against the flat floor. The navigation grid is for the flat only. No stairs, dynamic navmesh or obstacle avoidance for loose rubble. Coat colour and sheen, eye surfaces and guard hairs are procedural. Pose comparisons include close camera views. This remains a stylized canine, especially around the eyes and muzzle.
 
 
 ### Rendering and interaction
@@ -116,7 +116,7 @@ German Shepherd base** (cleaner dog anatomy: deep chest, upright ears, defined s
    two-bone foot IK against the colliders (stairs). Budget: ≤ 6 draw calls, ≤ 40k triangles.
 3. **Behaviour** (`js/features/maya.js`): starts asleep by the mattress, wakes when the player does, follows (direct steering with
    line of sight, else A* on a 2.5D heightfield grid built from the colliders with the player's 0.34 m step rule, else the player's
-   breadcrumb trail), sit/stay on a key + pad button, pet on E, growl + point on `threat:near`, sniff/indicate on `stash:near`,
+   breadcrumb trail), sit/stay on a key + pad button, pet on 1 or D-pad down, growl + point on `threat:near`, sniff/indicate on `stash:near`,
    `maya:distract` (go to a position, bark), `maya:blocked` (stops and whines at checkpoints), synthesised bark / whine / pant /
    growl, reset on `run:started`, `ctx.run.persist('maya', …)` if present. Pure logic (state machine, grid A*) in a module with no
    three / DOM import so `scripts/zoneone/tests/maya.mjs` can test it in node; `checks/maya.cjs` for the browser.

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { frame, lap } from '../driving/orbit.js';
+import { endlessFrame as frame, lap, seed as dice } from '../driving/orbit.js';
 
 // A double skin with an opaque recessed services core and a glazed perimeter.
 // Both follow the same tapered profile. Offset fins trace the twist of the glass.
@@ -96,7 +96,7 @@ export function glassworks(parent, estate = false) {
   const core = material(false),
     windowMat = material(true),
     trim = new T.MeshBasicMaterial();
-  const sets = [];
+  const sets = new Map();
   const pose = new T.Object3D();
   const put = (list, f, y, w, h, d, yaw, tint) => {
     pose.position.set(f.x, y, f.z);
@@ -105,8 +105,7 @@ export function glassworks(parent, estate = false) {
     pose.updateMatrix();
     list.push([pose.matrix.clone(), new T.Color(...tint)]);
   };
-  const count = estate ? 1 : 16;
-  for (let sector = 0; sector < count; sector++) {
+  function populate(sector) {
     const group = new T.Group(),
       outer = [],
       inside = [],
@@ -138,22 +137,22 @@ export function glassworks(parent, estate = false) {
         [-560, 83, 31, 334],
       ].forEach(([x, z, r, h], i) => tower({ x, z }, r, h, i));
     } else {
-      for (let j = 0; j < 9; j++) {
-        const id = sector * 9 + j,
-          s = ((id + 0.74) * lap) / 144;
+      for (let j = 0; j < 7; j++) {
+        const id = sector * 7 + j,
+          s = ((id + 0.38 + 0.24 * dice(id)) * lap) / 168;
         const f = frame(s);
         for (const side of [-1, 1]) {
-          const seed = id * 2 + (side === 1 ? 1 : 0);
+          const seed = Math.floor(4096 * dice(id * 2 + (side === 1 ? 1 : 0)));
           if (id % 3 !== 0 && seed % 7 === 4) continue;
-          const x = side * (51 + ((seed * 37) % 34));
+          const x = side * (58 + ((seed * 37) % 34));
           tower(
             frame(s, x),
             18 + ((seed * 13) % 16),
-            222 + ((seed * 67) % 188),
+            198 + ((seed * 67) % 239),
             seed,
           );
         }
-        if (j % 3 === 0) {
+        if (dice(id + 451) > 0.7 && (j < 1 || j > 4)) {
           const h = f.y + 24 + (id % 7) * 3;
           for (const [dy, w, d, c] of [
             [0, 6, 9, [0.026, 0.089, 0.137]],
@@ -192,15 +191,24 @@ export function glassworks(parent, estate = false) {
       group.add(mesh);
     }
     root.add(group);
-    sets.push(group);
+    sets.set(sector, group);
   }
+  if (estate) populate(0);
   return {
     update(s) {
-      const current = Math.floor((s * count) / lap);
-      sets.forEach((group, i) => {
-        const k = (((i - current) % count) + count) % count;
-        group.visible = k <= 1 || k === count - 1;
-      });
+      if (estate) return;
+      const current = Math.floor((s * 24) / lap);
+      for (const [j, g] of sets) {
+        if (j >= current - 2 && j <= current + 2) continue;
+        g.removeFromParent();
+        for (const mesh of g.children) mesh.dispose();
+        sets.delete(j);
+      }
+      for (let j = current - 2; j <= current + 2; j++)
+        if (!sets.has(j)) {
+          populate(j);
+          sets.get(j).traverse((o) => (o.layers.mask = root.layers.mask));
+        }
     },
     dispose() {
       root.removeFromParent();

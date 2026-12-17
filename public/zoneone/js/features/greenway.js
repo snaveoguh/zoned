@@ -4,6 +4,7 @@ import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { point, coords, parkStart, parkEnd } from './route/path.js';
 
+import { tree, wisteria } from './greenway/wisteria.js';
 const mid = (parkStart + parkEnd) / 2;
 function rng(seed) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -24,13 +25,16 @@ export function planting() {
     }
     for (let z = -100; z <= 100; z += 20) seats.push({ x: side * 7.48, z });
   }
-  return { trees, seats };
+  return {
+    trees: [...trees.filter((t) => Math.abs(t.z - tree.z) > 9), tree],
+    seats,
+  };
 }
 export function furniture(builder, layout) {
   const boxes = [];
-  for (const { x, z, h } of [...layout.trees, ...layout.seats]) {
+  for (const { x, z, h, ancient } of [...layout.trees, ...layout.seats]) {
     const p = point(mid + z, x),
-      r = h ? 0.155 : 0.4;
+      r = ancient ? 1.09 : h ? 0.155 : 0.4;
     boxes.push(
       builder.addCollider(
         new T.Box3(
@@ -152,7 +156,9 @@ function garden(ctx, layout) {
   contact=max(contact,.93*exp(-dot(tire,tire*vec2(41.,135.))));
  }
  float shimmer=pow(max(0.,norm.z),16.)*wear*(1.-field);
- gl_FragColor=vec4((colour*light+vec3(.13,.21,.29)*shimmer)*(.16+ao*.94)*(1.-contact)*sun,1.);
+ vec2 b=p-vec2(2.,6.);
+ float pool=exp(-dot(b,b)*.021)*(.5+wear*.81+.16*sin(time+p.y));
+ gl_FragColor=vec4(vec3(.097,.029,.179)*pool*(1.-contact)+(colour*light+vec3(.13,.21,.29)*shimmer)*(.16+ao*.94)*(1.-contact)*sun,1.);
  }`,
     }),
   );
@@ -180,7 +186,8 @@ function garden(ctx, layout) {
     o.updateMatrix();
     poses.push([o.matrix.clone(), new T.Color(0.65, 0.68, 0.54)]);
   }
-  for (const { x, z, h } of layout.trees) {
+  for (const { x, z, h, ancient } of layout.trees) {
+    if (ancient) continue;
     const base = new T.Vector3(x, 0, z),
       fork = new T.Vector3(
         x + rand() * 0.6 - 0.3,
@@ -291,6 +298,9 @@ function garden(ctx, layout) {
     return m;
   }
   const bark = tex('bark_willowDiffuse');
+  shadow(6, 6, 3.6, 3.6, 0.98);
+  shadow(1, 6, 11, 10, 0.45);
+  wisteria(group, bark, time, sun, rng(78003), sheet, textures);
   batch(
     poses,
     new T.CylinderGeometry(0.63, 1, 1, 7),

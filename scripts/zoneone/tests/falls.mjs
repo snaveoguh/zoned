@@ -76,7 +76,7 @@ for (const fps of [20, 60, 144])
       for (const surface of [WATER_Y, 3])
         for (const sprint of [false, true]) {
           const { p, run, ends, builder, step, state, entries } = fixture();
-          if (surface === 3) builder.addColliderLocal(-30, -58, -30, 40, -57, 40);
+          if (surface === 3) builder.addColliderLocal(-40, -58, -40, 50, -57, 50);
           p.pos.set(x, FLOOR_Y + 2.75, z);
           p.yaw = yaw;
           p.keys.KeyW = p.keys.Space = true;

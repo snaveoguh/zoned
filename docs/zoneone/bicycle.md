@@ -17,3 +17,7 @@ The model has 12,148 triangles and thirteen rigid draws including the shadow. Ma
 Run `node --test scripts/zoneone/tests/bicycle.mjs` for steering, speed, braking, closed gates, folding dimensions, stack position, pedal motion, geometry disposal and the actual GLB joint hierarchy across 96 crank phases each seated and standing. The ankle tolerance is 26 mm and the wrist tolerance is 25 mm. The browser check verifies the folded object, partly open hinge, mounted movement, brakes, reattachment and first-person hiding.
 
 The carry and mount animations approximate the rider's hand placement. Fingers do not grasp the clamps. Tube clearances during folding are illustrative. The rider can turn onto the quarter streets and elsewhere stays within 2.88 metres of the centreline and narrows through the roof exit. There is no collision response against pedestrians or loose objects, wheel suspension, ramp riding or tricks.
+
+## Arcade hops
+
+While riding, tap J for a small hop or hold it for 0.55 seconds then release for the full arc. Space brakes. This input takes priority over leaving a delivery job. A break in grade can also lift the wheels at speed. The spring drives the chassis, rider, arms and tracking camera, while the contact shadow stays on the road. The hop is visual vertical motion over the existing collision path. It does not open a route over barriers. The integrator and IK are original code.

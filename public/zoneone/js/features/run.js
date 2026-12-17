@@ -226,7 +226,7 @@ const where = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, mode: 'fp', torch: false };
 function snapshot(ctx) {
   const { player: p, O } = ctx;
   if (!ctx.run.canSnap) return false;
-  const at = ctx.state.driving?.returnPoint ?? p.pos;
+  const at = ctx.state.outback?.interior?.returnPoint ?? ctx.state.driving?.returnPoint ?? p.pos;
   where.x = +(at.x - O.x).toFixed(3); where.y = +(at.y - O.y).toFixed(3); where.z = +(at.z - O.z).toFixed(3);
   where.yaw = +p.yaw.toFixed(4); where.pitch = +p.pitch.toFixed(4); where.mode = p.mode; where.torch = !!p.torchOn;
   return ctx.run._snapshot({ player: { ...where } });

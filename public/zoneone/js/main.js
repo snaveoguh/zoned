@@ -19,6 +19,7 @@ import { initSystems, updateSystems, keySystems, interactSystems, promptSystems,
 import './features.js';   // every feature registers its system(s) on import
 
 const Q = new URLSearchParams(location.search);
+const audibleSteps = Q.get('footsteps') === '1';
 const FAST = Q.get('gi') === 'fast';
 const LOW = Q.get('q') === 'low';
 const $ = (id) => document.getElementById(id);
@@ -214,6 +215,20 @@ async function boot() {
   // So what a system adds is lit by the baked probes but is not IN the bake (ctx.rebake() asks for another).
   status('starting systems', 1);
   await initSystems(ctx);
+  // The systems can be live while their art is still streaming. Do not
+  // offer either start button until the dressed character is in the scene.
+  if (state.worker && !state.worker.ready) {
+    status('loading character', 1);
+    await state.worker.loading;
+    if (!state.worker.ready) {
+      status('Character unavailable. Check your connection and retry.');
+      const retry = $('start');
+      retry.textContent = 'RETRY';
+      retry.onclick = () => location.reload();
+      retry.style.opacity = 1;
+      return;
+    }
+  }
   while (baking || bakeQueued) await (baking ? baking.promise : bakeQueued.promise);   // re-bakes the systems asked for
   status('the room is lit', 1);
   $('start').style.opacity = 1;
@@ -310,10 +325,20 @@ document.addEventListener('pointerlockchange', () => { player.locked = document.
 function toggleView() { player.mode = player.mode === 'fp' ? 'tp' : 'fp'; $('mode').textContent = player.mode === 'fp' ? 'BODYCAM' : 'THIRD PERSON'; }
 // E / gamepad A: the first system whose onInteract() takes it
 function interact() { interactSystems(ctx); }
+function frameView(direction) {
+  if (!player.enabled || state.hud?.paused || player.vehicle) return;
+  if (player.mode === 'fp') toggleView();
+  player.setViewPreset((player.viewPreset + direction + 3) % 3);
+  hud.toast(['Shoulder', 'Wide chase', 'High drone'][player.viewPreset] + ' · [ ] camera · V bodycam', 1800);
+}
 addEventListener('keydown', (e) => {
   if (!started) return;
   if (keySystems(ctx, e)) return;               // a system's onKey() took it
-  if (e.code === 'KeyV') toggleView();
+  if (e.code === 'KeyV' && !e.repeat) toggleView();
+  if (!e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.code === 'BracketLeft') frameView(-1);
+    if (e.code === 'BracketRight') frameView(1);
+  }
   if (e.code === 'KeyF') player.torchOn = !player.torchOn;
   if (e.code === 'KeyH') hud.setVisible(!hud.visible);
   if (e.code === 'KeyG' && !baking && ctx.gi) { runBake(3).then(() => hud.toast('LIGHT RE-BAKED')); }
@@ -351,7 +376,17 @@ function frame(now) {
   // Game time: at most 0.05 s a frame, and it stands still while the game is paused (state.hud.paused, which
   // the `hud` feature writes). Then dt is 0 and `time` doesn't move, so everything scaled by dt stops by itself.
   const paused = state.hud?.paused === true;
-  const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000); last = now; time += dt;
+  // Only a connected strike earns a short impact beat. Keep the input
+  // clock and camera responsive, and ease back out before the next strike.
+  const combo = state.route?.combo;
+  let impact = 1;
+  if (combo?.hit && combo.beat && !player.reducePan) {
+    const centre = combo.beat === 1 ? .32 : .51;
+    const u = Math.min(1, Math.abs(combo.phase - centre) / .21);
+    impact -= (combo.beat === 3 ? .59 : .38) * (1 - u * u * (3 - 2 * u));
+  }
+  const dt = paused ? 0 : Math.min(0.05, (now - last) / 1000) * Math.min(impact, state.parkour?.timeScale ?? 1);
+  last = now; time += dt;
   if (baking) {
     const t0 = performance.now();
     while (performance.now() - t0 < 40) {
@@ -384,12 +419,13 @@ function frame(now) {
   }
 
   // footsteps
-  if (player.grounded && player.speed > 0.4) {
+  if (!player.skate && player.grounded && player.speed > 0.4) {
     const ph = Math.floor(player.stride * 1.2 / Math.PI);
     if (ph !== stepPhase) {
       stepPhase = ph; const p = player.pos;
       const wet = (p.x < O.x + 4.2 && p.z < O.z + 3.4) || (p.x > O.x + 6 && p.x < O.x + 9 && p.z < O.z + 3.4);
-      sound.step(wet); events.emit('player:step', wet);
+      if (audibleSteps && !player.bicycle && !player.vehicle) sound.step(wet);
+      events.emit('player:step', wet);
     }
   }
 

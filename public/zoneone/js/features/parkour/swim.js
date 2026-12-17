@@ -92,7 +92,8 @@ export function swimming(ctx, bounds) {
         vel.x += (vx - vel.x) * drag;
         vel.z += (vz - vel.z) * drag;
         const r = Math.hypot(pos.x - x, pos.z - z);
-        if (r > RADIUS) {
+        if (ctx.state.port?.inside) ctx.state.port.swimLimit(pos);
+        else if (r > RADIUS) {
           pos.x = x + ((pos.x - x) * RADIUS) / r;
           pos.z = z + ((pos.z - z) * RADIUS) / r;
         }

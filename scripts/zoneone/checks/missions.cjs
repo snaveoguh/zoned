@@ -17,7 +17,7 @@ module.exports = async ({ page, expect }) => {
   expect(
     r[0][0].includes('SILT') &&
       r[1][0].includes('ZONE 1') &&
-      /lift/i.test(r[1][1]) &&
+      /entrance/i.test(r[1][1]) &&
       r[2][0].includes('ZONE 5') &&
       !r.flat().join().includes('flat'),
     'location and objective match the return trip ' + JSON.stringify(r),

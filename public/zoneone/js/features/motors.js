@@ -12,6 +12,8 @@ function paint(probe) {
       market: { value: probe.texture },
       enamel: { value: new T.Color() },
       spin: { value: 0 },
+      // Vector4 defaults w to 1. All four wheels start at ride height.
+      travel: { value: new T.Vector4(0, 0, 0, 0) },
       steer: { value: 0 },
       brake: { value: 0 },
     },
@@ -19,6 +21,7 @@ function paint(probe) {
    attribute vec3 tone;
    attribute float finish,axle;
    uniform float spin,steer;
+   uniform vec4 travel;
    varying vec3 shade,p,n;
    varying float f;
    varying vec3 local;
@@ -37,6 +40,8 @@ function paint(probe) {
         N.xz=turn*N.xz;
       }
       local+=pivot;
+      vec2 axleTravel=axle>0.?travel.zw:travel.xy;
+      local.y+=position.x>0.?axleTravel.y:axleTravel.x;
     }
     p=(modelMatrix*vec4(local,1.)).xyz;
     n=mat3(modelMatrix)*N;
@@ -172,6 +177,7 @@ registerSystem({
         car.name = 'Courier ' + s;
         car.rotation.y = yaw + (direction === 1 ? 0 : Math.PI);
         const pool = new T.Mesh(ground, surface);
+        pool.name = 'Contact pool';
         pool.position.y = 0.014;
         car.add(pool);
         for (const k of [-1, 1])
@@ -217,6 +223,7 @@ registerSystem({
       const u = clone.material.uniforms;
       u.enamel.value.copy(enamel);
       u.spin.value = u.steer.value = u.brake.value = 0;
+      u.travel.value.set(0, 0, 0, 0);
       return clone;
     };
     const liveries = [0xcb2319, 0x158083, 0x82623c, 0x253457, 0xc7bda2];

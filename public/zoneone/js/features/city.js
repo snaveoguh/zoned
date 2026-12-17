@@ -1,3 +1,4 @@
+import { accessDistance } from './outback/clearance.js';
 import {glassworks} from './city/glassworks.js';
 import { CEIL, FLAT, ROOF_HOLES } from '../build.js';
 import { aperture, portalVisible } from './city/portals.js';
@@ -162,8 +163,16 @@ function populate(ctx, root, night) {
     m.name = name;
     root.add(m);
   }
-  const district = estate().filter(([x,z,w,d,h]) =>
-    x>0 || h<37 || Math.abs((x+.3)*.346 + (z-7)*.938) > .5*(w*.346+d*.938)+39);
+  // Reserve the full span, including its leaning pylons and chase camera.
+  const district = estate().filter(([x, z, w, d, h]) => {
+    if (x <= 0 && h >= 37 && Math.abs((x + .3)*.346 + (z - 7)*.938) <= .5*(w*.346 + d*.938) + 39)
+      return false;
+    const radius = Math.hypot(w, d) * 0.5;
+    // Keep the Salt Quay waterfront and its eastern causeway clear.
+    if (Math.abs(Math.hypot(x - 640, z - 650) - 360) < radius + 35) return false;
+    if (x + radius > 1000 && Math.abs(z - 650) < radius + 14) return false;
+    return accessDistance(x, z) > radius + 14;
+  });
   works(root, district, night, clock);
   district.forEach(([x, z, w, d, h], i) => {
     add(blocks, x, h / 2, z, w, h, d);
@@ -317,22 +326,37 @@ function flood(ctx, night) {
       night,
       wave: { value: nrm },
       clock,
+      spout: { value: new T.Vector3() },
       mirrorVP: { value: vp },
       reflection: { value: rt.texture },
     },
     vertexShader: `varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-    fragmentShader: `uniform sampler2D wave,reflection;uniform mat4 mirrorVP;uniform float clock,night;varying vec3 p;
+    fragmentShader: `uniform vec3 spout;uniform sampler2D wave,reflection;uniform mat4 mirrorVP;uniform float clock,night;varying vec3 p;
  void main(){
- vec2 w=texture2D(wave,p.xz*.027+clock*vec2(.008,.002)).xy-.5;
- w+=.45*(texture2D(wave,p.zx*vec2(.156,.091)-clock*.012).xy-.5);
+ // Crossing swells bend the fine wind ripples. Mip filtering fades the
+ // fine texture into a still horizon, leaving the distant skyline intact.
+ vec2 swell=texture2D(wave,p.xz*vec2(.006,.011)+clock*vec2(.003,-.002)).xy-.5;
+ vec2 w=texture2D(wave,p.xz*.027+clock*vec2(.008,.002)+swell*.12).xy-.5;
+ w+=.45*(texture2D(wave,p.zx*vec2(.156,.091)-clock*.012).xy-.5)+.52*swell;
+ vec2 radial=p.xz-spout.xy;
+ float dist=length(radial);
+ float spray=spout.z*(1.-smoothstep(14.,58.,dist));
+ w+=spray*(.8*w+.19*radial.yx*vec2(-1.,1.)/max(dist,1.));
  vec4 h=mirrorVP*vec4(p,1.);
  vec2 uv=clamp(.5+.5*h.xy/h.w+w*vec2(.022,.076),.002,.998);
  vec3 r=texture2D(reflection,uv).rgb;
- float f=pow(1.-abs(normalize(cameraPosition-p).y),3.);
- gl_FragColor=vec4(vec3(.018,.035,.034)*(1.-.94*night)+r*(.18+.56*f),1.);
+ vec3 eye=normalize(cameraPosition-p);
+ float tilt=dot(eye.xz,w);
+ float f=pow(1.-clamp(abs(eye.y)+.23*tilt,0.,1.),3.);
+ float crest=smoothstep(.17,.42,tilt);
+ vec3 scatter=vec3(.012,.038,.046)+vec3(.042,.073,.083)*crest;
+ float foam=spray*smoothstep(.08,.37,length(w)+.08*sin(dist*1.6-clock*4.+7.*tilt));
+ scatter+=vec3(.21,.32,.34)*foam;
+ gl_FragColor=vec4(scatter*(1.-.94*night)+r*(.18+.56*f),1.);
  }`,
   });
   water.material = mat;
+  let refreshed = -1;
   return {
     invalidate() {
       last.identity();
@@ -346,9 +370,11 @@ function flood(ctx, night) {
             Math.abs(a - camera.matrixWorld.elements[i]) <
             (i >= 12 ? 0.45 : 0.042),
         ) &&
+        (mat.uniforms.spout.value.z < .01 || clock.value - refreshed < .18) &&
         mirror.aspect === camera.aspect
       )
         return;
+      refreshed = clock.value;
       last.copy(camera.matrixWorld);
       mirror.aspect = camera.aspect;
       mirror.fov = camera.fov + 5;
@@ -480,7 +506,7 @@ registerSystem({
     this.cull = ctx.params.get('portals') !== '0';
     this.update = (_, dt, time) => {
       clock.value = time;
-      const view = this.cull ? visibility() : 2;
+      const view = ctx.state.outback?.active ? 0 : this.cull ? visibility() : 2;
       ctx.state.city.outlook = view;
       if (view) ctx.camera.layers.enable(layer);
       else ctx.camera.layers.disable(layer);
@@ -550,7 +576,8 @@ registerSystem({
       ctx.events.emit('city:time', ctx.state.city.slot);
       if (dark || storm || ctx.state.city.ready) ctx.rebake();
     };
-    this.setTime(ctx.params.get('city'));
+    const village = !ctx.params.get('tour') || ctx.params.get('tour') === 'village';
+    this.setTime(ctx.params.get('city') || (village && ctx.params.get('start') !== 'city' && ctx.systems.get('outback') ? 'golden' : 'rain'));
     ctx.state.city.ready = true;
     this.dispose = () => {
       this.setTime('golden');

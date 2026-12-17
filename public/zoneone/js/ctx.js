@@ -105,6 +105,10 @@ export function makeHud() {
     // the one objective line, bottom centre (fades out, changes, fades in). The last call wins: a call made
     // while an earlier one is still fading replaces it (the earlier text never shows).
     setObjective(text) {
+      // Updating a distance every stride must not keep restarting the fade.
+      if (/\d+ m\b/.test(text) && /\d+ m\b/.test(objEl.textContent)) {
+        clearTimeout(objTimer); objEl.textContent = text; objEl.style.opacity = 1; return;
+      }
       objEl.style.opacity = 0; clearTimeout(objTimer);
       objTimer = setTimeout(() => { objEl.textContent = text; objEl.style.opacity = 1; }, 600);
     },

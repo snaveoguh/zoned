@@ -1,4 +1,6 @@
+import { surface } from '../surface.js';
 import * as T from 'three';
+import { counters, counterStock } from './shopkeepers.js';
 import {signboard,stockroom} from './halls.js';
 import { quarters, parkStart,parkEnd,depots, point, gates, length, shopCentres } from './path.js';
 
@@ -66,6 +68,7 @@ function finish(ctx) {
       varying float decay;
       varying vec3 roomPos;
       uniform sampler2D concrete;
+      ${surface}
       uniform float light;
       float hash(vec2 p) {
         vec3 q=fract(p.xyx*vec3(.1031,.1137,.1379));
@@ -79,6 +82,11 @@ function finish(ctx) {
           float streak=hash(floor(v*vec2(9.,.68)));
           float grain=hash(floor(v*32.));
           float dirt=.69*streak+.31*grain;
+          if(abs(n.y)<.5 && decay>.1){
+            float grit=texture2D(concrete,v*vec2(.36,.27)).g;
+            float damp=1.-smoothstep(.12,.86,roomPos.y+.63*grit);
+            col*=mix(1.,.75+.64*grit-.31*damp,decay);
+          }
           col=mix(col,vec3(.27,.068,.023),smoothstep(.69,.91,dirt)*decay);
           float sky=.45+.29*n.y+.18*dot(n,vec3(.61,.38,-.51));
           vec3 viewDir=normalize(cameraPosition-world);
@@ -92,7 +100,7 @@ function finish(ctx) {
           float pool=.24+.6*pow(abs(cos((q.z-2.48)*1.146)),4.);
           col+=influence*lamp*(paint*(.43+pool)+.096*stripe*pool*max(0.,n.y));
           if(abs(q.y)<.01 && n.y>.9) {
-            vec3 slab=texture2D(concrete,q.xz*.29).rgb;
+            vec3 slab=brokenGrain(concrete,q.xz*.29,(world.xz-q.xz)*.031);
             vec2 tile=abs(fract(q.xz*vec2(.67,.49))-.5);
             float seam=smoothstep(.484,.498,max(tile.x,tile.y));
             float occlusion=(1.-smoothstep(2.12,3.1,abs(q.x))*.82)*(1.-.75*smoothstep(6.9,8.3,q.z));
@@ -107,6 +115,7 @@ function finish(ctx) {
 }
 
 export function districts(ctx, root) {
+  const keepers = counters(ctx);
   const blocks = [],
     material = finish(ctx),
     pose = new T.Object3D(),
@@ -214,13 +223,20 @@ export function districts(ctx, root) {
       const vendor = x + rand() * 1.7 - 0.85,
         phase = 1 + rand() * 6,
         coat = pick([0x653737, 0x59726a, 0x303339, 0x705034]);
-      for (const dir of [-1, 1]) {
-        bulb(vendor + dir * 0.11, 0.49, 2.53, 0.185, 1, 0.23, tar);
-        bulb(vendor + dir * 0.24, 1.21, 2.44, 0.14, 0.57, 0.161, coat, -0.41, dir * 0.13, phase);
+      if(entry){
+        keepers.register(group,index,s);
+        // Keep the rest of this district's seeded layout unchanged.
+        for(let n=0;n<8;n++)rand();
+        counterStock(index,plate,bulb,neon);
+      }else{
+        for (const dir of [-1, 1]) {
+          bulb(vendor + dir * 0.11, 0.49, 2.53, 0.185, 1, 0.23, tar);
+          bulb(vendor + dir * 0.24, 1.21, 2.44, 0.14, 0.57, 0.161, coat, -0.41, dir * 0.13, phase);
+        }
+        bulb(vendor, 1.19, 2.53, 0.53, 0.77, 0.346, coat, 0, 0, phase);
+        bulb(vendor, 1.64, 2.46, 0.234, 0.313, 0.255, pick([0x905e44, 0xc58c64, 0x764230]), 0, 0, phase);
+        bulb(vendor, 1.744, 2.49, 0.264, 0.181, 0.285, tar, 0, 0, phase);
       }
-      bulb(vendor, 1.19, 2.53, 0.53, 0.77, 0.346, coat, 0, 0, phase);
-      bulb(vendor, 1.64, 2.46, 0.234, 0.313, 0.255, pick([0x905e44, 0xc58c64, 0x764230]), 0, 0, phase);
-      bulb(vendor, 1.744, 2.49, 0.264, 0.181, 0.285, tar, 0, 0, phase);
       plate(x, 0.46, 1.54, span * 0.65, 0.92, 0.84, wall);
       plate(x, 0.96, 1.54, span * 0.68, 0.105, 1.04, accent);
       plate(x, 0.83, 1.11, span * 0.62, 0.037, 0.038, neon);
@@ -229,6 +245,7 @@ export function districts(ctx, root) {
         plate(x, y, 3.33, span * 0.7, 0.066, 0.66, accent);
         for (let k = -3; k <= 3; k++) {
           const h = 0.15 + rand() * 0.35;
+          if(entry){ rand();rand();rand();continue; }
           plate(
             x + k * 0.61,
             y + h * 0.5 + 0.034,
@@ -259,6 +276,7 @@ export function districts(ctx, root) {
           );
         }
         for (const dir of [-1, 1]) {
+          if(entry){for(let n=0;n<48;n++)rand(); continue;}
           plate(x + dir * 1.33, 1.14, 1.5, 1.13, 0.24, 0.73, copper);
           for (let k = 0; k < 11; k++)
             bulb(
@@ -353,13 +371,14 @@ export function districts(ctx, root) {
     }
   }
   const update = (playerS,jobs=[]) => {
+    keepers.update(playerS,jobs);
     rooms.forEach(({parcel},i)=>parcel.visible=!(jobs[i]>=2));
     material.uniforms.time.value = performance.now() * 0.001;
     const slot = ctx.state.city?.slot;
     material.uniforms.light.value = slot === 'golden' ? 1.28 : slot === 'night' ? 0.22 : 0.69;
     for (const { group, s } of blocks) group.visible = Math.abs(playerS - s) < 134;
   };
-  update.dispose=()=>{rooms.forEach(({map})=>map.dispose());shopSigns.forEach(map=>map.dispose());};
+  update.dispose=()=>{keepers.dispose();rooms.forEach(({map})=>map.dispose());shopSigns.forEach(map=>map.dispose());};
   update(0);
   return update;
 }

@@ -1,3 +1,5 @@
+import { stagger } from './robodog/stagger.js';
+import { plates } from './robodog/plates.js';
 import * as T from 'three';
 import { registerSystem } from '../systems.js';
 import { CEIL } from '../build.js';
@@ -128,9 +130,10 @@ function assemble(ctx, model) {
   unit.add(spot);
   spot.rotation.order = 'YXZ';
   spot.rotation.x = -Math.PI / 2;
+  const covers = plates(ctx, unit, body);
   unit.traverse((o) => o.layers.set(ctx.layers.DYNAMIC));
   ctx.scene.add(unit);
-  return { unit, body, head, legs, eye, beam, spot, glass };
+  return { unit, body, head, legs, eye, beam, spot, glass, covers };
 }
 
 function clean(group) {
@@ -171,7 +174,28 @@ registerSystem({
     let robot,
       disposed = false,
       t = 0;
+    const reaction = stagger();
+    status.pose = reaction.pose;
+    status.onRoof = () => {
+      const p = ctx.player.pos;
+      return !!robot && Math.abs(p.y - robot.unit.position.y) < .45 &&
+        Math.hypot(p.x - ctx.O.x - 8, p.z - ctx.O.z - 6.49) < 5.1;
+    };
+    status.strike = (beat, style) => {
+      if (!status.onRoof()) return false;
+      const p = ctx.player;
+      const dx = robot.unit.position.x + robot.body.position.x - p.pos.x;
+      const dz = robot.unit.position.z + robot.body.position.z - p.pos.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > 2 || -Math.sin(p.yaw)*dx - Math.cos(p.yaw)*dz < .42*distance ||
+          !reaction.strike(beat, style)) return false;
+      ctx.sound.burst(beat === 3 ? 98 : 255, 2, .18, .38);
+      if (beat === 3) ctx.hud.toast('ROOK 21  ·  OFFLINE', 1500);
+      return true;
+    };
     const reset = () => {
+      reaction.reset();
+      guard.on = true;
       t = 0;
       threat.reset();
       status.alert = 'idle';
@@ -194,15 +218,22 @@ registerSystem({
     this.update = (_, dt, time) => {
       if (!robot) return;
       const { unit, body, head, legs, eye, beam, spot, glass } = robot;
-      if (ctx.state.awake) t += dt;
+      const pose = reaction.advance(ctx.state.awake ? dt : 0);
+      if (ctx.state.awake && !pose.beat) t += dt;
+      guard.on = !pose.broken;
       const { x, z, yaw } = patrol(t),
         phase = (t * Math.PI * 2) / CYCLE;
       const reference = (t * Math.PI * 2) / 0.59;
       body.position.set(x, 0.64 * SCALE + 0.038 * Math.sin(phase * 2), z);
       body.rotation.set(0.046 * Math.sin(phase), yaw, 0.051 * Math.sin(phase), 'YXZ');
+      robot.covers(pose);
+      body.position.y += .068 * Math.abs(pose.kick) - .705 * pose.down;
+      body.rotation.x += .083 * pose.down - .12 * Math.abs(pose.kick);
+      body.rotation.z += .27 * pose.kick + .21 * pose.down * pose.side;
       for (const { side, end, upper, lower, sole } of legs) {
         const toe = foot(t, side, end);
         sole.position.copy(toe);
+        sole.position.y += (.063 * SCALE - toe.y) * pose.down;
         sole.rotation.y = yaw;
         upper.position
           .set(side * 0.245 * SCALE, 0, end * 0.32 * SCALE)
@@ -226,6 +257,14 @@ registerSystem({
       const peek = T.MathUtils.smoothstep(Math.abs(Math.sin(t * 0.43)), 0.9, 0.99);
       const scan = T.MathUtils.lerp(0.77 * Math.sin(1.9 * t + 0.8), 1.75, peek);
       head.rotation.set(T.MathUtils.lerp(0.36 + 0.22 * Math.sin(1.2 * t), 0.65, peek), scan, 0, 'YXZ');
+      if (pose.broken) {
+        head.rotation.x += .46 * pose.down;
+        head.rotation.y *= 1 - pose.down;
+        glass.color.setRGB(.025,.012,.013);
+        spot.visible = false;
+        status.alert = 'offline';
+        return;
+      }
       // Preserve the gameplay sample at the original patrol height and cadence.
       // The enlarged optics project the visible beam from their actual lens.
       const rotation = YAW.setFromEuler(

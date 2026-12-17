@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ledger } from '../../../public/zoneone/js/features/rebels/contracts.js';
+test('Low Tide requires allies, remembers unfinished relays and pays exactly once', () => {
+  const { act, restore, book } = ledger();
+  assert.equal(act(2, 0, false), false);
+  assert.equal(act(2, 0, true), true);
+  assert.equal(book.member, true);
+  assert.equal(act(2, 2, true), false);
+  const data = structuredClone(book);
+  restore(data);
+  assert.ok(act(2, 1, true));
+  assert.ok(act(2, 2, true));
+  assert.equal(act(2, 2, true), false);
+  assert.equal(book.earned, 17);
+  restore({ member: true, stages: [3, 3, 3], earned: 999 });
+  assert.equal(book.earned, 42);
+  restore();
+  assert.deepEqual(book, { member: false, earned: 0, stages: [0, 0, 0] });
+});
