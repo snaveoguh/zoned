@@ -71,8 +71,8 @@ function fivePanel(parts) {
   hat.geometry = new T.BufferGeometry();
   parts.Face.add(hat);
   const { grid, point, finish } = tailor(hat);
-  const charcoal = new T.Color(0x28292a),
-    edge = new T.Color(0x484842);
+  const charcoal = new T.Color(0x222332),
+    edge = new T.Color(0x53566a);
   const profile = [
     [1.69, 0.094, 0.12],
     [1.695, 0.101, 0.123],
@@ -92,7 +92,7 @@ function fivePanel(parts) {
       y + 0.004 * cos(a),
       0.014 + d * cos(a),
       seam || k === 1 ? edge : charcoal,
-      k === 0 ? 0.55 : 0.85 + 0.1 * cos(5 * a),
+      k === 0 ? 0.27 : k === 1 ? 0.72 : sin(a) < -0.3 && k > 3 ? 1.78 : 0.82,
       'Skull',
     );
   });
@@ -107,7 +107,7 @@ function fivePanel(parts) {
         1.706 - 0.005 * u * u - 0.009 * t - (k > 8 ? 0.008 : 0),
         -0.048 - 0.161 * t + 0.069 * u * u * t,
         k === 8 || k === 9 ? edge : charcoal,
-        k === 7 ? 0.64 : 1,
+        k === 7 || k > 9 ? 0.32 : k === 8 ? 1.55 : 1,
         'Skull',
       );
     },
@@ -138,10 +138,23 @@ export function fitRunner(parts) {
   }
   hands.setIndex(keep);
   const { grid, point, finish } = tailor(parts.Canvas);
-  const black = new T.Color(0x24252a),
-    slate = new T.Color(0x45464a),
+  const black = new T.Color(0x20202c),
+    slate = new T.Color(0x414354),
     rubber = new T.Color(0x89877e),
-    ink = new T.Color(0x19191b);
+    ink = new T.Color(0x11101d),
+    deep = new T.Color(0x0d0d19),
+    reflected = new T.Color(0x646d89),
+    glint = new T.Color(0xa4adba);
+  // Tapered brush marks run between two points on the cut pattern.
+  // Paint them once into the mesh so they bend with the fabric.
+  function cut(x, y, x0, y0, x1, y1, width) {
+    const t = (y - y0) / (y1 - y0);
+    return (
+      t >= 0 &&
+      t <= 1 &&
+      abs(x - (x0 + (x1 - x0) * t)) <= width * (1 - 0.87 * t)
+    );
+  }
   // Cut a deep V into the back hem. The short front and both tails
   // share continuous side seams, with extra material behind each thigh.
   const body = [
@@ -176,12 +189,29 @@ export function fitRunner(parts) {
     const drop = rear * (0.02 + 0.36 * split) * loose;
     const fold = sin(9 * a + 2 * y) + 0.47 * sin(15 * a - 8 * y);
     const r = 0.005 * fold * (1 - ease(y, 1.35, 1.5));
+    // A slash beneath each shoulder blade, then pleats from the split.
+    const side = sin(a),
+      across = abs(side);
+    const tuck =
+      cut(across, k, 0.86, 15, 0.23, 12, 0.24) ||
+      cut(across, k, 0.85, 8, 0.35, 10, 0.18);
+    const shine =
+      cut(side, k, -0.74, 16, -0.17, 14, 0.15) ||
+      cut(side, k, 0.62, 2, 0.44, 8, 0.075);
+    const tone =
+      k === 0 || k === 20
+        ? reflected
+        : k === 1 || k === 19 || tuck || fold < -0.86
+          ? deep
+          : shine
+            ? reflected
+            : black;
     point(
       (w + r) * sin(a),
       y - drop + 0.004 * sin(4 * a + k * 0.2),
       (d + r) * cos(a) - 0.21 * drop,
-      black,
-      k === 1 || k === 19 ? 0.57 : 0.91 + 0.14 * fold,
+      tone,
+      tone === reflected ? 0.66 : side < -0.35 || fold > 0.83 ? 1.48 : 0.82,
       'Spine',
     );
   });
@@ -216,12 +246,27 @@ export function fitRunner(parts) {
         a = 2 * PI * u;
       const fold = sin(5 * a + 8 * y + s) + 0.5 * sin(9 * a - 13 * y);
       const radius = w + 0.004 * fold * ease(k, 2, 5) * (1 - ease(k, 16, 19));
+      const across = s * sin(a);
+      const bend =
+        cut(across, k, 0.9, 11, -0.33, 9, 0.23) ||
+        cut(across, k, 0.9, 5, -0.2, 7, 0.29);
+      const shine =
+        cut(across, k, 0.75, 17, 0.43, 13, 0.22) ||
+        cut(across, k, 0.71, 8, 0.96, 6, 0.19);
+      const tone =
+        k === 1
+          ? reflected
+          : k < 4 || bend || fold < -0.85
+            ? deep
+            : shine
+              ? reflected
+              : black;
       point(
         s * (0.188 - 0.026 * ease(y, 1.4, 1.49)) + radius * sin(a),
         y + 0.006 * sin(a * 2 + k * 0.6),
         radius * cos(a),
-        black,
-        k < 3 ? 0.6 : 0.95 + 0.14 * fold,
+        tone,
+        tone === reflected ? 0.74 : across > 0.61 ? 1.67 : 0.86,
         joint + 'Elbow',
         joint + 'Shoulder',
         ease(y, 1.067, 1.207),
@@ -258,13 +303,29 @@ export function fitRunner(parts) {
         0.46 * sin(11 * a - 13 * y) +
         0.22 * sin(4 * a + k);
       const r = w + 0.008 * fold;
+      const across = s * sin(a);
+      const notch =
+        cut(across, k, 0.73, 12, -0.57, 10, 0.32) ||
+        cut(across, k, -0.54, 7, 0.42, 5, 0.27) ||
+        cut(across, k, -0.57, 17, 0.28, 13, 0.25);
+      const crest =
+        cut(across, k, 0.71, 18, 0.88, 14, 0.14) ||
+        cut(across, k, 0.82, 10, 0.33, 8, 0.16);
+      const tone =
+        k === 1 || notch || fold < -0.8
+          ? ink
+          : crest
+            ? glint
+            : across < -0.39
+              ? black
+              : slate;
       point(
         (0.095 - 0.034 * ease(y, 0.735, 0.91)) * s +
           r * sin(a) * (s * sin(a) < 0 ? 0.84 + 0.39 * ease(y, 0.65, 0.87) : 1),
         y + 0.01 * sin(a * 2 + k * 0.9 + s),
         (1.13 - 0.14 * ease(y, 0.75, 0.9)) * r * cos(a) - 0.004,
-        slate,
-        k === 1 ? 0.49 : 0.84 + 0.17 * fold,
+        tone,
+        crest ? 0.62 : across > 0.67 || fold > 0.88 ? 1.28 : 0.74,
         joint + 'Knee',
         joint + 'Hip',
         ease(y, 0.417, 0.574),
@@ -289,8 +350,14 @@ export function fitRunner(parts) {
         0.1 * s + w * sin(a),
         y,
         z + d * cos(a),
-        k < 4 ? rubber : ink,
-        k === 4 ? 0.56 : 0.92,
+        k === 3
+          ? glint
+          : k < 3
+            ? rubber
+            : k === 6 && sin(a) * s > 0.69
+              ? reflected
+              : ink,
+        k === 4 || k < 2 ? 0.34 : 0.96,
         joint + 'Ankle',
       );
     });
