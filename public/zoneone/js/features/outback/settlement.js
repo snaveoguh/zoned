@@ -109,6 +109,26 @@ export function settlement(ctx, root) {
                smoothstep(1.62,2.12,loc.y)*(1.-smoothstep(2.16,2.25,loc.y))*step(2.,abs(lane.x));
     ao*=1.-max(eave*.67,max(.56*stoop,.53*hood));
   }
+  // Project the ink from the box UVs. Fade the nib before the trim
+  // becomes subpixel, leaving the silhouette to the depth pass.
+  vec2 nib=max(fwidth(st),vec2(.0001));
+  vec2 margin=min(st,1.-st)/nib;
+  float line=(1.-smoothstep(.36,1.38,min(margin.x,margin.y)))*
+             (1.-smoothstep(.11,.28,max(nib.x,nib.y)))*nearWeight;
+  if(k==9.){
+    // One light choice per window. The grille and shutters remain geometry.
+    float room=saltHash(roof.xy+sign(lane)*3.37);
+    float slash=st.x+.48*st.y;
+    float streak=1.-smoothstep(.052,.068,abs(slash-.78));
+    vec3 pane=vec3(.012,.036,.082)+vec3(.046,.14,.19)*(st.y+streak);
+    if(dusk && room>.53)
+      pane=vec3(1.36,.43,.089)*(.36+.64*smoothstep(.04,.09,st.y-.32*st.x));
+    float rail=1.-smoothstep(.017,.033,abs(st.y-.69));
+    pane=mix(pane,vec3(.003,.004,.012),max(line,rail*nearWeight));
+    gl_FragColor=vec4(mix(pane,dusk?vec3(.046,.075,.132):vec3(.52,.415,.308),
+                          1.-exp(-.004*max(0.,depth-15.))),1.);
+    return;
+  }
   if(k==5.){
     // Punched diamond lattice. Keep the rails solid above and below.
     vec2 cell=abs(fract(st*vec2(14.,3.))-.5);
@@ -199,6 +219,17 @@ export function settlement(ctx, root) {
   float glow=max(0.,1.-dot(lampVec,lampVec)*.14);
   c+=glow*glow*(c+.07)*vec3(1.26,.49,.105);
   float f=1.-exp(-.004*max(0.,1./gl_FragCoord.w-15.));
+  // Broad shape language first. Scanned plaster contributes chips and
+  // texture without breaking the cheek of a wall into tiny normal-map dots.
+  bool building=roof.z>0. && k!=3. && k!=4.;
+  float side=smoothstep(.15,.19,dot(N,sun));
+  float exposed=smoothstep(.64,.72,ao);
+  if(building){
+    light=mix(.46,1.31,side)+.26*smoothstep(.61,.68,dot(N,sun));
+    ao=mix(.36,1.,exposed)*(.88+.12*ao);
+    if(k==1.)c=mix(col,c,.63);
+    if(k==7.)c*=.58+.51*smoothstep(.25,.29,fract(st.y*9.));
+  }
   vec3 rgb=c*ao*light;
   vec3 mist=vec3(.52,.415,.308);
   if(dusk){
@@ -210,6 +241,17 @@ export function settlement(ctx, root) {
     rgb=rgb*neon+max(col-vec3(.95),vec3(0.))+.038*neon*ao;
     if(roof.x>0. && col.r>.95 && col.g>.27 && col.b<.16) rgb+=vec3(1.6,.38,.045);
     mist=vec3(.046,.075,.132);
+  }
+  if(building){
+    float lit=exposed*side;
+    vec3 wash=dusk?vec3(.012,.023,.063):vec3(.058,.094,.18);
+    rgb=mix(rgb*vec3(.62,.83,1.19)+wash*ao,rgb,lit);
+    rgb+=lit*c*(dusk?vec3(.16,.058,.014):vec3(.27,.12,.04));
+    // Fine warm edge just inside the dark cornice, even in moonlight.
+    float lip=(1.-smoothstep(.42,1.13,abs(margin.y-1.75)))*
+              step(.5,st.y)*(1.-smoothstep(.05,.16,nib.y));
+    rgb+=vec3(.29,.15,.074)*lip*nearWeight*side;
+    rgb=mix(rgb,vec3(.002,.003,.011),line*.92);
   }
   gl_FragColor=vec4(mix(rgb,mist,f),1.);
  }`,
@@ -473,7 +515,7 @@ export function settlement(ctx, root) {
         a(timber, y, 0, s * (side + 0.134), 1.09, 0.114, 0.077);
       for (const q of [-1, 1]) {
         const off = q * w * 0.327;
-        a(coal, 1.65, off, s * (side + 0.029), 0.912, 1.04, 0.085);
+        a(coal, 1.65, off, s * (side + 0.029), 0.912, 1.04, 0.085, 9);
         a(paint, 1.104, off, s * (side + 0.124), 1.05, 0.109, 0.25);
         for (let v = -2; v <= 2; v++)
           a(
@@ -485,7 +527,7 @@ export function settlement(ctx, root) {
             1.04,
             0.05,
           );
-        a(coal, 1.6, w * 0.5 * s, q * d * 0.246, 0.053, 0.98, 0.954);
+        a(coal, 1.6, w * 0.5 * s, q * d * 0.246, 0.053, 0.98, 0.954, 9);
         for (const l of [-1, 1])
           a(
             paint,
