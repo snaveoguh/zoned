@@ -1,3 +1,4 @@
+import { catchWall, rideWall } from './parkour/contact.js';
 import { gapJump } from './parkour/gaps.js';
 import { plan } from './parkour/acrobatics.js';
 import {
@@ -59,6 +60,10 @@ registerSystem({
       const slow = mode === 'walk';
       begin(stunt.name, stunt.duration * (slow ? 1.52 : 1));
       active.path = stunt.path;
+      state.extraSteps =
+        stunt.name === 'wallcrest'
+          ? Math.max(0, Math.round((stunt.path[64].y - p.pos.y - 3) / 1.6)) * 2
+          : 0;
       state.side = stunt.side;
       state.plant = n % 2 ? 1 : -1;
       state.flair = flair;
@@ -78,6 +83,8 @@ registerSystem({
       state.airFlip = false;
       active = null;
       state.stunt = false;
+      state.wallStride = 0;
+      state.wallYaw = undefined;
       state.timeScale = 1;
       state.move = '';
       state.phase = 0;
@@ -116,7 +123,7 @@ registerSystem({
       if (p.bicycle || p.vehicle || p.skate || ctx.state.hang?.active) {
         jumping = !!(p.keys.Space || p.keys.Pad12);
         airReady = false;
-        if (state.airFlip) reset();
+        if (state.airFlip || active?.wall) reset();
       }
       if (p.grounded && state.airFlip) reset();
       if (state.swimming) {
@@ -193,7 +200,7 @@ registerSystem({
       );
     }
     ctx.hud?.addKeyHint?.(
-      'W climb · Shift+W run up / along · Z wall flip · Space twice flip',
+      'W climb · Shift+W wall run · Space kick off · Z wall flip',
     );
     this.onKey = (_, e) => {
       if (ctx.state.outback?.fall) return false;
@@ -271,7 +278,7 @@ registerSystem({
       if (ctx.state.hang?.active || ctx.state.grapple?.active) {
         airReady = false;
         p.jumpEdge = false;
-        if (state.airFlip) reset();
+        if (state.airFlip || active?.wall) reset();
         return false;
       }
       const straight =
@@ -288,6 +295,100 @@ registerSystem({
       const sprint = p.keys.ShiftLeft || p.keys.ShiftRight || gp?.run;
       if (!straight) wallLock = false;
       probeDelay = Math.max(0, probeDelay - dt);
+      const strafe =
+        Number(!!(p.keys.KeyD || p.keys.ArrowRight)) -
+        Number(!!(p.keys.KeyA || p.keys.ArrowLeft)) +
+        (gp?.mx || 0);
+      const forward =
+        (p.keys.KeyW || p.keys.ArrowUp || gp?.mz > 0.5) &&
+        !p.keys.KeyS &&
+        !p.keys.ArrowDown;
+      const running =
+        forward && sprint && !down && !ctx.state.hud?.paused && ctx.run?.active;
+      if (
+        !active &&
+        running &&
+        !state.airFlip &&
+        !cooldown &&
+        !p.jumpEdge &&
+        !falling &&
+        !ctx.state.outback?.interior &&
+        !ctx.state.wilds?.interior &&
+        !ctx.state.lobby?.inside &&
+        p.crouch < 0.1 &&
+        p.vel.y > -5 &&
+        Math.hypot(p.vel.x, p.vel.z) > 2.4
+      ) {
+        const wall = catchWall(p, strafe);
+        if (wall) {
+          begin('wallrun', 1.22);
+          active.wall = wall;
+          state.stunt = true;
+          state.side = wall.side;
+          state.flair = 2 * ((++sequence * 0.618033989) % 1) - 1;
+          p.grounded = false;
+        }
+      }
+      if (
+        active &&
+        state.move === 'wallcrest' &&
+        (p.jumpEdge || down) &&
+        state.phase < 0.67
+      ) {
+        const push = p.jumpEdge ? 4.8 : 1.25;
+        p.vel.set(-active.dx * push, p.jumpEdge ? 4.25 : 0, -active.dz * push);
+        p.grounded = false;
+        reset();
+        cooldown = 0.32;
+        return true;
+      }
+      if (active?.wall) {
+        const w = active.wall;
+        const facing =
+          w.sign * (w.along === 'x' ? -Math.sin(p.yaw) : -Math.cos(p.yaw));
+        if (gp?.lx) p.yaw -= gp.lx * dt * 2.4;
+        // Turn into a wall mid-stride to transfer directly into an ascent.
+        if (
+          running &&
+          !p.jumpEdge &&
+          facing < 0.65 &&
+          w.normal * (w.axis === 'x' ? -Math.sin(p.yaw) : -Math.cos(p.yaw)) <
+            -0.74 &&
+          stuntPlan('transfer')
+        ) {
+          state.wallStride = 0;
+          state.wallYaw = undefined;
+          return true;
+        }
+        if (
+          !p.jumpEdge &&
+          running &&
+          facing > 0.38 &&
+          strafe * w.side > -0.4 &&
+          w.time < active.duration &&
+          rideWall(p, w, dt, blocked)
+        ) {
+          state.phase = Math.min(1, w.time / active.duration);
+          state.wallStride = w.time * w.speed * 2.38;
+          state.wallYaw =
+            w.along === 'x'
+              ? (w.sign * Math.PI) / 2
+              : w.sign === 1
+                ? 0
+                : Math.PI;
+          state.timeScale = p.reducePan
+            ? 1
+            : 1 - 0.1 * Math.sin(Math.PI * state.phase) ** 4;
+          return true;
+        }
+        const kick = p.jumpEdge;
+        p.vel[w.axis] = w.normal * (kick ? 5.6 : 1.35);
+        p.vel[w.along] = w.sign * w.speed * (kick ? 0.83 : 1);
+        p.vel.y = kick ? 5.35 : Math.min(w.rise, 1.2);
+        reset();
+        cooldown = kick ? 0.28 : 0.38;
+        return true;
+      }
       if (!active && p.grounded) {
         if (
           !wallLock &&

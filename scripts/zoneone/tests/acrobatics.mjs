@@ -300,3 +300,91 @@ test('approach a cottage on foot or at speed, and dash off it with varied plants
     assert.equal(styles.size, 6);
   }
 });
+
+test('Shift catches either wall at a shallow angle, carries speed and kicks clear', () => {
+  for (const hz of [20, 60, 144])
+    for (const side of [-1, 1]) {
+      const { p, builder, state } = rig();
+      const z = 4 + side * 0.78;
+      builder.addColliderLocal(2, 0, z - 0.04, 12, 4, z + 0.04);
+      p.yaw += -side * 0.12;
+      p.keys.ShiftLeft = p.keys.KeyW = true;
+      for (let i = 0; i < Math.ceil(hz * 0.5); i++) p.update(1 / hz);
+      assert.equal(state.move, 'wallrun');
+      assert.equal(state.side, side);
+      assert.ok(p.pos.y > FLOOR_Y + 0.7 && p.vel.x > 6 && !p.grounded);
+      assert.ok(Math.abs(Math.abs(p.pos.z - z) - 0.6) < 0.02);
+      p.keys.Space = true;
+      p.update(1 / hz);
+      assert.equal(state.move, '');
+      assert.ok(p.vel.y > 5 && p.vel.x > 5 && p.vel.z * side < -5);
+    }
+});
+
+test('an airborne run catches a wall, releases on lost contact or released input and sweeps obstacles', () => {
+  for (const end of ['release', 'edge', 'barrier', 'away']) {
+    const { p, builder, state } = rig();
+    builder.addColliderLocal(2, 0, 4.5, end === 'edge' ? 6 : 12, 5, 4.6);
+    p.keys.ShiftLeft = p.keys.KeyW = true;
+    p.grounded = false;
+    p.vel.set(6, -1, 0);
+    p.pos.y += 0.62;
+    p.update(1 / 60);
+    assert.equal(state.move, 'wallrun');
+    if (end === 'release') p.keys.KeyW = false;
+    if (end === 'away') p.keys.KeyA = true;
+    if (end === 'barrier') builder.addColliderLocal(4.8, 0, 3, 4.81, 5, 5);
+    for (let i = 0; i < 45 && state.move; i++) p.update(1 / 60);
+    assert.equal(state.move, '');
+    assert.equal(p.grounded, false);
+    if (end === 'barrier') assert.ok(p.pos.x <= 4.54);
+    if (end === 'edge') assert.ok(p.pos.x <= 6 && p.pos.x > 5.8);
+  }
+});
+
+test('flush three-storey fronts reach a supported top, terraces stop at the first clear roof', () => {
+  for (const setback of [0, 2.5]) {
+    const { p, builder, state } = rig();
+    for (let i = 0; i < 3; i++)
+      builder.addColliderLocal(
+        4.2 + (i ? setback : 0),
+        3 * i,
+        2,
+        11,
+        3 * i + 3,
+        6,
+      ).mantle = true;
+    p.keys.ShiftLeft = p.keys.KeyW = true;
+    p.update(1 / 60);
+    assert.equal(state.move, 'wallcrest');
+    for (let i = 0; i < 200 && state.move; i++) p.update(1 / 60);
+    p.keys.KeyW = false;
+    for (let i = 0; i < 12; i++) p.update(1 / 60);
+    assert.ok(p.grounded);
+    assert.equal(p.pos.y, FLOOR_Y + (setback ? 3 : 9));
+  }
+});
+
+test('turning into the wall transfers a live run into a climb with an optional jump away', () => {
+  for (const jump of [false, true]) {
+    const { p, state, builder } = rig();
+    builder.addColliderLocal(2, 0, 4.7, 12, 5.4, 8).mantle = true;
+    p.keys.KeyW = p.keys.ShiftLeft = true;
+    for (let i = 0; i < 20; i++) p.update(1 / 60);
+    assert.equal(state.move, 'wallrun');
+    p.yaw = -Math.PI;
+    p.update(1 / 60);
+    assert.equal(state.move, 'wallcrest');
+    for (let i = 0; i < 24; i++) p.update(1 / 60);
+    if (jump) {
+      p.keys.Space = true;
+      p.update(1 / 60);
+      assert.equal(state.move, '');
+      assert.ok(!p.grounded && p.vel.y > 4 && p.vel.z < -4);
+    } else {
+      for (let i = 0; i < 180 && state.move; i++) p.update(1 / 60);
+      assert.ok(p.grounded && p.pos.z > 4.7);
+      assert.equal(p.pos.y, FLOOR_Y + 5.4);
+    }
+  }
+});

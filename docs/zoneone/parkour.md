@@ -15,3 +15,13 @@ The pull-up follows one authored opening. Hand placement is approximate. The coa
 [Before](shots/parkour/before.png) · [Reach](shots/parkour/reach.png) · [On the roof](shots/parkour/rooftop.png)
 
 The before frame uses the wall-art branch. Reach and roof show the combined build with the new coat. All three use a fixed inspection camera and 1920×1080 output through the game post pass. The interior pair uses the same camera. The roof frame follows the actual climb, with a second camera above the opening.
+
+## Running along a wall
+
+Hold Shift and W within a metre of a long wall. Both sides work. The motor checks the contact on each step, projects the run along the face, and eases gravity for up to 1.22 seconds. Space kicks outward while retaining forward momentum. Release forward or sprint, steer away, or reach the corner to break contact. Turn toward a climbable wall to run up and pull onto the next supported terrace. During the vertical section Space jumps off and C drops. Walking straight into the same face gives a slower climb. Z still triggers the explicit stunt.
+
+The movement reference was [noun.wtf's wallRun.ts](https://github.com/snaveoguh/noun-wtf/blob/acceedb0f0e2eb4b0e6ba5360042ddb6bd605736/packages/nouns-webapp/src/miniapps/world/engine/wallRun.ts). This implementation uses the Zone One motor, adds a ground launch and uses the existing rig. No noun.wtf art was used.
+
+Kilima registers upper rooms, wind towers and balcony slabs alongside the original buildings. The Fold streams collision boxes for the podium and wings of each nearby building. Night Swim adds shop and tower volumes, service rooms and gangways. Roof support uses the same boxes as lateral collision. The live run needs a solid vertical face. Projected boundaries in the older market route retain their timed move. Decorative trim, sloping roof contours and hand or shoe contact are approximate. An overhang without a clear path blocks ascent.
+
+[Wall contact](shots/wall-run/wall0.jpg) · [Kick](shots/wall-run/wall1.jpg) · [Roof](shots/wall-run/wall2.jpg) are game captures using a fixed inspection camera in the village. Kick and ascent were tested separately.

@@ -22,8 +22,8 @@ export function wallDistance(p, origin, dx, dz, blocked, steps = 10) {
     if (blocked(q, true)) return d;
     if (
       p.col.some(
-        ({ min, max }) =>
-          max.y >= origin.y + 2 &&
+        ({ min, max, mantle }) =>
+          max.y >= origin.y + (mantle ? 0.72 : 2) &&
           min.y <= origin.y + 0.7 &&
           q.x > min.x - 0.26 &&
           q.x < max.x + 0.26 &&
@@ -46,28 +46,69 @@ function crest(p, fx, fz, gap, blocked, flair) {
     ({ mantle, min, max }) =>
       mantle === true &&
       min.y <= start.y + 0.7 &&
-      max.y >= start.y + 2 &&
+      max.y >= start.y + 0.72 &&
       x > min.x - 0.26 &&
       x < max.x + 0.26 &&
       z > min.z - 0.26 &&
       z < max.z + 0.26,
   );
   if (!box) return null;
-  const height = box.max.y - start.y;
-  const landing = gap + 1.16 + 0.1 * flair;
-  const end = start.clone();
-  end.x += fx * landing;
-  end.z += fz * landing;
-  end.y = box.max.y;
-  if (
-    end.x < box.min.x + 0.32 ||
-    end.x > box.max.x - 0.32 ||
-    end.z < box.min.z + 0.32 ||
-    end.z > box.max.z - 0.32 ||
-    Math.abs(p._ground(end, end.y) - end.y) > 0.01
-  )
-    return null;
+  // Prefer the first terrace with space for both feet and head. If the
+  // upper storey is flush with the wall, keep climbing to its own top.
+  const nearby = p.col.filter(
+    (b) =>
+      b.max.y > start.y &&
+      b.min.x < start.x + 4 &&
+      b.max.x > start.x - 4 &&
+      b.min.z < start.z + 4 &&
+      b.max.z > start.z - 4,
+  );
+  for (const inset of [1.05 + flair * 0.08, 0.61, 1.54, 2.04]) {
+    const landing = gap + inset;
+    const end = start.clone();
+    end.x += fx * landing;
+    end.z += fz * landing;
+    let top = box;
+    for (;;) {
+      const next = nearby.find(
+        (b) =>
+          b.mantle &&
+          b.min.y <= top.max.y + 0.3 &&
+          b.max.y > top.max.y &&
+          end.x > b.min.x - 0.26 &&
+          end.x < b.max.x + 0.26 &&
+          end.z > b.min.z - 0.26 &&
+          end.z < b.max.z + 0.26,
+      );
+      if (!next) break;
+      top = next;
+    }
+    end.y = top.max.y;
+    if (
+      end.x < top.min.x + 0.28 ||
+      end.x > top.max.x - 0.28 ||
+      end.z < top.min.z + 0.28 ||
+      end.z > top.max.z - 0.28 ||
+      Math.abs(p._ground(end, end.y) - end.y) > 0.01
+    )
+      continue;
+    const route = ascent(
+      start,
+      fx,
+      fz,
+      gap,
+      landing,
+      end.y - start.y,
+      nearby,
+      blocked,
+      flair,
+    );
+    if (route) return route;
+  }
+  return null;
+}
 
+function ascent(start, fx, fz, gap, landing, height, nearby, blocked, flair) {
   const path = [start.clone()];
   const approach = Math.max(0, gap - 0.14);
   for (let i = 1; i <= 64; i++) {
@@ -79,7 +120,7 @@ function crest(p, fx, fz, gap, blocked, flair) {
     q.x += d * fx;
     q.z += d * fz;
     q.y += (height + 0.16) * ease(t / 0.67) - 0.16 * ease((t - 0.82) / 0.18);
-    if (blocked(q, false) || crosses(p.col, path[i - 1], q, 1.75)) return null;
+    if (blocked(q, false) || crosses(nearby, path[i - 1], q, 1.75)) return null;
     path.push(q);
   }
   return {
@@ -118,14 +159,20 @@ export function plan(p, blocked, mode = 'manual', flair = 0, rhythm = 0) {
     else if ((gap = wallDistance(p, p.pos, fx, fz, blocked))) {
       const climb = crest(p, fx, fz, gap, blocked, flair);
       if (climb) return climb;
-      if (mode === 'walk') return null;
+      if (mode === 'walk' || mode === 'transfer') return null;
       name = 'wallrise';
     } else {
-      if (mode === 'walk') return null;
+      if (mode === 'walk' || mode === 'transfer') return null;
       name = 'handspring';
       for (const sign of [-1, 1]) {
         gap = wallDistance(p, p.pos, sign * rx, sign * rz, blocked);
         if (!gap) continue;
+        // Physical side contacts use the live motor. Keep the scripted arc for projected market boundaries.
+        if (
+          mode === 'run' &&
+          !wallDistance({ col: [] }, p.pos, sign * rx, sign * rz, blocked)
+        )
+          continue;
         const end = p.pos.clone();
         end.x += fx * 3.5;
         end.z += fz * 3.5;
@@ -202,6 +249,10 @@ export function acrobaticPose(parts, model, route) {
   const footSide = route.plant === -1 ? -1 : 1;
   const flair = (route.flair || 0) * Math.sin(t * pi);
   const weight = ease(t / 0.18) * ease((1 - t) / 0.19);
+  if (move === 'wallrun' && route.wallYaw != null) {
+    const turn = route.wallYaw - model.rotation.y;
+    model.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * weight;
+  }
   if (move === 'wallrise') {
     // Present the leading sole to the wall, then open the knee as the hips
     // travel up. Counter-drive the free knee before pulling into a tuck.
@@ -276,8 +327,9 @@ export function acrobaticPose(parts, model, route) {
     pose('Skull', -0.41 - 0.38 * crest);
     for (const l of ['L', 'R']) {
       const s = l === 'L' ? -1 : 1;
-      const step = s * footSide * Math.sin(6 * pi * t);
-      const hand = s * footSide * Math.sin(6 * pi * t + 0.58);
+      const cycle = (6 + (route.extraSteps || 0)) * pi * t;
+      const step = s * footSide * Math.sin(cycle);
+      const hand = s * footSide * Math.sin(cycle + 0.58);
       pose(l + 'Shoulder', mix(-2.32 - 0.58 * hand, -1.43, pull), 0.33 * s);
       pose(
         l + 'Elbow',
@@ -311,7 +363,7 @@ export function acrobaticPose(parts, model, route) {
     pose('Skull', -0.36 - 0.34 * fold);
     for (const l of ['L', 'R']) {
       const sign = l === 'L' ? -1 : 1;
-      const stride = sign * Math.sin(t * pi * 4.6);
+      const stride = sign * Math.sin(t * pi * (4.6 + (route.extraSteps || 0)));
       pose(
         l + 'Hip',
         mix(-0.7 - stride * 0.86, -1.23 + sign * 0.73, pull),
@@ -335,7 +387,7 @@ export function acrobaticPose(parts, model, route) {
   const tuck = Math.sin(twist / 2) ** 2;
   const tilt = step
     ? move === 'wallrun'
-      ? side * (0.29 + 0.09 * flair)
+      ? -side * (0.59 + 0.09 * flair)
       : side * 0.19
     : move === 'sideflip'
       ? side * twist
@@ -371,13 +423,14 @@ export function acrobaticPose(parts, model, route) {
   pose('Skull', step ? -0.21 : 0.35 * tuck);
   for (const l of ['L', 'R']) {
     const s = l === 'R' ? 1 : -1;
-    const swing = s * Math.sin(t * (move === 'wallrun' ? 5 : 3) * pi);
+    const swing =
+      s * Math.sin(route.wallStride || t * (move === 'wallrun' ? 5 : 3) * pi);
     const reach = spring ? -0.24 + s * 0.44 : -1.9 * tuck - 0.22 + s * 0.22;
     const spread = spring ? 0.18 : 0.3;
     pose(
       l + 'Hip',
       mix(reach, -0.63 - 0.82 * swing, running),
-      s * 0.13 * running,
+      s * (move === 'wallrun' ? 0.045 : 0.13) * running,
     );
     pose(
       l + 'Knee',
@@ -390,9 +443,9 @@ export function acrobaticPose(parts, model, route) {
         0.74 * swing - 0.16,
         running,
       ),
-      s * mix(spread, move === 'wallrun' && s === -side ? 1.16 : 0.35, running),
+      s * mix(spread, move === 'wallrun' && s === side ? 1.16 : 0.35, running),
     );
     pose(l + 'Elbow', mix(spring ? -0.08 : -0.18 - 1.02 * tuck, -1, running));
-    pose(l + 'Ankle', -0.14);
+    pose(l + 'Ankle', -0.14, move === 'wallrun' ? -side * 0.69 : 0);
   }
 }
