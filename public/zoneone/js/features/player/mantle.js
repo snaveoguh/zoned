@@ -120,23 +120,6 @@ export function fitRunner(parts) {
   parts.Skull.position.y += 0.03;
   parts.Skull.scale.set(0.91, 0.96, 0.94);
   fivePanel(parts);
-  // The old short-sleeve rig includes rigid bare forearms in Hands.
-  // Keep only the wrist overlap so bent elbows stay inside the knit.
-  const hands = parts.Hands.geometry;
-  const { skinIndex, position } = hands.attributes;
-  const keep = [];
-  for (let i = 0; i < hands.index.count; i += 3) {
-    const a = hands.index.getX(i),
-      b = hands.index.getX(i + 1),
-      c = hands.index.getX(i + 2);
-    const joint = parts.Hands.skeleton.bones[skinIndex.getX(a)].name;
-    if (
-      !joint.endsWith('Elbow') ||
-      Math.min(position.getY(a), position.getY(b), position.getY(c)) < 0.864
-    )
-      keep.push(a, b, c);
-  }
-  hands.setIndex(keep);
   const { grid, point, finish } = tailor(parts.Canvas);
   const black = new T.Color(0x20202c),
     slate = new T.Color(0x414354),

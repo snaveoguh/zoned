@@ -106,7 +106,7 @@ export function comboPose(parts, model, ctx) {
   const weight = guarding
     ? ease((0.46 - state.guard) / 0.1) * ease(state.guard / 0.11)
     : ease(t / 0.25) * ease((1 - t) / 0.36);
-  const accent = ease((t - 0.16) / 0.28) * ease((0.81 - t) / 0.37);
+  const accent = guarding ? 0 : ease((t - 0.16) / 0.28) * ease((0.81 - t) / 0.37);
   const twist = guarding
     ? 0
     : sign *
@@ -139,6 +139,15 @@ export function comboPose(parts, model, ctx) {
     );
     elbow.x = blend(elbow.x, -1.76 + (sweep ? 1.04 : 1.61) * reach);
     elbow.z = blend(elbow.z, -d * 0.2 * (1 - reach));
+    const wrist = parts[side + 'Wrist'].rotation;
+    // Keep the centre clear. Show the glove backs in guard and rotate
+    // the leading knuckles over just before contact.
+    wrist.y = blend(wrist.y, -d * (guarding ? 1.13 : .32 + .95 * reach));
+    if (guarding) {
+      arm.x = blend(arm.x, -1.06 + d * .056);
+      elbow.x = blend(elbow.x, -1.63 - d * .052);
+      wrist.x = blend(wrist.x, -.21);
+    }
   }
   if (kick) {
     const leg = lateral < 0 ? 'L' : 'R';

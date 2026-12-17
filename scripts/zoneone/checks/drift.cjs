@@ -22,11 +22,11 @@ module.exports = async ({ page, expect }) => {
       const name = arms.skeleton.bones[a.skinIndex.getX(i)].name;
       if (name.endsWith('Elbow') && a.position.getY(i) > 1) elbow.add(name);
     }
-    return { visor, arms: elbow.size };
+    return { visor, arms: elbow.size, poses: arms.morphTargetInfluences?.length };
   });
   expect(
-    result.visor > 18 && result.arms === 2,
-    'Cap and bare forearms follow the rig ' + JSON.stringify(result),
+    result.visor > 18 && result.arms === 2 && result.poses === 2,
+    'Cap and fingerless gloves follow the rig with two hand morphs ' + JSON.stringify(result),
   );
 };
 module.exports.system = 'player';

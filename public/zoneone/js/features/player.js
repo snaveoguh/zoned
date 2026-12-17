@@ -1,3 +1,4 @@
+import { drawHands } from './player/hands.js';
 import { cel } from '../ink.js';
 import {climbPose} from './lens-lobby/limits.js';
 // A skinned maintenance worker, driven by the existing motor and camera.
@@ -67,8 +68,8 @@ function worn(ctx, canvas, hideChest) {
 #include <color_fragment>
  float worn=vnoise(restP.xy*12.+restP.z*7.)*.5+vnoise(restP.yz*33.+restP.x*12.)*.35+vnoise(restP.xy*131.)*.15;
  float thread=sin(restP.y*1140.)*sin((restP.x+restP.z)*920.);
- diffuseColor.rgb*=.59+.78*worn+.09*thread;
- diffuseColor.rgb+=vec3(.018,.017,.016)*smoothstep(.68,.9,worn);
+ diffuseColor.rgb*=.86+.24*worn+.025*thread;
+ diffuseColor.rgb+=vec3(.011,.009,.014)*smoothstep(.77,.82,worn);
  `
           : `#include <color_fragment>
 diffuseColor.rgb*=.92+.16*vnoise(restP.xy*330.+restP.z*99.);`,
@@ -107,6 +108,7 @@ registerSystem({
       pet = 0,
       model,
       fabric,
+      fingers,
       parts;
     const off = [
       ctx.events.on('thirst:drank', () => (drink = 2.6)),
@@ -157,6 +159,7 @@ registerSystem({
           o.material = o.name === 'Canvas' ? cloth : skin;
         });
         fitRunner(parts);
+        fingers = drawHands(parts.Hands);
         // Keep the weave anchored while wind deforms the garment.
         const body = parts.Canvas.geometry;
         body.setAttribute('clothBind', body.attributes.position.clone());
@@ -250,6 +253,11 @@ registerSystem({
       parts.Face.visible = !fp;
       hideChest.value = Number(fp);
       fabric.update(time,dt,forward * p.speed, lateral * p.speed, p.vel.y);
+      const combat = ctx.state.route?.combo;
+      const grasp = combat?.beat ? 1 : combat?.guard ? .06 :
+        swimming || scoop || pat || route?.move ? .025 :
+        p.bicycle ? .75 : .16 + run * .22;
+      fingers(grasp, dt);
       if (p.skate) {
         state.action = 'skate';
         p.skate.pose(parts,model);

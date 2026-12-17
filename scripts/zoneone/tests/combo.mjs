@@ -29,7 +29,7 @@ test('one input buffered per beat and one event per contact across frame rates',
 
 test('combo overlay leaves movement untouched at both ends and during traversal', () => {
   const parts = Object.fromEntries(
-    'Pelvis Spine Skull LShoulder RShoulder LElbow RElbow RHip RKnee RAnkle'
+    'Pelvis Spine Skull LShoulder RShoulder LElbow RElbow LWrist RWrist RHip RKnee RAnkle'
       .split(' ')
       .map((k) => [k, { position: { y: 1 }, rotation: { x: 0, y: 0, z: 0 } }]),
   );
@@ -88,7 +88,7 @@ test('direction is buffered once and the guard has recovery frames', () => {
 
 test('first person brings both arms into guard before relaxing', () => {
   const parts = Object.fromEntries(
-    'Pelvis Spine Skull LShoulder RShoulder LElbow RElbow'
+    'Pelvis Spine Skull LShoulder RShoulder LElbow RElbow LWrist RWrist'
       .split(' ')
       .map((k) => [k, { position: { y: 1 }, rotation: { x: 0, y: 0, z: 0 } }]),
   );
@@ -100,6 +100,7 @@ test('first person brings both arms into guard before relaxing', () => {
     state: { route: { combo: q.state } },
   };
   comboPose(parts, { visible: true }, ctx);
+  assert.ok(parts.LWrist.rotation.y > 1 && parts.RWrist.rotation.y < -1);
   assert.ok(parts.LShoulder.rotation.x < -1 && parts.RShoulder.rotation.x < -1);
   q.advance(0.3);
   assert.equal(q.state.guard, 0);
