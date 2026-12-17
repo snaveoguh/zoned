@@ -44,16 +44,38 @@ varying vec3 ray;uniform bool dusk;uniform float clock;uniform sampler2D grain;
       c=mix(c,mix(vec3(2.55,1.43,.79),vec3(.43,.33,.36),smoothstep(.51,.77,v)),cloud*.87);
       c+=vec3(8.,4.,1.3)*exp(-r*19.)+vec3(18.,11.,5.)*(1.-smoothstep(.023,.026,r));
       if(dusk){
-        vec3 night=mix(vec3(.18,.09,.127),vec3(.007,.019,.057),smoothstep(.005,.38,y));
-        float reflection=pow(max(dot(d,normalize(vec3(-.27,.08,-1.))),0.),13.);
-        night+=reflection*vec3(.049,.094,.15);
-        float limb=abs(m-.103);
-        night+=vec3(.036,.18,.26)*exp(-limb*16.);
-        night=mix(night,vec3(.009,.015,.034)+.033*texture2D(grain,d.xy*2.).rgb,1.-smoothstep(.101,.103,m));
-        night+=vec3(.62,1.97,2.54)*(1.-smoothstep(.0004,.0019,limb));
-        night+=vec3(.14,.38,.72)*step(.998,hash(floor(d.xy*380.)))*smoothstep(.21,.6,y);
-        vec3 vapour=mix(vec3(.175,.096,.15),vec3(.017,.036,.072),smoothstep(.4,.66,v));
-        c=mix(night,vapour,cloud*.93);
+        // Layered sunset wash. Keep the strongest light low in the valley,
+        // with a cooler band of clear air above the mountain silhouette.
+        float north=smoothstep(-.2,1.,-d.z);
+        vec3 honey=mix(vec3(.55,.104,.084),vec3(1.58,.50,.147),north);
+        vec3 sky=mix(honey,vec3(.57,.115,.12),smoothstep(.04,.20,y));
+        sky=mix(sky,vec3(.018,.206,.274),smoothstep(.139,.326,y));
+        sky=mix(sky,vec3(.009,.012,.063),smoothstep(.29,.66,y));
+        sky+=vec3(.086,.25,.46)*step(.998,hash(floor(d.xy*330.)))*smoothstep(.32,.62,y);
+
+        // An asymmetric gold crescent inside the blue atmospheric limb.
+        vec3 delta=d-normalize(vec3(.307,.255,-1.));
+        float disc=length(delta), edge=abs(disc-.079);
+        sky+=vec3(.016,.31,.46)*exp(-edge*40.);
+        float inside=1.-smoothstep(.077,.079,disc);
+        vec3 umbra=vec3(.006,.008,.046)+vec3(.033,.023,.076)*smoothstep(.06,.18,v-.38);
+        float crescent=smoothstep(.077,.079,length(delta-vec3(.003,.005,0.)));
+        sky=mix(sky,umbra+vec3(2.5,.82,.118)*crescent,inside);
+        sky+=vec3(.5,1.7,2.7)*(1.-smoothstep(.0003,.0018,edge));
+
+        // Flat brush strokes break up the cloud banks. The bright rims
+        // follow the drifting shapes and disappear higher in the sky.
+        float brush=noise(p*vec2(2.,18.)+vec2(clock*.018,0.));
+        float bank=v+.056*(brush-.5);
+        float warm=1.-smoothstep(.145,.42,y);
+        vec3 shadow=mix(vec3(.015,.021,.073),vec3(.152,.047,.105),warm);
+        vec3 lit=mix(vec3(.035,.094,.167),vec3(.72,.122,.09),warm);
+        vec3 rim=mix(vec3(.105,.255,.32),vec3(1.32,.49,.158),warm);
+        vec3 vapour=mix(lit,shadow,smoothstep(.571,.58,bank));
+        vapour=mix(rim,vapour,smoothstep(.516,.527,bank));
+        float cover=smoothstep(.487,.498,bank)*smoothstep(.018,.11,y);
+        cover*=.97-.78*(1.-smoothstep(.079,.137,disc));
+        c=mix(sky,vapour,cover);
       }
       gl_FragColor=vec4(c,valley);
     }`,
