@@ -160,3 +160,25 @@ test('Bodycam hides the spine by discarding cloth fragments, preserving the sepa
   );
   assert.equal(gltf.nodes[gltf.skins[0].joints[1]].name, 'Spine');
 });
+
+test('A moving ferry carries idle feet and returns control without a false stride', () => {
+  const travel = gait();
+  const p = { grounded: true, pos: { x: 0, z: 0 }, yaw: 0, crouch: 0 };
+  for (let i = 0; i < 30; i++) {
+    p.pos.z += 0.2;
+    travel.advance(p, 0.05);
+  }
+  assert.ok(travel.advance(p, 0).run > 0.5);
+  travel.feet[0].planted = true;
+  for (let i = 0; i < 560; i++) {
+    p.pos.z += 0.32;
+    p.yaw += 0.01;
+    const pose = travel.advance(p, 0.05, false, true);
+    assert.equal(pose.run + pose.move + pose.pivot + pose.phase, 0);
+    assert.equal(travel.feet[0].planted, false);
+  }
+  p.pos.z = 0;
+  assert.equal(travel.advance(p, 0.05).move, 0);
+  p.pos.x += 0.12;
+  assert.ok(travel.advance(p, 0.05).move > 0.1);
+});

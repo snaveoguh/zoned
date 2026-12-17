@@ -185,10 +185,11 @@ registerSystem({
         scoop = smoothstep(t, 0, 0.53) * smoothstep(drink, 0, 0.56),
         sip = smoothstep(t, 0.64, 1.52) * smoothstep(drink, 0.2, 0.84);
       const pat = smoothstep(pet, 0, 0.35) * smoothstep(1.65 - pet, 0, 0.45);
-      const c = p.crouch;
+      const passenger = !!ctx.state.port?.riding;
+      const c = passenger ? 0 : p.crouch;
       const route = ctx.state.parkour;
       const swimming = !!route?.swimming;
-      const gaitPose = travel.advance(p, dt, swimming);
+      const gaitPose = travel.advance(p, dt, swimming, passenger);
       const {
         move,
         run,
@@ -258,7 +259,7 @@ registerSystem({
         swimming || scoop || pat || route?.move ? .025 :
         p.bicycle ? .75 : .16 + run * .22;
       fingers(grasp, dt);
-      if (p.skate) {
+      if (p.skate && !passenger) {
         state.action = 'skate';
         p.skate.pose(parts,model);
         return;

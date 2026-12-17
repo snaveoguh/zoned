@@ -44,7 +44,13 @@ export function gait() {
     for (const ankle of feet) ankle.planted = false;
     for (const k in pose) pose[k] = 0;
   }
-  function advance(p, dt, swimming = false) {
+  function advance(p, dt, swimming = false, passenger = false) {
+    // The ferry moves and turns the whole deck under locked controls.
+    // Discard the shore anchors and rebase travel on the first frame ashore.
+    if (passenger) {
+      if (x !== undefined) reset();
+      return pose;
+    }
     const yaw = p.yaw + Math.PI;
     // Keep measuring velocity for the coat while riding, but start a fresh
     // stance when the pedals release, including interrupted dismounts.
