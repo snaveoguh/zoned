@@ -332,13 +332,20 @@ function flood(ctx, night) {
     vertexShader: `varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform sampler2D wave,reflection;uniform mat4 mirrorVP;uniform float clock,night;varying vec3 p;
  void main(){
- vec2 w=texture2D(wave,p.xz*.027+clock*vec2(.008,.002)).xy-.5;
- w+=.45*(texture2D(wave,p.zx*vec2(.156,.091)-clock*.012).xy-.5);
+ // Crossing swells bend the fine wind ripples. Mip filtering fades the
+ // fine texture into a still horizon, leaving the distant skyline intact.
+ vec2 swell=texture2D(wave,p.xz*vec2(.006,.011)+clock*vec2(.003,-.002)).xy-.5;
+ vec2 w=texture2D(wave,p.xz*.027+clock*vec2(.008,.002)+swell*.12).xy-.5;
+ w+=.45*(texture2D(wave,p.zx*vec2(.156,.091)-clock*.012).xy-.5)+.52*swell;
  vec4 h=mirrorVP*vec4(p,1.);
  vec2 uv=clamp(.5+.5*h.xy/h.w+w*vec2(.022,.076),.002,.998);
  vec3 r=texture2D(reflection,uv).rgb;
- float f=pow(1.-abs(normalize(cameraPosition-p).y),3.);
- gl_FragColor=vec4(vec3(.018,.035,.034)*(1.-.94*night)+r*(.18+.56*f),1.);
+ vec3 eye=normalize(cameraPosition-p);
+ float tilt=dot(eye.xz,w);
+ float f=pow(1.-clamp(abs(eye.y)+.23*tilt,0.,1.),3.);
+ float crest=smoothstep(.17,.42,tilt);
+ vec3 scatter=vec3(.012,.038,.046)+vec3(.042,.073,.083)*crest;
+ gl_FragColor=vec4(scatter*(1.-.94*night)+r*(.18+.56*f),1.);
  }`,
   });
   water.material = mat;

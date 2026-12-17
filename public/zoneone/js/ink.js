@@ -42,9 +42,13 @@ float invZ(vec2 uv){
   return max(.00001,streetInv[2].w*(texture(streetDepth,uv).r*2.-1.)+streetInv[3].w);
 }
 vec3 paintedWorld(vec2 uv,vec3 c){
+  // Barrel distortion produces fractional pixel coordinates. Centre the
+  // nearest-depth stencil and keep opposite taps equidistant. Otherwise a
+  // flat plane alternates between a one- and two-pixel slope across the lens.
+  vec2 size=vec2(textureSize(streetDepth,0));
+  uv=(floor(uv*size)+.5)/size;
   float z=invZ(uv);
-  vec2 texel=1./vec2(textureSize(streetDepth,0));
-  vec2 pen=texel*clamp(1./texel.y*.00175,1.,3.);
+  vec2 pen=round(clamp(size.y*.00175,1.,3.))/size;
   vec2 dx=vec2(pen.x,0.),dy=vec2(0.,pen.y);
   vec4 sampleZ=vec4(invZ(uv+dx),invZ(uv-dx),invZ(uv+dy),invZ(uv-dy));
   vec4 edges=(z-sampleZ)/max(z,.0007);
