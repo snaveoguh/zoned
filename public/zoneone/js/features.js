@@ -59,6 +59,7 @@ import './features/route.js';
 import './features/run.js';
 // s
 import './features/skykin.js';
+import './features/squall.js';
 import './features/sharks.js';
 // t
 import './features/transit.js';
