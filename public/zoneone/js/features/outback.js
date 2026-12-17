@@ -92,6 +92,7 @@ registerSystem({
           : [body, box(tank, z, 1.54, 1.54, roof + 1.39, roof)];
       }),
     ];
+    area.solids = local;
     let original,
       street,
       count,

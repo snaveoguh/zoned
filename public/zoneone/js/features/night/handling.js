@@ -46,6 +46,8 @@ function chassis(car) {
   };
   return (h) => {
     local.speed = car.speed;
+    // Include body rotation as well as tyre slip in the axle load.
+    local.slip = 0.45 * car.slip;
     const q = springs.update(local, car.yaw, h, height);
     car.y = q.y;
     car.roll = q.bank;

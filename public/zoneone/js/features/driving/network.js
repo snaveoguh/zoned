@@ -2,6 +2,7 @@ import * as T from 'three';
 import { east, extent, fork } from '../outback/east.js';
 import { streetBounds } from '../night/circuit.js';
 import { constrain } from '../night/traffic.js';
+import { gate, position } from '../outback/viaduct.js';
 import { advance } from './drive.js';
 
 const clamp = T.MathUtils.clamp;
@@ -12,6 +13,13 @@ export function networkPosition(car) {
   if (car.network === 'east') return east(car.s, car.x);
   const p = new T.Vector3(car.x, 3, car.s);
   p.yaw = 0;
+  return p;
+}
+// The valley is a flat, open parcel. Its curving trails are scenery.
+export function ridgeFrame(s, x = 0) {
+  if (s >= gate) return position(s, x);
+  const p = new T.Vector3(5 - x, 59.96, gate - s - 262);
+  p.yaw = Math.PI;
   return p;
 }
 function quay(s, x) {
@@ -38,28 +46,16 @@ export function networkStep(car, input, dt, main, fleet) {
   const branch = car.network;
   const eastbound = branch === 'east';
   if (!branch || eastbound) {
-    // At crawling speed the driver can turn around on the span. The normal
-    // lane centring would otherwise hold the bonnet in the original direction.
-    const turning =
-      Math.abs(input.turn) > 0.6 && (Math.abs(car.speed) < 9 || car.turning);
-    car.turning = turning;
-    if (
-      !branch &&
-      car.s >= fork - 50 &&
-      car.s < fork &&
-      Math.cos(car.yaw) > 0
-    ) {
-      if (input.turn < -0.3) car.exitEast = true;
-      if (input.turn > 0.3) car.exitEast = false;
-      if (car.exitEast) input.turn = 0;
-    }
-    const heading = Math.round(car.yaw / Math.PI) * Math.PI;
-    if (!turning)
-      car.yaw =
-        heading + (car.yaw - heading) * Math.exp(-dt * (input.turn ? 2.3 : 6));
-    advance(car, input, dt, eastbound ? ramp : main);
-    if (!branch && car.exitEast && car.s >= fork) {
-      car.exitEast = false;
+    const before = car.s;
+    advance(
+      car,
+      input,
+      dt,
+      eastbound ? ramp : main,
+      eastbound ? east : ridgeFrame,
+    );
+    if (!branch && before < fork && car.s >= fork && car.x < -0.3) {
+      car.yaw += position(car.s).yaw - east(car.s - fork).yaw;
       car.s -= fork;
       car.network = 'east';
     } else if (eastbound && car.s < 0) {
@@ -73,11 +69,6 @@ export function networkStep(car, input, dt, main, fleet) {
       car.network = 'fold';
     }
     return;
-  }
-  if (!input.turn) {
-    const diff = Math.round(car.yaw / half) * half - car.yaw;
-    if (Math.abs(diff) < 0.22 && (branch === 'fold' || car.x > 1004))
-      car.yaw += diff * (1 - Math.exp(-7 * dt));
   }
   advance(car, input, dt, branch === 'quay' ? quay : streets);
   if (branch === 'quay') {
@@ -122,8 +113,8 @@ export function takeWheel(car, other, enamel) {
     roll: other.spin || 0,
     steer: other.steer || 0,
     slip: 0,
-    exitEast: false,
-    turning: false,
+    yawRate: 0,
+    breakaway: 0,
   });
   enamel.setHex(other.paint);
   Object.assign(other, parked);

@@ -1,11 +1,12 @@
 import {
   takeWheel,
   networkStep,
+  ridgeFrame as position,
   networkPosition,
   coastHeight,
   flatHeight,
 } from './driving/network.js';
-import { position, village, join, gate } from './outback/viaduct.js';
+import { join, gate } from './outback/viaduct.js';
 import { endlessFrame as frame, lap, edge } from './driving/orbit.js';
 import { span, nextExit, landing, flow, follow } from './driving/junctions.js';
 import { skyway } from './driving/skyway.js';
@@ -16,15 +17,37 @@ import { suspension } from './driving/suspension.js';
 import { advance } from './driving/drive.js';
 // Fine expansion joints are bounded by the wheel's available travel.
 const roadHeight = (s, x) => point(s, x).y + 0.004 * Math.sin(11 * s + x);
-const ridgeHeight = (s, x) => position(s, x).y + 0.005 * Math.sin(s * 1.85 + x);
-export function ridgePoint(s, x) {
-  // Narrow clearances at both pairs of gateposts.
-  const neck = Math.min(s - village, gate - s);
-  const lane =
-    s < gate
-      ? 0.38 + 1.02 * T.MathUtils.smoothstep(neck, 26, 39)
-      : 0.38 + 2.32 * T.MathUtils.smoothstep(s - gate, 0, 15);
-  return { s: Math.max(village, s), x: clamp(x, -lane, lane) };
+const village = gate - 242;
+const ridgeHeight = (s, x) =>
+  position(s, x).y +
+  (s < gate
+    ? 0.021 * Math.sin(1.13 * s + 0.48 * x) * Math.cos(0.76 * x - 0.36 * s)
+    : 0.005 * Math.sin(s * 1.85 + x));
+export function ridgePoint(s, x, solids = [], car) {
+  if (s >= gate) {
+    const lane = 0.65 + 2.12 * T.MathUtils.smoothstep(s - gate, 0, 12);
+    return { s, x: clamp(x, -lane, lane) };
+  }
+  // Village streets share a single ground plane. Stop at solid walls,
+  // leaving the junctions, dirt shoulders and gaps between huts open.
+  s = Math.max(village, s);
+  x = clamp(x, -72, 72);
+  if (s > gate - 3) {
+    if (car?.s > gate - 3) x = clamp(x, -0.65, 0.65);
+    else if (Math.abs(x) > 0.65) s = gate - 3;
+  }
+  for (const { min, max } of solids) {
+    if (max.y < 60.2 || min.y > 61.4 || min.z <= -263) continue;
+    const a = 5 - max.x - 0.94,
+      b = 5 - min.x + 0.94;
+    if (x <= a || x >= b) continue;
+    const c = gate - 262 - max.z - 0.94,
+      d = gate - 262 - min.z + 0.94;
+    if (s <= c || s >= d) continue;
+    if (car.x <= a || car.x >= b) x = car.x <= a ? a : b;
+    else s = car.s <= c ? c : d;
+  }
+  return { s, x };
 }
 const haloHeight = (s, x) =>
   frame(s, x).y +
@@ -181,7 +204,7 @@ registerSystem({
         delete p.vehicle;
         p.vel.set(0, 0, 0);
         p.speed = status.speed = 0;
-        car.steer = car.slip = car.speed = 0;
+        car.yawRate = car.breakaway = car.steer = car.slip = car.speed = 0;
         chassis.reset();
         p.lastMode = p.mode;
         p.viewPan = 1;
@@ -245,12 +268,20 @@ registerSystem({
       const through = index === 3 && !status.highway;
       const stop = (gates[state.route.paid] ?? length) - 2.08;
       const main = (s, x) =>
-        through && s < join ? ridgePoint(s, x) : roadPoint(s, x, stop);
+        through && s < join
+          ? ridgePoint(s, x, state.outback?.solids, car)
+          : roadPoint(s, x, stop);
       if (p.enabled) {
         if (through && (car.network || car.s < join)) {
-          if (!car.network && car.s < gate) car.speed = Math.min(car.speed, 12);
           networkStep(car, input, dt, main, state.quayRide?.fleet);
-        } else advance(car, input, dt, status.highway ? edge : main);
+        } else
+          advance(
+            car,
+            input,
+            dt,
+            status.highway ? edge : main,
+            status.highway ? frame : undefined,
+          );
       }
       status.network = car.network;
       status.roadCar = car.network === 'fold' ? car : null;
@@ -290,7 +321,12 @@ registerSystem({
       p.yaw = yaw - Math.PI;
       p.pitch = -0.13;
       forward.set(Math.sin(yaw), 0, Math.cos(yaw));
-      p.vel.copy(forward).multiplyScalar(car.speed);
+      status.heading = yaw;
+      status.lateral = car.x;
+      status.slip = car.slip;
+      p.vel
+        .set(Math.sin(yaw - car.slip), 0, Math.cos(yaw - car.slip))
+        .multiplyScalar(car.speed);
       p.speed = status.speed = Math.abs(car.speed);
       const body = chassis.update(
         car,
@@ -321,8 +357,12 @@ registerSystem({
       u.spin.value = car.roll;
       u.steer.value = car.steer;
       u.brake.value = Number(!!(input.brake || input.gas < 0));
-      const lag = Math.atan2(Math.sin(rideYaw - yaw), Math.cos(rideYaw - yaw));
-      rideYaw = yaw + clamp(lag, -0.44, 0.44) * Math.exp(-8.4 * dt);
+      const chase = yaw - (reduced ? 0 : 0.68 * car.slip);
+      const lag = Math.atan2(
+        Math.sin(rideYaw - chase),
+        Math.cos(rideYaw - chase),
+      );
+      rideYaw = chase + clamp(lag, -0.54, 0.54) * Math.exp(-8.4 * dt);
       view = reduced
         ? Number(p.mode === 'tp')
         : ease(view, Number(p.mode === 'tp'), 9, dt);
@@ -330,7 +370,7 @@ registerSystem({
       const sweep = reduced
         ? 0
         : (1 - T.MathUtils.smoothstep(unpack, 0, 1)) * 0.51;
-      const angle = rideYaw + sweep;
+      const angle = view < 0.01 ? yaw : rideYaw + sweep;
       const pull = reduced ? 0 : body.acceleration * 0.022;
       const distance =
         1.27 - view * (6.2 + Math.min(1.65, p.speed / 36) + pull);
@@ -344,11 +384,6 @@ registerSystem({
       eye.z += Math.cos(angle) * distance;
       target.copy(p.pos).addScaledVector(forward, 4.5 + view * 0.7);
       target.y = elevation + 0.82 - Math.sin(pitch) * (4.5 + view * 0.7);
-      if (ring && view > 0) {
-        const ahead = frame(car.s + 24, car.x);
-        target.x += view * 0.08 * (ahead.x - p.pos.x - 24 * Math.sin(ring.yaw));
-        target.z += view * 0.08 * (ahead.z - p.pos.z - 24 * Math.cos(ring.yaw));
-      }
       // Retract before the camera swings through a building on a tight turn.
       if (distance < 0 && !car.network && !ring && !approach) {
         const focus = eye.clone().set(p.pos.x, eye.y, p.pos.z);
@@ -366,6 +401,9 @@ registerSystem({
       camera.lookAt(target);
       if (!reduced) camera.rotateZ(-body.bank * (0.3 - 0.18 * view));
       dash.textContent =
+        (car.breakaway > 0.25 && Math.abs(car.slip) > 0.15
+          ? 'DRIFT ' + Math.round((Math.abs(car.slip) * 180) / Math.PI) + '° · '
+          : '') +
         Math.round(status.speed * 3.6) +
         (ring
           ? ' KM/H · ' +
@@ -374,12 +412,12 @@ registerSystem({
             status.distance +
             ' M · Y RETURN'
           : car.network === 'east'
-            ? ' KM/H · M MAP · SPACE BRAKE'
+            ? ' KM/H · M MAP · SPACE HANDBRAKE'
             : car.network
-              ? ' KM/H · M MAP · SPACE BRAKE · T PARK'
+              ? ' KM/H · M MAP · SPACE HANDBRAKE · T PARK'
               : approach
-                ? ' KM/H · M MAP · SPACE BRAKE'
-                : ' KM/H · Y SKYWAY · SPACE BRAKE · T EXIT');
+                ? ' KM/H · M MAP · SPACE HANDBRAKE'
+                : ' KM/H · Y SKYWAY · SPACE HANDBRAKE · T EXIT');
     }
     this.onKey = (_, e) => {
       if (state.outback?.active && !status.active && e.code !== 'KeyT')
@@ -444,7 +482,14 @@ registerSystem({
           returnToStreet(null);
         } else {
           track ??= skyway(ctx);
-          town = { ...car, speed: 0, slip: 0, steer: 0 };
+          town = {
+            ...car,
+            speed: 0,
+            slip: 0,
+            steer: 0,
+            yawRate: 0,
+            breakaway: 0,
+          };
           status.returnPoint = point(town.s, town.x);
           launch = state.route.paid * span;
           delays.clear();
@@ -533,7 +578,7 @@ registerSystem({
       if (worker) worker.visible = false;
       hud.toast(
         car.network
-          ? 'W drive · A/D steer · Space brake · M map'
+          ? 'W drive · S brake · steer + tap Space to drift · M map'
           : index === 3
             ? 'W drive · D at Sun Gate for the Fold · M map · V view'
             : 'Maya aboard · Y highway · W drive · A/D turn · Shift boost · V view',
@@ -579,7 +624,7 @@ registerSystem({
                 Math.round((Math.abs(driver.slip) * 180) / Math.PI) +
                 '°'
               : '') +
-            ' · SPACE BRAKE · T EXIT';
+            ' · SPACE HANDBRAKE · T EXIT';
         else if (nearby)
           dash.textContent = nearby.auto ? 'T · TAKE OVER' : 'T · DRIVE';
         return;
