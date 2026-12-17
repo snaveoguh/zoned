@@ -1,3 +1,4 @@
+import { dryingHouses } from './alley.js';
 import { tavern } from './tavern.js';
 import { stalls } from './market.js';
 import { well } from './well.js';
@@ -115,6 +116,23 @@ export function settlement(ctx, root) {
   vec2 margin=min(st,1.-st)/nib;
   float line=(1.-smoothstep(.36,1.38,min(margin.x,margin.y)))*
              (1.-smoothstep(.11,.28,max(nib.x,nib.y)))*nearWeight;
+  if(k==10. || k==11.){
+    // Patched screens, each lit by its own household at dusk.
+    vec3 pane=col*(dusk?1.7:.86);
+    if(k==11.){
+      float room=saltHash(floor(loc.zy/vec2(3.,2.82))+sign(loc.x+18.)*5.);
+      float rail=1.-smoothstep(.012,.024,abs(st.y-.71));
+      float blinds=.51+.49*smoothstep(.12,.25,fract(st.y*13.));
+      float shutter=step(.52,room)*blinds+(1.-step(.52,room));
+      pane=vec3(.016,.043,.082)+vec3(.09,.12,.14)*st.y;
+      if(dusk && room>.43)
+        pane=mix(col,vec3(1.4,.48,.094),step(.71,room))*(.37+.72*st.y);
+      pane*=shutter*(1.-.93*rail);
+    }
+    float fog=1.-exp(-.004*max(0.,depth-15.));
+    gl_FragColor=vec4(mix(pane,dusk?vec3(.046,.075,.132):vec3(.52,.415,.308),fog),1.);
+    return;
+  }
   if(k==9.){
     // One light choice per window. The grille and shutters remain geometry.
     float room=saltHash(roof.xy+sign(lane)*3.37);
@@ -282,6 +300,7 @@ export function settlement(ctx, root) {
     solids.push(box);
   }
   let cottage = null;
+  let scatter = false;
   function add(
     shape,
     c,
@@ -296,6 +315,8 @@ export function settlement(ctx, root) {
     tilt = 0,
     pitch = 0,
   ) {
+    // Cull only the decorative scatter without disturbing the seeded stream.
+    if (scatter && Math.abs(x + 18) < 10 && Math.abs(z + 18) < 15) return;
     o.position.set(x, y, z);
     o.scale.set(w, h, d);
     o.rotation.set(pitch, yaw, tilt, 'YXZ');
@@ -749,6 +770,8 @@ export function settlement(ctx, root) {
       house(x, z, 5.38 + r() * 2.7, 4.27 + r() * 2);
     if (huts.length > 44) break;
   }
+  dryingHouses(add, solid);
+  scatter = true;
   for (let i = 0; i < 915; i++) {
     const x = r() * 139 - 65,
       z = r() * 248 - 225;
@@ -788,6 +811,7 @@ export function settlement(ctx, root) {
       );
     }
   }
+  scatter = false;
   stalls(add);
   tavern(add);
   const turnWell = well(add);
