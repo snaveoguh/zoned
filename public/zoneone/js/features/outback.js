@@ -152,8 +152,13 @@ registerSystem({
         preview = false;
         p.mode = 'tp';
         document.getElementById('mode').textContent = 'THIRD PERSON';
-        ctx.hud.toast('[ ] camera distance · V bodycam · B hoverboard', 3900);
-        p.pos.set(5, ground, -17.25);
+        if (params.get('alley') === '1') {
+          p.pos.set(-19.45, ground, -7);
+          ctx.hud.toast('Hold Shift + W · Tap Space at each wall · Hold W to swing up', 5500);
+        } else {
+          ctx.hud.toast('[ ] camera distance · V bodycam · B hoverboard', 3900);
+          p.pos.set(5, ground, -17.25);
+        }
         p.vel.set(0, 0, 0);
         p.yaw = p.pitch = 0;
         p.grounded = true;

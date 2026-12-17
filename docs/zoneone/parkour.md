@@ -25,3 +25,13 @@ The movement reference was [noun.wtf's wallRun.ts](https://github.com/snaveoguh/
 Kilima registers upper rooms, wind towers and balcony slabs alongside the original buildings. The Fold streams collision boxes for the podium and wings of each nearby building. Night Swim adds shop and tower volumes, service rooms and gangways. Roof support uses the same boxes as lateral collision. The live run needs a solid vertical face. Projected boundaries in the older market route retain their timed move. Decorative trim, sloping roof contours and hand or shoe contact are approximate. An overhang without a clear path blocks ascent.
 
 [Wall contact](shots/wall-run/wall0.jpg) · [Kick](shots/wall-run/wall1.jpg) · [Roof](shots/wall-run/wall2.jpg) are game captures using a fixed inspection camera in the village. Kick and ascent were tested separately.
+
+## Crossing the drying lane
+
+Try `/zoneone/?tour=village&save=0&wake=0&alley=1&gi=fast`. This starts at the northbound end of a 24 m lane between two 8.8 m drying houses. The buildings also exist in regular Kilima. Only the start and one hint change.
+
+Hold Shift + W, look down the lane, and tap Space at each wall. Forward momentum carries across each jump. The transfer preserves the sideways impulse for up to 0.94 seconds, subject to gravity, steering and collision. A Space press within 150 ms before contact is buffered until the first foot plant. A held key never repeats kicks. The next wall must be opposite the departing face. No transfer target or fixed jump count is scripted.
+
+Keep W held to swing over a clear lip. Release W as the hands catch to hang, use A/D to shimmy, then W or Space to swing up or S to drop. The catch checks for clear hand space and samples a supported vault path. Hands use a blended pose rather than per-finger inverse kinematics. This works on solid, tagged building faces with a clear approach. Very wide gaps and blocking overhangs can stop a chain.
+
+The game captures in [the lane](shots/alley/) use a repositioned camera with HUD hidden. The movement tests exercise both wall directions and three different kick timings at 20, 30, 60 and 144 Hz.

@@ -388,3 +388,73 @@ test('turning into the wall transfers a live run into a climb with an optional j
     }
   }
 });
+
+const { grappleEdge } =
+  await import('../../../public/zoneone/js/features/hang.js');
+function alley(width = 4, top = 8.8) {
+  const r = rig(),
+    { p, builder, ctx } = r;
+  p.pos.set(16, FLOOR_Y, 2.55);
+  builder.addColliderLocal(13, -0.3, 0, 55, 0, 12);
+  builder.addColliderLocal(-5, 0, -4, 45, top, 2).mantle = true;
+  builder.addColliderLocal(-5, 0, 2 + width, 45, top, 8 + width).mantle = true;
+  p.keys.ShiftLeft = p.keys.KeyW = true;
+  grappleEdge(ctx);
+  return r;
+}
+
+test('continuous sprint links both walls, catches a lip and lands running', () => {
+  for (const hz of [20, 30, 60, 144])
+    for (const wait of [0.12, 0.23, 0.4]) {
+      const { p, state, ctx } = alley();
+      const sides = [];
+      let elapsed = 0,
+        caught = false,
+        pulled = false;
+      for (let i = 0; i < 6 * hz; i++) {
+        if (state.move === 'wallrun') {
+          if (!elapsed) sides.push(state.side);
+          elapsed += 1 / hz;
+        } else elapsed = 0;
+        p.keys.Space = elapsed >= wait;
+        p.update(1 / hz);
+        caught ||= ctx.state.hang.stage === 'catch';
+        pulled ||= ctx.state.hang.stage === 'pull';
+        if (caught && p.grounded) break;
+      }
+      assert.ok(
+        sides.length >= 3 && sides.every((s, i) => !i || s !== sides[i - 1]),
+        JSON.stringify({ hz, wait, sides }),
+      );
+      assert.ok(
+        caught &&
+          pulled &&
+          p.grounded &&
+          p.pos.y === FLOOR_Y + 8.8 &&
+          p.speed > 4,
+        JSON.stringify({
+          hz,
+          wait,
+          sides,
+          pos: p.pos,
+          stage: ctx.state.hang.stage,
+        }),
+      );
+    }
+});
+
+test('a slightly early kick waits for opposite contact and held space never repeats', () => {
+  const { p, state } = alley(4, 24);
+  for (let i = 0; i < 14; i++) p.update(1 / 60);
+  p.keys.Space = true;
+  p.update(1 / 60);
+  p.keys.Space = false;
+  for (let i = 0; i < 18; i++) p.update(1 / 60);
+  assert.ok(state.flight);
+  p.keys.Space = true;
+  for (let i = 0; i < 14; i++) p.update(1 / 60);
+  assert.equal(state.flight?.chain, 2);
+  for (let i = 0; i < 30; i++) p.update(1 / 60);
+  assert.equal(state.move, 'wallrun');
+  assert.equal(state.flight, null);
+});

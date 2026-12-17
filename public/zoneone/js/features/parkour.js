@@ -1,4 +1,4 @@
-import { catchWall, rideWall } from './parkour/contact.js';
+import { catchWall, rideWall, reachLip } from './parkour/contact.js';
 import { gapJump } from './parkour/gaps.js';
 import { plan } from './parkour/acrobatics.js';
 import {
@@ -78,7 +78,12 @@ registerSystem({
     let jumping = false,
       crouching = false,
       active = null;
+    function clearFlight() {
+      state.flight = null;
+      p.wallCarry = false;
+    }
     function reset() {
+      clearFlight();
       airReady = false;
       state.airFlip = false;
       active = null;
@@ -123,9 +128,9 @@ registerSystem({
       if (p.bicycle || p.vehicle || p.skate || ctx.state.hang?.active) {
         jumping = !!(p.keys.Space || p.keys.Pad12);
         airReady = false;
-        if (state.airFlip || active?.wall) reset();
+        if (state.airFlip || active?.wall || state.flight) reset();
       }
-      if (p.grounded && state.airFlip) reset();
+      if (p.grounded && (state.airFlip || state.flight)) reset();
       if (state.swimming) {
         swim.camera();
         return;
@@ -278,7 +283,7 @@ registerSystem({
       if (ctx.state.hang?.active || ctx.state.grapple?.active) {
         airReady = false;
         p.jumpEdge = false;
-        if (state.airFlip || active?.wall) reset();
+        if (state.airFlip || active?.wall || state.flight) reset();
         return false;
       }
       const straight =
@@ -305,22 +310,61 @@ registerSystem({
         !p.keys.ArrowDown;
       const running =
         forward && sprint && !down && !ctx.state.hud?.paused && ctx.run?.active;
+      const outside =
+        !ctx.state.outback?.interior &&
+        !ctx.state.wilds?.interior &&
+        !ctx.state.lobby?.inside;
+      if (state.flight) {
+        const flight = state.flight;
+        flight.time += dt;
+        flight.buffer = p.jumpEdge ? 0.15 : Math.max(0, flight.buffer - dt);
+        if (
+          p.grounded ||
+          !outside ||
+          down ||
+          !ctx.run?.active ||
+          ctx.state.hud?.paused ||
+          flight.time > 1.08
+        )
+          clearFlight();
+        else p.wallCarry = running && flight.time < 0.94;
+      }
+      const flight = state.flight;
+      // An intentional airborne approach may catch a lip even if forward
+      // was just released to stay hanging. Never catch the departure wall.
+      if (
+        !p.grounded &&
+        outside &&
+        !down &&
+        !falling &&
+        !state.airFlip &&
+        (!active || active.wall) &&
+        (flight || (running && !cooldown)) &&
+        p.vel.y > -7 &&
+        (!active?.wall || (!p.jumpEdge && active.wall.time > 0.09)) &&
+        reachLip(p, ctx.state.hang, blocked, active?.wall, flight)
+      ) {
+        reset();
+        cooldown = 0.26;
+        return true;
+      }
       if (
         !active &&
         running &&
         !state.airFlip &&
-        !cooldown &&
-        !p.jumpEdge &&
+        (!cooldown || flight) &&
+        (!p.jumpEdge || flight) &&
         !falling &&
-        !ctx.state.outback?.interior &&
-        !ctx.state.wilds?.interior &&
-        !ctx.state.lobby?.inside &&
+        outside &&
         p.crouch < 0.1 &&
         p.vel.y > -5 &&
         Math.hypot(p.vel.x, p.vel.z) > 2.4
       ) {
-        const wall = catchWall(p, strafe);
+        const wall = catchWall(p, strafe, flight);
         if (wall) {
+          wall.buffered = flight?.buffer > 0;
+          wall.chain = (flight?.chain || 0) + 1;
+          clearFlight();
           begin('wallrun', 1.22);
           active.wall = wall;
           state.stunt = true;
@@ -344,13 +388,16 @@ registerSystem({
       }
       if (active?.wall) {
         const w = active.wall;
+        if (p.jumpEdge) w.buffered = true;
+        // A buffered kick waits for the foot to plant on the new face.
+        const kick = w.buffered && w.time >= 0.075;
         const facing =
           w.sign * (w.along === 'x' ? -Math.sin(p.yaw) : -Math.cos(p.yaw));
         if (gp?.lx) p.yaw -= gp.lx * dt * 2.4;
         // Turn into a wall mid-stride to transfer directly into an ascent.
         if (
           running &&
-          !p.jumpEdge &&
+          !kick &&
           facing < 0.65 &&
           w.normal * (w.axis === 'x' ? -Math.sin(p.yaw) : -Math.cos(p.yaw)) <
             -0.74 &&
@@ -361,7 +408,7 @@ registerSystem({
           return true;
         }
         if (
-          !p.jumpEdge &&
+          !kick &&
           running &&
           facing > 0.38 &&
           strafe * w.side > -0.4 &&
@@ -381,11 +428,28 @@ registerSystem({
             : 1 - 0.1 * Math.sin(Math.PI * state.phase) ** 4;
           return true;
         }
-        const kick = p.jumpEdge;
-        p.vel[w.axis] = w.normal * (kick ? 5.6 : 1.35);
-        p.vel[w.along] = w.sign * w.speed * (kick ? 0.83 : 1);
-        p.vel.y = kick ? 5.35 : Math.min(w.rise, 1.2);
+
+        p.vel[w.axis] = w.normal * (kick ? 7.6 : 1.35);
+        p.vel[w.along] = w.sign * w.speed * (kick ? 0.88 : 1);
+        p.vel.y = kick ? 5.85 : Math.min(w.rise, 1.2);
+        const stride = state.wallStride;
+        const phase = state.phase;
+        const yaw = state.wallYaw;
         reset();
+        if (kick) {
+          state.flight = {
+            stride,
+            phase,
+            yaw,
+            axis: w.axis,
+            normal: w.normal,
+            side: w.side,
+            time: 0,
+            buffer: 0,
+            chain: w.chain,
+          };
+          p.wallCarry = running;
+        }
         cooldown = kick ? 0.28 : 0.38;
         return true;
       }

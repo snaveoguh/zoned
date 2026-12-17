@@ -2,7 +2,7 @@ import { crosses, ease } from './path.js';
 
 // Use the actual face normal. Project the desired run onto that face so a
 // shallow approach never pushes the motor into the masonry.
-export function catchWall(p, strafe) {
+export function catchWall(p, strafe, flight) {
   const fx = -Math.sin(p.yaw),
     fz = -Math.cos(p.yaw);
   let best = null,
@@ -22,6 +22,8 @@ export function catchWall(p, strafe) {
       )
         continue;
       const normal = p.pos[axis] >= b.max[axis] ? 1 : -1;
+      if (flight && (axis !== flight.axis || normal !== -flight.normal))
+        continue;
       const face = normal === 1 ? b.max[axis] : b.min[axis];
       const dist = (p.pos[axis] - face) * normal;
       const side = Math.sign(normal * (axis === 'x' ? fz : -fx));
@@ -41,7 +43,7 @@ export function catchWall(p, strafe) {
         face,
         side,
         speed: Math.min(9, Math.max(6.9, p.vel[along] * sign * 1.08)),
-        rise: p.grounded ? 3.45 : Math.max(1.65, p.vel.y),
+        rise: p.grounded ? 3.45 : Math.max(flight ? 3.65 : 1.65, p.vel.y),
         time: 0,
       };
     }
@@ -81,6 +83,44 @@ export function rideWall(p, w, dt, blocked) {
   p.vel.y = w.rise;
   p.speed = w.speed;
   p.stride += dt * w.speed * 2.6;
-  if (!p.reducePan) p.bank = -w.side * 0.095 * ease(w.time / 0.2);
+  if (!p.reducePan) {
+    // Blend from the airborne bank instead of snapping level on each catch.
+    const target = -w.side * 0.095 * ease(w.time / 0.14);
+    p.bank += (target - p.bank) * -Math.expm1(-dt * 23);
+  }
   return true;
+}
+
+// Search only the face we're reaching towards. The hang controller verifies
+// hand room, the complete swing arc and final foot support before taking over.
+export function reachLip(p, hang, blocked, wall, flight) {
+  if (!hang?.grab) return false;
+  for (const b of p.col) {
+    const height = b.max.y - p.pos.y;
+    if (!b.mantle || height < 1 || height > 2.04) continue;
+    for (const axis of ['x', 'z']) {
+      const along = axis === 'x' ? 'z' : 'x';
+      if (
+        p.pos[along] < b.min[along] + 0.33 ||
+        p.pos[along] > b.max[along] - 0.33
+      )
+        continue;
+      const normal = p.pos[axis] >= b.max[axis] ? 1 : -1;
+      const face = (normal === 1 ? b.max : b.min)[axis];
+      const distance = (p.pos[axis] - face) * normal;
+      if (distance < 0.259 || distance > 0.91) continue;
+      if (wall) {
+        if (
+          axis !== wall.axis ||
+          normal !== wall.normal ||
+          Math.abs(face - wall.face) > 0.05
+        )
+          continue;
+      } else if (flight) {
+        if (axis !== flight.axis || normal !== -flight.normal) continue;
+      } else if (p.vel[axis] * normal > -1.25) continue;
+      if (hang.grab(b, axis, normal, blocked)) return true;
+    }
+  }
+  return false;
 }

@@ -242,13 +242,48 @@ export function plan(p, blocked, mode = 'manual', flair = 0, rhythm = 0) {
 }
 
 export function acrobaticPose(parts, model, route) {
+  // Carry the last foot plant into the leap and open the leading knee.
+  // Let the ordinary airborne pose take over before the next contact.
+  if (route?.flight && parts.Face.visible && model.visible) {
+    const { time, stride, yaw, phase, side } = route.flight;
+    if (time >= 0.4) return;
+    const blend = ease(time / 0.105) * (1 - ease((time - 0.2) / 0.2));
+    const trail = 1 - ease(time / 0.19);
+    acrobaticPose(parts, model, {
+      move: 'wallrun',
+      side,
+      phase,
+      wallYaw: yaw,
+      wallStride: stride + time * 9,
+      stunt: true,
+      flair: route.flair,
+      trail,
+    });
+    parts.Pelvis.rotation.z -= side * 0.22 * blend;
+    parts.Spine.rotation.y += side * blend * 0.28;
+    for (const s of [-1, 1]) {
+      const l = s === 1 ? 'R' : 'L';
+      const lead = s === side;
+      const hip = parts[l + 'Hip'].rotation;
+      hip.x = mix(hip.x, lead ? -1.34 : 0.28, blend);
+      hip.z = mix(hip.z, s * (lead ? 0.28 : 0.52), blend);
+      const knee = parts[l + 'Knee'].rotation;
+      knee.x = mix(knee.x, lead ? 1.52 : 0.37, blend);
+      const arm = parts[l + 'Shoulder'].rotation;
+      arm.z = mix(arm.z, s * (lead ? 1.14 : 0.57), blend);
+    }
+    return;
+  }
   if (!route?.stunt || !parts.Face.visible || !model.visible) return;
   const t = route.phase,
     move = route.move,
     side = route.side;
   const footSide = route.plant === -1 ? -1 : 1;
   const flair = (route.flair || 0) * Math.sin(t * pi);
-  const weight = ease(t / 0.18) * ease((1 - t) / 0.19);
+  const weight =
+    ease(t / (route.wallYaw != null ? 0.104 : 0.18)) *
+    ease((1 - t) / 0.19) *
+    (route.trail ?? 1);
   if (move === 'wallrun' && route.wallYaw != null) {
     const turn = route.wallYaw - model.rotation.y;
     model.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * weight;

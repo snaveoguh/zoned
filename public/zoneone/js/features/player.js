@@ -502,8 +502,8 @@ registerSystem({
           const elbow = parts[side + 'Elbow'].rotation;
           elbow.x = lerp(elbow.x, -0.38 - 0.65 * Math.sin(f * Math.PI), weight);
         }
-      } else if (route?.stunt) {
-        state.action = route.move;
+      } else if (route?.stunt || route?.flight) {
+        state.action = route.flight ? 'wallkick' : route.move;
         acrobaticPose(parts, model, route);
       } else if (route?.move) {
         state.action = route.move;

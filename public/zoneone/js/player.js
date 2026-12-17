@@ -188,7 +188,8 @@ export class Player {
       const turn = (this.vel.x * wz - this.vel.z * wx) / Math.max(1, this.speed * maxV);
       const bank = forward && this.grounded ? THREE.MathUtils.clamp(2.4 * turn + .48 * fx, -1, 1) : 0;
       this.sprintLean += (bank - this.sprintLean) * -Math.expm1(-dt * 10);
-      const rate = !this.grounded ? 2 : reversing ? 14 : !(fx || fz) ? 16 : forward ? 9 + 15 * this.sprintBurst : run ? 8.5 : 11;
+      // Preserve the impulse between wall contacts while allowing air steering.
+      const rate = !this.grounded ? (this.wallCarry ? .48 : 2) : reversing ? 14 : !(fx || fz) ? 16 : forward ? 9 + 15 * this.sprintBurst : run ? 8.5 : 11;
       const response = -Math.expm1(-dt * rate);
       this.vel.x += (wx - this.vel.x) * response;
       this.vel.z += (wz - this.vel.z) * response;
