@@ -7,9 +7,10 @@ module.exports = async ({ page, expect }) => {
     const drive = systems.get('driving'),
       area = systems.get('outback'),
       route = systems.get('route');
-    const { join, village, position } =
+    const { gate, join, village, position } =
       await import('./js/features/outback/viaduct.js');
     const { length } = await import('./js/features/route/path.js');
+    const { paths } = await import('./js/features/outback/paths.js');
     p.pos.copy(position(village)).z += 2.75;
     p.grounded = true;
     p.vel.set(0, 0, 0);
@@ -22,12 +23,34 @@ module.exports = async ({ page, expect }) => {
     let time = ctx.time;
     const zones = new Set([5]);
     const last = p.pos.clone();
-    p.keys.KeyW = true;
-    for (let i = 0; i < 3200 && !state.route.arrived; i++) {
-      p.update(0.08);
-      time += 0.08;
-      if (run.s < join + 6) area.update(ctx, 0.08, time);
-      if (run.s >= join) route.update(ctx, 0.08, time);
+    let previous = Math.PI;
+    // Test driver only. Aim a few metres ahead and tap the same keys a
+    // player uses. Holding W alone now keeps the wheel straight on bends.
+    for (let i = 0; i < 7000 && !state.route.arrived; i++) {
+      const { s, heading, speed } = run;
+      let target, limit;
+      if (s < gate) {
+        const u = -p.pos.z + 6;
+        target = { x: paths(u)[1], z: -u };
+        limit = 7;
+      } else {
+        target = position(s + (s < join ? 9 : 18));
+        limit = s < join ? 11 : 15;
+      }
+      const angle = Math.atan2(target.x - p.pos.x, target.z - p.pos.z) - heading;
+      // Release the key early enough for the steering rack to unwind.
+      const error =
+        Math.atan2(Math.sin(angle), Math.cos(angle)) -
+        2.4 * Math.sin(heading - previous);
+      previous = heading;
+      p.keys.KeyA = error > 0.018;
+      p.keys.KeyD = error < -0.018;
+      p.keys.KeyW = speed < limit;
+      p.keys.KeyS = speed > limit + 1;
+      p.update(0.05);
+      time += 0.05;
+      if (run.s < join + 6) area.update(ctx, 0.05, time);
+      if (run.s >= join) route.update(ctx, 0.05, time);
       zones.add(state.zone);
       if (
         !Number.isFinite(p.pos.y) ||
@@ -40,7 +63,7 @@ module.exports = async ({ page, expect }) => {
         return 'discontinuity at ' + run.s;
       last.copy(p.pos);
     }
-    p.keys.KeyW = false;
+    p.keys.KeyA = p.keys.KeyD = p.keys.KeyW = p.keys.KeyS = false;
     p.keys.Space = true;
     for (let i = 0; i < 40; i++) p.update(0.05);
     p.keys.Space = false;

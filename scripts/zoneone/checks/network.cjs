@@ -6,6 +6,8 @@ module.exports = async ({ page, expect }) => {
     const drive = ctx.systems.get('driving'),
       valley = ctx.systems.get('outback'),
       wild = ctx.systems.get('wilds');
+    const { paths } = await import('./js/features/outback/paths.js');
+    const { east, fork } = await import('./js/features/outback/east.js');
     p.pos.copy(position(village)).z += 2.75;
     p.grounded = true;
     p.vel.set(0, 0, 0);
@@ -17,20 +19,48 @@ module.exports = async ({ page, expect }) => {
     if (!car || !r.spine) return 'mount';
     const last = p.pos.clone();
     let market = false;
-    p.keys.KeyW = true;
-    for (let i = 0; i < 1600 && p.pos.x < 1770; i++) {
-      p.keys.KeyD = !r.network && r.s > gate + 1;
-      p.update(0.08);
+    let previous = Math.PI;
+    // Test driver only. Aim a few metres ahead and tap the same keys a
+    // player uses. Holding W alone now keeps the wheel straight on bends.
+    for (let i = 0; i < 5000 && p.pos.x < 1770; i++) {
+      const { s, network, heading, speed } = r;
+      let target, limit;
+      if (network === 'fold') {
+        target = { x: p.pos.x + 12, z: 110 };
+        limit = p.pos.x > 1720 ? 11 : 18;
+      } else if (network === 'east') {
+        target = east(s + 10);
+        limit = 14;
+      } else if (s < gate) {
+        const u = -p.pos.z + 6;
+        target = { x: paths(u)[1], z: -u };
+        limit = 7;
+      } else {
+        // Approach the fork on the right, then steer onto the coast ramp.
+        target = position(s + 9, s > fork - 26 ? -1.15 : 0);
+        limit = 11;
+      }
+      const angle = Math.atan2(target.x - p.pos.x, target.z - p.pos.z) - heading;
+      // Release the key early enough for the steering rack to unwind.
+      const error =
+        Math.atan2(Math.sin(angle), Math.cos(angle)) -
+        2.4 * Math.sin(heading - previous);
+      previous = heading;
+      p.keys.KeyA = error > 0.018;
+      p.keys.KeyD = error < -0.018;
+      p.keys.KeyW = speed < limit;
+      p.keys.KeyS = speed > limit + 1;
+      p.update(0.05);
       if (i % 6 === 0) {
-        valley.update(ctx, 0.08, ctx.time + i * 0.08);
-        wild.update(ctx, 0.08, ctx.time + i * 0.08);
+        valley.update(ctx, 0.05, ctx.time + i * 0.05);
+        wild.update(ctx, 0.05, ctx.time + i * 0.05);
         market ||= ctx.state.wilds.name === 'Night Swim';
       }
       if (!ctx.run.active || p.vehicle !== car || p.pos.distanceTo(last) > 3)
         return ['gap', r.s, p.pos];
       last.copy(p.pos);
     }
-    p.keys.KeyW = p.keys.KeyD = false;
+    p.keys.KeyA = p.keys.KeyD = p.keys.KeyW = p.keys.KeyS = false;
     p.keys.Space = true;
     for (let i = 0; i < 40; i++) p.update(0.05);
     p.keys.Space = false;
