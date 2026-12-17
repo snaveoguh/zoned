@@ -628,7 +628,7 @@ export function crowd(ctx, group) {
       if (distance < 6) local.push(a);
       // The authored mechanic uses the vendor's interaction slot.
       if (a.mechanic) continue;
-      if (a.speed || (a.talk && a.profile.id < 4 && !a.vendor)) {
+      if (a.speed || (a.talk && !a.vendor)) {
         if (a.stream > 4.7)
           a.lane =
             a.stream -

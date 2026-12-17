@@ -4,7 +4,7 @@ import { armSwing, cycle, solveLeg, stroll } from '../player/gait.js';
 
 // The four tailored cuts share geometry. Every active skeleton has an
 // independent stride, dye and silhouette from its street identity.
-function coat(quay) {
+function coat(quay, sheet) {
   return new T.ShaderMaterial({
     defines: quay ? { QUAY: 1 } : {},
     vertexColors: true,
@@ -12,6 +12,8 @@ function coat(quay) {
     // mirrored pieces with the opposite winding on the left side.
     side: T.DoubleSide,
     uniforms: {
+      expressions: { value: sheet },
+      tile: { value: new T.Vector2() },
       dye: { value: new T.Color() },
       trim: { value: new T.Color() },
       complexion: { value: new T.Color() },
@@ -22,6 +24,10 @@ function coat(quay) {
     #include <skinning_pars_vertex>
     varying vec3 n,eye,base,rest;
     varying vec2 surface;
+    #ifdef QUAY
+    attribute vec3 portraitUV;
+    varying vec3 faceUV;
+    #endif
     uniform vec3 dye,trim,complexion;
     uniform vec4 detail;
     void main(){
@@ -71,10 +77,12 @@ function coat(quay) {
       base=mix(color,mix(dyed,reflective,smoothstep(.68,.98,brightness)),garment);
       base=mix(base,mix(color,complexion,.82),skin);
       #ifdef QUAY
+      faceUV=portraitUV;
       // Preserve the eye whites and ink seams when tinting hair.
       float strands=head*(1.-eyes)*(1.-skin)*smoothstep(1.706,1.76,rest.y)
         *smoothstep(.016,.08,brightness);
       base=mix(base,base*(.35+1.6*trim)+.085*dye,strands);
+      base=mix(base,complexion,faceUV.z);
       #endif
       surface=vec2(garment,eyes);
       gl_Position=projectionMatrix*mv;
@@ -84,6 +92,11 @@ function coat(quay) {
     varying vec2 surface;
     uniform vec4 detail;
     uniform vec3 trim;
+    #ifdef QUAY
+    varying vec3 faceUV;
+    uniform sampler2D expressions;
+    uniform vec2 tile;
+    #endif
     void main(){
       vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.);
       vec3 E=normalize(eye);
@@ -120,7 +133,14 @@ function coat(quay) {
       vec3 paint=albedo*(bands+soft*.22*max(dot(N,E),0.));
       paint+=vec3(.39,.26,.095)*smoothstep(.78,.95,edge)*smoothstep(.0,.65,key);
       paint+=glint*(.035+.73*surface.y)*vec3(1.,.88,.72);
-      paint=mix(paint,vec3(.012,.008,.025),near*smoothstep(.88,.975,edge));
+      // Keep silhouette ink around the jaw, not across the nose bridge.
+      float cheek=faceUV.z*(1.-smoothstep(.02,.053,abs(rest.x)))*smoothstep(.085,.106,rest.z);
+      paint=mix(paint,vec3(.012,.008,.025),near*smoothstep(.88,.975,edge)*(1.-.89*cheek));
+      if(faceUV.z>.5 && rest.z>.022) {
+        vec2 at=(tile+clamp(faceUV.xy,.014,.986))*.25;
+        vec4 marks=texture2D(expressions,at);
+        paint=mix(paint,marks.rgb*(.8+.27*bands),marks.a*smoothstep(.022,.057,rest.z));
+      }
       paint*=.55+.45*smoothstep(.015,.40,rest.y);
       gl_FragColor=vec4(mix(paint,vec3(.075,.108,.151),smoothstep(15.,110.,length(eye))),-1.);
       #else
@@ -227,6 +247,7 @@ export function walkers(ctx, root, quay = false) {
   group.add(shadow);
   const matrix = new T.Matrix4(),
     shadowSize = new T.Vector3();
+  let headGeometry, sheet;
   let source,
     clone,
     closed = false,
@@ -246,6 +267,14 @@ export function walkers(ctx, root, quay = false) {
       import('three/addons/libs/meshopt_decoder.module.js'),
       import('three/addons/utils/SkeletonUtils.js'),
     ]);
+    if (quay) {
+      const [heads, art] = await Promise.all([
+        import('../port/faces.js'),
+        import('../port/face-sheet.js'),
+      ]);
+      headGeometry = heads.headGeometry;
+      sheet = art.faceSheet();
+    }
     clone = utils.clone;
     const { scene } = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
@@ -270,7 +299,11 @@ export function walkers(ctx, root, quay = false) {
   return {
     begin() {
       if (source) {
-        pool[next].push(place(tailor(source, null, next, coat(quay))));
+        const head = headGeometry?.(next);
+        pool[next].push(
+          place(tailor(source, null, next, coat(quay, sheet), null, head)),
+        );
+        head?.dispose();
         if (++next === 4) {
           release(source);
           source = null;
@@ -282,13 +315,14 @@ export function walkers(ctx, root, quay = false) {
       shadow.count = 0;
     },
     draw(a, X, Z, heading, time, floor = 0) {
-      const style = a.profile.id % 4,
+      // Asha Omari wears the gold-edged hood rather than the high collar.
+      const style = quay && a.profile.id === 283 ? 0 : a.profile.id % 4,
         list = pool[style];
       if (!list.length || shadow.count >= capacity) return false;
       const index = used[style]++;
       if (!list[index]) {
         const actor = clone(list[0].actor);
-        actor.material = coat(quay);
+        actor.material = coat(quay, sheet);
         const parts = Object.fromEntries(
           actor.skeleton.bones.map((b) => [b.name, b]),
         );
@@ -318,6 +352,17 @@ export function walkers(ctx, root, quay = false) {
         ['long', 'angular', 'round', 'square'].indexOf(a.profile.face) / 3,
         ['plain', 'stripe', 'check', 'border'].indexOf(a.profile.pattern),
       );
+      if (quay) {
+        const clock = time + a.profile.id * 0.527;
+        const blink = clock % (3.14 + (a.profile.id % 9) * 0.12) < 0.125;
+        const wary = a.alarm > 0 || a.hit > 0;
+        const speak =
+          a.talk > 0 && Math.sin(clock * 17 + Math.cos(clock * 5)) > -0.12;
+        actor.material.uniforms.tile.value.set(
+          blink ? 1 : wary ? 2 : speak ? 3 : 0,
+          style,
+        );
+      }
       pose(person, a, time);
       if (quay && a.seated) {
         const b = person.parts;

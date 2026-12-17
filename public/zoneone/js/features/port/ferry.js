@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { walkers } from '../night/walkers.js';
+import { character } from '../catalog/people.js';
 import { portPoint } from './path.js';
 
 const tide = 1.4,
@@ -155,30 +157,6 @@ function shuttle(ship, material) {
       box(s * 4.83, 4.51, z, 0.16, 0.08, 1.34, i % 4 ? light : cyan);
       box(s * 3.56, 2.05, z, 0.62, 0.16, 2.11, ox);
       box(s * 3.2, 2.32, z, 0.11, 0.67, 2.11, iron);
-      // Commuters occupy the shaded seating bays.
-      for (let j = -1; j <= 1; j++) {
-        const k = (i + 7) * 7 + j + s;
-        if (k % 4 === 0) continue;
-        const h = 0.52 + 0.08 * Math.sin(k * 14);
-        box(
-          s * 3.64,
-          2.11 + h / 2,
-          z + j * 0.61,
-          0.35,
-          h,
-          0.42,
-          [teal, ox, bone, iron, yellow][k % 5],
-        );
-        pipe(
-          s * 3.7,
-          2.26 + h,
-          z + j * 0.61,
-          0.147,
-          0.31,
-          k % 3 ? 0x693a2a : 0x3f231b,
-        );
-        box(s * 4, 2.11, z + j * 0.61, 0.44, 0.19, 0.37, ink);
-      }
     }
     box(s * 5.46, 4.67, 0, 0.24, 0.36, 29, teal);
     // Finned funnels.
@@ -284,6 +262,25 @@ export function ferry(ctx, group) {
   const exposure = { value: 0.6 },
     material = finish(exposure);
   shuttle(ship, material);
+  // The seated cast moves in ship space, including the gentle deck roll.
+  // Keep the ramp and both central aisles clear of passengers.
+  const passengers = [];
+  let riders;
+  for (const side of [-1, 1]) {
+    for (const bay of [-5, -3, -1, 1, 2, 4, 5]) {
+      const id = (bay + 6) * 29 + (side > 0 ? 9 : 2);
+      passengers.push({
+        profile: character(id),
+        side,
+        bay,
+        seated: true,
+        pace: 0,
+        speed: 0,
+        delay: 0,
+        offset: id,
+      });
+    }
+  }
   quay(root, material);
   skiffs(boats, material);
   const gate = kit(ramp, material),
@@ -423,6 +420,21 @@ export function ferry(ctx, group) {
       const { x, z, speed } = crossing(clock);
       ship.position.set(x, 0.043 * Math.sin(time * 1.4), z);
       ship.rotation.z = 0.004 * Math.sin(time * 0.81);
+      if (ctx.camera && (riding || Math.abs(s - berth) < 90)) {
+        riders ??= walkers(ctx, ship, true);
+        riders.begin();
+        for (const a of passengers) {
+          const floor = 2.13 - 0.48 * a.profile.height;
+          riders.draw(
+            a,
+            3.58 * a.side,
+            a.bay * 2.28,
+            (a.side * Math.PI) / 2 + 0.16 * Math.sin(a.bay),
+            time,
+            floor,
+          );
+        }
+      } else riders?.begin();
       boats.position.set(0, 0.13 * Math.sin(time), 18 * Math.sin(0.06 * time));
       wake.visible = Math.abs(speed) > 0.06;
       wake.rotation.y = speed < 0 ? Math.PI : 0;
@@ -450,6 +462,7 @@ export function ferry(ctx, group) {
     },
     dispose() {
       release();
+      riders?.dispose();
       root.removeFromParent();
       root.traverse((o) => {
         if (o.isInstancedMesh) {

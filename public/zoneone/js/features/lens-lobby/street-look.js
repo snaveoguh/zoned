@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // Tailored directly in the worker's rest pose. Mirrored seams, darts and
 // pleats are baked into the same weighted draw as the rest of each coat.
-export function streetLook(i, { attach, oval, box, cut }) {
+export function streetLook(i, { attach, oval, box, cut }, portrait = false) {
   const skull = 'Skull',
     chest = 'Spine',
     ink = 0x161523,
@@ -35,99 +35,102 @@ export function streetLook(i, { attach, oval, box, cut }) {
     ],
     face,
   );
-  cut(
-    skull,
-    0,
-    [
-      [1.558, 0.015, 0.027, 0.058],
-      [1.574, jaw, 0.062, 0.034],
-      [1.617, jaw + 0.011, 0.095, 0.013],
-      [1.661, 0.087, 0.103, 0.009],
-      [1.69, 0.084, 0.096, 0.008],
-      [1.735, 0.089, 0.108, 0.002],
-      [1.785, 0.077, 0.081],
-      [1.812, 0.022, 0.036],
-    ],
-    face,
-  );
-  // Profile wedge with darker underside.
-  patch(
-    skull,
-    face,
-    [0, 1.706, 0.106],
-    [-0.016, 1.641, 0.112],
-    [0, 1.647, 0.139],
-    [0.016, 1.641, 0.112],
-  );
-  patch(
-    skull,
-    0x733a33,
-    [-0.016, 1.641, 0.112],
-    [0, 1.647, 0.139],
-    [0.016, 1.641, 0.112],
-    [0, 1.636, 0.111],
-  );
-  // Quiet smile, broad grin, an asymmetric smirk and a stern set mouth.
-  const smile = [0.005, 0.012, 0.007, -0.002][i],
-    width = [0.025, 0.035, 0.027, 0.025][i];
-  const left = [-width, 1.605 + smile * (i === 2 ? -0.35 : 0.63), 0.104];
-  const right = [width, 1.605 + smile, 0.104];
-  patch(
-    skull,
-    female ? 0x992438 : 0x652634,
-    left,
-    [-0.006, 1.61, 0.113],
-    [0.001, 1.608, 0.114],
-    [0.008, 1.61, 0.113],
-    right,
-    [0, 1.595, 0.11],
-  );
-  patch(
-    skull,
-    female ? 0xdd5350 : 0x8f4640,
-    left,
-    [0, 1.604, 0.114],
-    right,
-    [0.008, 1.596, 0.112],
-    [-0.006, 1.596, 0.112],
-  );
-  cord(skull, ink, 0.00165, left, [0, 1.604, 0.115], right);
-  if (i === 1) {
+  if (!portrait) drawFeatures();
+  function drawFeatures() {
+    cut(
+      skull,
+      0,
+      [
+        [1.558, 0.015, 0.027, 0.058],
+        [1.574, jaw, 0.062, 0.034],
+        [1.617, jaw + 0.011, 0.095, 0.013],
+        [1.661, 0.087, 0.103, 0.009],
+        [1.69, 0.084, 0.096, 0.008],
+        [1.735, 0.089, 0.108, 0.002],
+        [1.785, 0.077, 0.081],
+        [1.812, 0.022, 0.036],
+      ],
+      face,
+    );
+    // Profile wedge with darker underside.
     patch(
       skull,
-      ink,
+      face,
+      [0, 1.706, 0.106],
+      [-0.016, 1.641, 0.112],
+      [0, 1.647, 0.139],
+      [0.016, 1.641, 0.112],
+    );
+    patch(
+      skull,
+      0x733a33,
+      [-0.016, 1.641, 0.112],
+      [0, 1.647, 0.139],
+      [0.016, 1.641, 0.112],
+      [0, 1.636, 0.111],
+    );
+    // Quiet smile, broad grin, an asymmetric smirk and a stern set mouth.
+    const smile = [0.005, 0.012, 0.007, -0.002][i],
+      width = [0.025, 0.035, 0.027, 0.025][i];
+    const left = [-width, 1.605 + smile * (i === 2 ? -0.35 : 0.63), 0.104];
+    const right = [width, 1.605 + smile, 0.104];
+    patch(
+      skull,
+      female ? 0x992438 : 0x652634,
       left,
-      [-0.016, 1.607, 0.115],
-      [0.015, 1.61, 0.116],
+      [-0.006, 1.61, 0.113],
+      [0.001, 1.608, 0.114],
+      [0.008, 1.61, 0.113],
       right,
-      [0.011, 1.597, 0.114],
-      [-0.014, 1.596, 0.114],
+      [0, 1.595, 0.11],
     );
     patch(
       skull,
-      0xffecd5,
-      [-0.026, 1.61, 0.115],
-      [-0.011, 1.607, 0.119],
-      [0.014, 1.61, 0.12],
-      [0.029, 1.616, 0.114],
-      [0.013, 1.603, 0.12],
-      [-0.01, 1.601, 0.119],
+      female ? 0xdd5350 : 0x8f4640,
+      left,
+      [0, 1.604, 0.114],
+      right,
+      [0.008, 1.596, 0.112],
+      [-0.006, 1.596, 0.112],
     );
-  } else
+    cord(skull, ink, 0.00165, left, [0, 1.604, 0.115], right);
+    if (i === 1) {
+      patch(
+        skull,
+        ink,
+        left,
+        [-0.016, 1.607, 0.115],
+        [0.015, 1.61, 0.116],
+        right,
+        [0.011, 1.597, 0.114],
+        [-0.014, 1.596, 0.114],
+      );
+      patch(
+        skull,
+        0xffecd5,
+        [-0.026, 1.61, 0.115],
+        [-0.011, 1.607, 0.119],
+        [0.014, 1.61, 0.12],
+        [0.029, 1.616, 0.114],
+        [0.013, 1.603, 0.12],
+        [-0.01, 1.601, 0.119],
+      );
+    } else
+      patch(
+        skull,
+        0xff9880,
+        [-0.006, 1.599, 0.114],
+        [0.008, 1.6, 0.114],
+        [0.002, 1.597, 0.115],
+      );
     patch(
       skull,
-      0xff9880,
-      [-0.006, 1.599, 0.114],
-      [0.008, 1.6, 0.114],
-      [0.002, 1.597, 0.115],
+      0xf9ac77,
+      [-0.004, 1.65, 0.137],
+      [0.002, 1.654, 0.136],
+      [0.005, 1.65, 0.136],
     );
-  patch(
-    skull,
-    0xf9ac77,
-    [-0.004, 1.65, 0.137],
-    [0.002, 1.654, 0.136],
-    [0.005, 1.65, 0.136],
-  );
+  }
   oval(skull, 0, 1.753, -0.016, 0.099, 0.077, 0.114, hair);
   for (const s of [-1, 1]) {
     const x = s * 0.036;
@@ -141,6 +144,7 @@ export function streetLook(i, { attach, oval, box, cut }) {
       ),
       trim,
     );
+    if (portrait) continue;
     // Arched lash and lower waterline bound a curved eye surface. Project
     // every inlay onto that same surface, including during the blink.
     const blink = 'Blink';

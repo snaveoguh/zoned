@@ -48,7 +48,7 @@ const wardrobe = [
   [0x222025, 0xe8e9f1, 0x325777, 0.81, 0x161517],
   [0x32405a, 0xdde5ff, 0x493241, 1.92, 0x9b8468],
 ];
-export function tailor(worker, keep, id, material, outfit) {
+export function tailor(worker, keep, id, material, outfit, portrait) {
   const [coat, shirt, tie, skin, hair] =
     outfit?.palette ?? wardrobe[id % wardrobe.length];
   const leather = 0x251f21,
@@ -130,6 +130,7 @@ export function tailor(worker, keep, id, material, outfit) {
     g.computeVertexNormals();
     attach(joint, g, c);
   }
+  let faceOffset;
   if (!outfit) {
     // Fold faces share the final skinned buffers. Avoid allocating thousands
     // of disposable Three geometries when a group enters the scene.
@@ -153,7 +154,11 @@ export function tailor(worker, keep, id, material, outfit) {
       indices.push(index, index + 1, index + 2);
     }
     const tools = { attach, oval, box, cut, triangle };
-    streetLook(id % 4, tools);
+    if (portrait) {
+      faceOffset = vertices.length / 3;
+      attach('Skull', portrait, 0x995137);
+    }
+    streetLook(id % 4, tools, !!portrait);
     finishing(id % 4, tools);
   } else {
     const face = new T.Color(0x975f44).multiplyScalar(skin);
@@ -363,6 +368,14 @@ export function tailor(worker, keep, id, material, outfit) {
   geo.setAttribute('color', new T.Float32BufferAttribute(tones, 3));
   geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(binding, 4));
   geo.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
+  if (portrait) {
+    // Indexed bind-space UVs keep the ink flush to the sculpt as it turns.
+    const uv = new T.BufferAttribute(new Float32Array(tones.length), 3);
+    const src = portrait.attributes.uv;
+    for (let i = 0; i < src.count; i++)
+      uv.setXYZ(faceOffset + i, src.getX(i), src.getY(i), 1);
+    geo.setAttribute('portraitUV', uv);
+  }
   geo.setIndex(indices);
   const actor = new T.SkinnedMesh(geo, material);
   actor.name = 'Lens staff ' + id;
