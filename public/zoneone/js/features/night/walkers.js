@@ -4,8 +4,9 @@ import { armSwing, cycle, solveLeg, stroll } from '../player/gait.js';
 
 // The four tailored cuts share geometry. Every active skeleton has an
 // independent stride, dye and silhouette from its street identity.
-function coat() {
+function coat(quay) {
   return new T.ShaderMaterial({
+    defines: quay ? { QUAY: 1 } : {},
     vertexColors: true,
     // The tailored cuffs and lash strips are single sheets, including
     // mirrored pieces with the opposite winding on the left side.
@@ -69,6 +70,12 @@ function coat() {
       vec3 reflective=trim*.8+color*.39;
       base=mix(color,mix(dyed,reflective,smoothstep(.68,.98,brightness)),garment);
       base=mix(base,mix(color,complexion,.82),skin);
+      #ifdef QUAY
+      // Preserve the eye whites and ink seams when tinting hair.
+      float strands=head*(1.-eyes)*(1.-skin)*smoothstep(1.706,1.76,rest.y)
+        *smoothstep(.016,.08,brightness);
+      base=mix(base,base*(.35+1.6*trim)+.085*dye,strands);
+      #endif
       surface=vec2(garment,eyes);
       gl_Position=projectionMatrix*mv;
     }`,
@@ -103,7 +110,22 @@ function coat() {
       float glint=pow(max(0.,dot(reflect(-E,N),normalize(vec3(-.3,.67,.8)))),21.);
       c+=glint*(.045+.53*surface.y)*vec3(.95,.76,.48);
       c*=.41+.59*smoothstep(.02,.48,rest.y);
+      #ifdef QUAY
+      // Hard shadows on the coats, softer cheek light, one warm rim
+      // against the cool water. Fade the internal ink before it aliases.
+      float key=dot(N,normalize(vec3(-.52,.69,.56)));
+      float feather=mix(.055,.175,soft)+.3*fwidth(key);
+      vec3 bands=vec3(.29,.245,.40)+vec3(.56,.52,.45)*smoothstep(-feather,feather,key)
+        +vec3(.43,.37,.21)*smoothstep(.59-feather,.59+feather,key);
+      vec3 paint=albedo*(bands+soft*.22*max(dot(N,E),0.));
+      paint+=vec3(.39,.26,.095)*smoothstep(.78,.95,edge)*smoothstep(.0,.65,key);
+      paint+=glint*(.035+.73*surface.y)*vec3(1.,.88,.72);
+      paint=mix(paint,vec3(.012,.008,.025),near*smoothstep(.88,.975,edge));
+      paint*=.55+.45*smoothstep(.015,.40,rest.y);
+      gl_FragColor=vec4(mix(paint,vec3(.075,.108,.151),smoothstep(15.,110.,length(eye))),-1.);
+      #else
       gl_FragColor=vec4(mix(c,vec3(.065,.102,.15),smoothstep(24.,145.,length(eye))),1.);
+      #endif
     }`,
   });
 }
@@ -183,7 +205,7 @@ function pose({ actor, parts: b }, a, time) {
   }
 }
 
-export function walkers(ctx, root) {
+export function walkers(ctx, root, quay = false) {
   const group = new T.Group();
   root.add(group);
   const capacity = ctx.quality?.low ? 24 : 32;
@@ -248,7 +270,7 @@ export function walkers(ctx, root) {
   return {
     begin() {
       if (source) {
-        pool[next].push(place(tailor(source, null, next, coat())));
+        pool[next].push(place(tailor(source, null, next, coat(quay))));
         if (++next === 4) {
           release(source);
           source = null;
@@ -266,7 +288,7 @@ export function walkers(ctx, root) {
       const index = used[style]++;
       if (!list[index]) {
         const actor = clone(list[0].actor);
-        actor.material = coat();
+        actor.material = coat(quay);
         const parts = Object.fromEntries(
           actor.skeleton.bones.map((b) => [b.name, b]),
         );
@@ -275,6 +297,10 @@ export function walkers(ctx, root) {
       const person = list[index],
         { actor } = person;
       actor.visible = true;
+      if (quay && actor.userData.characterId !== a.profile.id) {
+        actor.name = 'Quay · ' + a.profile.name;
+        actor.userData.characterId = a.profile.id;
+      }
       const down = a.down || 0;
       actor.position.set(X, floor + (a.lift || 0), Z);
       actor.rotation.set(-1.53 * down, heading, 0, 'YXZ');
@@ -293,6 +319,20 @@ export function walkers(ctx, root) {
         ['plain', 'stripe', 'check', 'border'].indexOf(a.profile.pattern),
       );
       pose(person, a, time);
+      if (quay && a.seated) {
+        const b = person.parts;
+        b.Pelvis.position.y = 0.565;
+        b.Spine.rotation.x += 0.12;
+        for (const side of [-1, 1]) {
+          const k = side > 0 ? 'R' : 'L';
+          const thigh = -1.44 + side * 0.032;
+          const calf = 1.48 + side * 0.124;
+          b[k + 'Hip'].rotation.set(thigh, side * 0.1, side * 0.075);
+          b[k + 'Knee'].rotation.x = calf;
+          b[k + 'Ankle'].rotation.x = -thigh - calf;
+          b[k + 'Elbow'].rotation.x -= 0.56;
+        }
+      }
       shadow.setMatrixAt(
         shadow.count++,
         matrix

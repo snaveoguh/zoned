@@ -1,4 +1,4 @@
-import { streetMaterial, tailor } from '../lens-lobby/commuters.js';
+import { walkers } from '../night/walkers.js';
 import * as T from 'three';
 import { character } from '../catalog/people.js';
 import {
@@ -255,79 +255,32 @@ export function crowd(ctx, group) {
       Math.atan2(z - endZ, y - endY),
     );
   }
-  // Four authored looks use the worker rig close up. Keep the rest of the
-  // quay on the instanced catalogue, including these four at long range.
-  const featured = new Map();
-  let clothMaterial,
-    loading = false,
-    released = false;
-  async function loadLooks() {
-    loading = true;
-    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
-      import('three/addons/loaders/GLTFLoader.js'),
-      import('three/addons/libs/meshopt_decoder.module.js'),
-    ]);
-    const { scene } = await new GLTFLoader()
-      .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync('./assets/player/worker.glb');
-    if (!released) {
-      clothMaterial = streetMaterial(ctx);
-      for (let n = 0; n < 4; n++) {
-        const look = tailor(scene, null, n, clothMaterial);
-        look.actor.name = 'Quay · ' + character(n).name;
-        look.actor.userData.characterId = n;
-        look.actor.layers.set(ctx.layers.EXTERIOR);
-        look.actor.visible = false;
-        look.actor.scale.setScalar([0.96, 1.01, 0.99, 1.04][n]);
-        group.add(look.actor);
-        featured.set(n, look);
-      }
-    }
-    scene.traverse((m) => {
-      if (m.isMesh) {
-        m.geometry.dispose();
-        m.material.dispose();
-        m.skeleton?.dispose();
-      }
-    });
-  }
-  function dress(a, t, hip, swing) {
-    if (!loading)
-      loadLooks().catch((e) => console.error('Quay clothing unavailable', e));
-    const hero = featured.get(a.profile.id);
-    if (!hero) return false;
-    const { actor, parts: b } = hero;
-    actor.visible = true;
-    actor.position.copy(portPoint(a.s, a.lane));
-    actor.rotation.y = a.heading - a.s / radius;
-    b.Pelvis.position.y = hip;
-    b.Spine.rotation.set(
-      0.034 + 0.011 * Math.cos(t * 2) - 0.17 * a.hit,
-      0.087 * swing,
-      0.026 * Math.sin(t),
-    );
-    b.Skull.rotation.set(
-      0.037 * Math.cos(2 * t),
-      -0.14 * swing + 0.045 * Math.sin(t),
-      0.032 * Math.cos(t),
-    );
-    for (const side of [-1, 1]) {
-      const k = side > 0 ? 'R' : 'L';
-      b[k + 'Shoulder'].rotation.set(
-        0.39 * side * swing - 0.078,
-        0,
-        0.167 * side,
-      );
-      b[k + 'Elbow'].rotation.x =
-        -0.18 -
-        0.14 * Math.abs(swing) -
-        (a.talk && side === 1 ? 0.42 + 0.32 * Math.sin(2.4 * t) : 0);
-      b[k + 'Hip'].rotation.x = -0.37 * side * swing;
-      b[k + 'Knee'].rotation.x = 0.05 + Math.max(0, -side * swing) * 0.36;
-      b[k + 'Ankle'].rotation.x =
-        -b[k + 'Knee'].rotation.x - b[k + 'Hip'].rotation.x;
+  // Keep the expensive facial inlays and independent skeletons in a
+  // bounded pool. The full quay population still travels between frames.
+  const close = ctx.camera && walkers(ctx, group, true);
+  const forward = new T.Vector3(),
+    nearby = [];
+  function dress(a, time) {
+    const p = portPoint(a.s, a.lane);
+    a.pace = a.speed && !a.talk ? 1 : 0;
+    // The gait clock belongs to the pedestrian, never to a pool slot.
+    a.offset = a.phase;
+    a.delay = time;
+    a.brace = Math.min(1, a.hit * 1.6);
+    a.angry = a.alarm;
+    const heading = a.heading - a.s / radius;
+    if (!close.draw(a, p.x, p.z, heading, time, p.y)) return false;
+    if (a.seated) {
+      base.makeRotationY(heading);
+      base.scale(obj.scale.set(1, a.profile.height * 0.98, 1));
+      base.setPosition(p);
+      stool();
     }
     return true;
+  }
+  function stool() {
+    part(soft, 0x584537, 0, 0.26, 0, 0.36, 0.54, 0.36);
+    part(soft, 0xb8a27e, 0, 0.48, 0, 0.39, 0.044, 0.39);
   }
   function render(a, t, distance) {
     const near = distance < 24;
@@ -358,28 +311,17 @@ export function crowd(ctx, group) {
     base.scale(obj.scale.set(width, height, 0.94 + width * 0.06));
     base.setPosition(portPoint(a.s, a.lane));
     part(shade, 0x070909, 0, 0.019, 0, 0.81, 1, 0.69);
-    if (
-      a.profile.id < 4 &&
-      !a.vendor &&
-      !seated &&
-      distance < 32 &&
-      dress(a, t, hip, swing)
-    )
-      return;
     // Beyond the stalls where hands and feet shrink below a pixel,
     // keep a walking silhouette with two legs, one tunic and a head.
     if (distance > 48) {
       if (!seated)
         for (const k of [-1, 1])
           limb(legs, k * 0.105, hip, 0, 0.07, k * 0.275 * swing, 0.187);
-      part(drape, cloth, 0, hip + 0.21, 0, 0.614, 0.673, 0.354);
-      part(soft, skin, 0, top + 0.141, 0, 0.231, 0.299, 0.238);
+      part(drape, cloth, 0, hip + 0.21, 0, 0.467, 0.665, 0.302);
+      part(soft, skin, 0, top + 0.141, 0, 0.192, 0.26, 0.214);
       return;
     }
-    if (seated) {
-      part(soft, 0x584537, 0, 0.26, 0, 0.36, 0.54, 0.36);
-      part(soft, 0xb8a27e, 0, 0.48, 0, 0.39, 0.044, 0.39);
-    }
+    if (seated) stool();
 
     for (const k of [-1, 1]) {
       const footZ = seated ? 0.43 : k * 0.275 * swing;
@@ -670,7 +612,9 @@ export function crowd(ctx, group) {
   }
   function update(dt, time, s) {
     local.length = 0;
-    for (const { actor } of featured.values()) actor.visible = false;
+    close?.begin();
+    nearby.length = 0;
+    if (close) ctx.camera.getWorldDirection(forward);
     for (const m of batches) m.count = 0;
     for (const a of people) {
       a.hit = Math.max(0, a.hit - dt * 3);
@@ -702,7 +646,23 @@ export function crowd(ctx, group) {
         a.heading +=
           Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-9 * dt));
       }
+      if (close && distance < 43) {
+        const q = portPoint(a.s, a.lane).sub(ctx.camera.position);
+        const depth = q.dot(forward);
+        // Prefer people ahead of the bonnet, including when driving in
+        // reverse or looking across both pavements from the market.
+        if (depth > -1) {
+          a.distance = distance;
+          a.priority = q.lengthSq() - 0.36 * depth * depth;
+          nearby.push(a);
+          continue;
+        }
+      }
       render(a, time, distance);
+    }
+    nearby.sort((a, b) => a.priority - b.priority);
+    for (const a of nearby) {
+      if (!dress(a, time)) render(a, time, a.distance);
     }
     if (market.stage < 3 && Math.abs(delta(stalls[market.stage], s)) < 105) {
       base.identity().setPosition(portPoint(stalls[market.stage], 7.42));
@@ -833,13 +793,7 @@ export function crowd(ctx, group) {
     return true;
   }
   function dispose() {
-    released = true;
-    for (const { actor } of featured.values()) {
-      actor.removeFromParent();
-      actor.geometry.dispose();
-      actor.skeleton.dispose();
-    }
-    clothMaterial?.dispose();
+    close?.dispose();
     for (const m of batches) {
       m.removeFromParent();
       m.geometry.dispose();
