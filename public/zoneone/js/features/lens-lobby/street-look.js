@@ -131,7 +131,7 @@ export function streetLook(i, { attach, oval, box, cut }, portrait = false) {
       [0.005, 1.65, 0.136],
     );
   }
-  oval(skull, 0, 1.753, -0.016, 0.099, 0.077, 0.114, hair);
+  oval(skull, 0, 1.753, -0.016, 0.099, 0.077, portrait ? 0.133 : 0.114, hair);
   for (const s of [-1, 1]) {
     const x = s * 0.036;
     oval(skull, 0.085 * s, 1.653, 0, 0.016, 0.03, 0.019, face);
