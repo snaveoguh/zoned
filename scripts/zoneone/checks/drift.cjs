@@ -9,7 +9,7 @@ module.exports = async ({ page, expect }) => {
     let visor = 0;
     for (let i = 0; i < position.count; i++) {
       if (
-        position.getZ(i) > 0.167 &&
+        position.getZ(i) < -0.167 &&
         position.getY(i) > 1.68 &&
         face.skeleton.bones[skinIndex.getX(i)].name === 'Skull'
       )
@@ -26,7 +26,7 @@ module.exports = async ({ page, expect }) => {
   });
   expect(
     result.visor > 18 && result.arms === 2 && result.poses === 2,
-    'Cap and fingerless gloves follow the rig with two hand morphs ' + JSON.stringify(result),
+    'Backwards cap and taped hands follow the rig with two hand morphs ' + JSON.stringify(result),
   );
 };
 module.exports.system = 'player';

@@ -9,11 +9,11 @@ function sculpt(skeleton, curl) {
     weights = [],
     index = [];
   const ink = 0x100e20,
-    leather = 0x302d43,
-    light = 0x534961,
-    skin = 0xdf875d,
-    edge = 0xffc080,
-    tape = 0xd4bca1;
+    leather = 0xad623e,
+    light = 0xc27a4b,
+    skin = 0xaf6340,
+    edge = 0xd98e59,
+    tape = 0xffe8c8;
   const color = new T.Color(),
     count = 12;
   for (const s of [-1, 1]) {
@@ -52,17 +52,21 @@ function sculpt(skeleton, curl) {
       );
     }
     tube([
-      [-0.018, -0.19, 0, 0.025, 0.025, leather, 0, 0, arm],
-      [-0.018, -0.05, 0, 0.033, 0.034, ink, 0, 0, arm],
-      [-0.012, -0.014, 0, 0.035, 0.038, ink, 0, 0, arm],
-      [0, 0, 0, 0.035, 0.038, ink],
+      [0, -0.318, 0, 0.03, 0.03, skin, 0, 0, arm],
+      [0, -0.27, 0, 0.041, 0.044, skin, 0, 0, arm],
+      [0, -0.19, 0, 0.038, 0.04, skin, 0, 0, arm],
+      [-0.004, -0.07, 0, 0.026, 0.03, skin, 0, 0, arm],
+      [0, -0.027, 0, 0.026, 0.032, skin, 0, 0, arm],
+      [0, -0.025, 0, 0.031, 0.034, ink, 0, 0, arm],
+      [0, -0.022, 0, 0.031, 0.034, tape, 0, 0, arm],
+      [0, 0, 0, 0.031, 0.035, tape],
       [0, 0.003, 0, 0.036, 0.039, tape],
       [0, 0.012, 0, 0.035, 0.04, tape],
       [0, 0.014, 0, 0.034, 0.041, ink],
       [0, 0.019, 0, 0.03, 0.04, leather],
       [0, 0.046, 0, 0.032, 0.051, leather],
       [0.001, 0.052, 0, 0.031, 0.052, light],
-      [0.001, 0.054, 0, 0.031, 0.052, ink],
+      [0.001, 0.054, 0, 0.031, 0.052, leather],
       [0.001, 0.057, 0, 0.031, 0.052, leather],
       [0.002, 0.085, 0, 0.027, 0.053, leather],
       [0.001, 0.097, 0, 0.019, 0.05, ink],
@@ -79,11 +83,11 @@ function sculpt(skeleton, curl) {
       let previous = 0;
       for (const [t, r, paint] of [
         [0, 1.08, leather],
-        [0.18, 1.06, leather],
+        [0.18, 1.06, skin],
         [0.21, 1.05, ink],
-        [0.24, 0.9, ink],
-        [0.25, 0.91, skin],
-        [0.43, 0.92, skin],
+        [0.24, 0.9, skin],
+        [0.25, 0.91, digit === 0 || digit === 2 ? tape : skin],
+        [0.43, 0.92, digit === 0 || digit === 2 ? tape : skin],
         [0.455, 0.94, skin],
         [0.47, 0.95, 0x803f3b],
         [0.486, 0.93, skin],

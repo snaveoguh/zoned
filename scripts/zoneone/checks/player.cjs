@@ -74,14 +74,14 @@ module.exports = async ({ page, frames, expect, setView }) => {
         )
           hem.add(Math.sign(x));
         if (
-          (name === 'LElbow' || name === 'RElbow') &&
-          y < .868 && Math.abs(x) > .214
+          (name === 'LShoulder' || name === 'RShoulder') &&
+          y < 1.115 && Math.abs(x) > .214
         )
           sleeves.add(name);
       }
-      return hem.size === 2 && sleeves.size === 2 && !!__z1.scene.getObjectByName('Five panel');
+      return hem.size === 2 && sleeves.size === 2 && __z1.ctx.state.worker.outfit === 'ink';
     }),
-    'Both shirt tails hang behind the hips, both sleeves reach the wrists and the cap is fitted',
+    'Both shirt tails hang behind the hips, both torn sleeves reach the elbows and the cap is fitted',
   );
   await page.keyboard.press('KeyV');
   // A barrel crop used to paint the centre of each wide edge solid black.

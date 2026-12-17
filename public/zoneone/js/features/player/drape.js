@@ -7,6 +7,15 @@ export function drape(mesh) {
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i);
     const joint = mesh.skeleton.bones[skinIndex.getX(i)].name;
+    if (joint.endsWith('Shoulder') && y < 1.17) {
+      folds.push({
+        i,
+        y,
+        x: position.getX(i),
+        z: position.getZ(i),
+        weight: Math.min(1.4, (1.17 - y) * 8),
+      });
+    }
     if (joint.endsWith('Elbow') || joint.endsWith('Knee')) {
       // Pin cuffs, shoulder caps, waistbands and shoe tops. Offset the
       // intermediate folds with phase lag along each continuous seam.

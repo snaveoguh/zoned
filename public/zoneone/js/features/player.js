@@ -1,5 +1,5 @@
 import { drawHands } from './player/hands.js';
-import { cel } from '../ink.js';
+import { outfit, dryInk } from './player/print.js';
 import {climbPose} from './lens-lobby/limits.js';
 // A skinned maintenance worker, driven by the existing motor and camera.
 import { bound, recovery, sprintPose } from './player/sprint.js';
@@ -20,7 +20,7 @@ function worn(ctx, canvas, hideChest) {
   const m = ctx.patchMaterial(
     new T.MeshStandardMaterial({
       vertexColors: true,
-      side: canvas ? T.DoubleSide : T.FrontSide,
+      side: T.DoubleSide,
       envMapIntensity: canvas ? 0.035 : 0.07,
       roughness: canvas ? 0.83 : 0.58,
     }),
@@ -74,7 +74,7 @@ function worn(ctx, canvas, hideChest) {
           : `#include <color_fragment>
 diffuseColor.rgb*=.92+.16*vnoise(restP.xy*330.+restP.z*99.);`,
       );
-    sh.fragmentShader = cel(runnerLight(sh.fragmentShader, canvas),true);
+    sh.fragmentShader = dryInk(runnerLight(sh.fragmentShader, canvas));
   };
   return m;
 }
@@ -124,8 +124,10 @@ registerSystem({
     state.loading = Promise.all([
       import('three/addons/loaders/GLTFLoader.js'),
       import('three/addons/libs/meshopt_decoder.module.js'),
+      fetch('./assets/player/runner.bin',{signal:AbortSignal.timeout(15000)})
+        .then(r=>r.ok?r.arrayBuffer():null).catch(()=>null),
     ])
-      .then(async ([{ GLTFLoader }, { MeshoptDecoder }]) => {
+      .then(async ([{ GLTFLoader }, { MeshoptDecoder }, print]) => {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
         const url = './assets/player/worker.glb';
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -136,14 +138,14 @@ registerSystem({
               signal: AbortSignal.timeout(15000),
             });
             if (!response.ok) throw new Error('Character download ' + response.status);
-            return await loader.parseAsync(await response.arrayBuffer(), './assets/player/');
+            return {asset:await loader.parseAsync(await response.arrayBuffer(), './assets/player/'), print};
           } catch (error) {
             if (attempt === 2) throw error;
             await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
           }
         }
       })
-      .then((asset) => {
+      .then(({asset,print}) => {
         if (disposed) return;
         const { scene } = asset;
         parts = {};
@@ -158,7 +160,10 @@ registerSystem({
           o.material.dispose();
           o.material = o.name === 'Canvas' ? cloth : skin;
         });
-        fitRunner(parts);
+        if(print) {
+          outfit(parts,print);
+          state.outfit='ink';
+        } else fitRunner(parts);
         fingers = drawHands(parts.Hands);
         // Keep the weave anchored while wind deforms the garment.
         const body = parts.Canvas.geometry;
@@ -308,19 +313,21 @@ registerSystem({
       );
       // Reset all axes, including those used by swimming.
       parts.Pelvis.rotation.set(0, yaw, 0);
+      // Drop one shoulder and turn against the hips, keeping the gaze forward.
+      const idleTilt = fp ? 0 : rest * (1 - c);
       parts.Spine.rotation.set(
         0.016 - 0.047 * walk + 0.015 * breath + bend - (0.006 + 0.008 * run) * spring,
-        -yaw * 0.81 - loose.turn - (0.092 + 0.081 * run) * counter * ahead - 0.072 * cut,
-        -loose.shoulder - 0.034 * Math.cos(phase - 0.19) * locomotion -
+        -.19 * idleTilt - yaw * 0.81 - loose.turn - (0.092 + 0.081 * run) * counter * ahead - 0.072 * cut,
+        -.078 * idleTilt - loose.shoulder - 0.034 * Math.cos(phase - 0.19) * locomotion -
           0.069 * lateral * move -
           (0.093 + 0.11 * run) * bank -
           0.064 * cut +
           0.033 * shift,
       );
       parts.Skull.rotation.set(
-        loose.nod - 0.33 * p.pitch - 0.53 * bend,
-        -0.32 * yaw + 0.032 * Math.sin(time * 0.7),
-        loose.shoulder * .72 + 0.074 * bank +
+        loose.nod - .054 * idleTilt - 0.33 * p.pitch - 0.53 * bend,
+        .155 * idleTilt - 0.32 * yaw + 0.032 * Math.sin(time * 0.7),
+        .116 * idleTilt + loose.shoulder * .72 + 0.074 * bank +
           0.028 * Math.cos(phase - 0.19) * locomotion +
           0.041 * cut -
           0.027 * shift,
@@ -419,7 +426,7 @@ registerSystem({
         arm.rotation.set(
           lerp(
             0.06 +
-              swing.shoulder * (1 - walk * (.28 + .09 * s)) +
+              s * .095 * idleTilt + swing.shoulder * (1 - walk * (.28 + .09 * s)) +
               0.035 * s * shift +
               0.022 * rest * Math.sin(time * 1.27 + s) -
               0.2 * c -
@@ -433,7 +440,7 @@ registerSystem({
           s * key(1, sip) * scoop - 0.095 * counter * run * (1 - scoop),
           s *
             lerp(
-              0.134 +
+              0.134 + .061 * s * idleTilt +
                 0.016 * breath + 0.012 * walk +
                 0.024 * s * shift +
                 0.085 * brace +
