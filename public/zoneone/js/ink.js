@@ -33,3 +33,39 @@ export function cel(fragment, isPlayer = false, mark = true) {
 `,
   );
 }
+
+// Inverse view distance varies linearly across a flat wall. Its second
+// difference isolates corners without drawing stripes on a receding road.
+// Draw on the near side only, so two neighbouring roofs share one contour.
+export const scenery = `
+float invZ(vec2 uv){
+  return max(.00001,streetInv[2].w*(texture(streetDepth,uv).r*2.-1.)+streetInv[3].w);
+}
+vec3 paintedWorld(vec2 uv,vec3 c){
+  float z=invZ(uv);
+  vec2 texel=1./vec2(textureSize(streetDepth,0));
+  vec2 pen=texel*clamp(1./texel.y*.00175,1.,3.);
+  vec2 dx=vec2(pen.x,0.),dy=vec2(0.,pen.y);
+  vec4 sampleZ=vec4(invZ(uv+dx),invZ(uv-dx),invZ(uv+dy),invZ(uv-dy));
+  vec4 edges=(z-sampleZ)/max(z,.0007);
+  float jump=max(max(edges.x,edges.y),max(edges.z,edges.w));
+  float corner=max(abs(edges.x+edges.y),abs(edges.z+edges.w));
+  float nearField=smoothstep(.0018,.029,z);
+  float silhouette=smoothstep(.032,.19,jump)*smoothstep(.018,.07,corner);
+  float fold=smoothstep(.004,.025,corner)*smoothstep(.001,.009,jump);
+  float line=max(silhouette,fold*.65)*(.48+.52*nearField);
+  // Preserve luminous signs and the soft atmospheric depth beyond the ink.
+  float y=dot(c,vec3(.24,.65,.11));
+  float paper=smoothstep(.23,.78,y);
+  float value=sqrt(max(y,0.));
+  float v=value*8.;
+  float tier=(floor(v)+smoothstep(.36,.64,fract(v)))/8.;
+  float wash=1.-paper;
+  float tone=mix(value,tier,.43*nearField*wash*smoothstep(.04,.13,value));
+  vec3 dye=mix(vec3(y),c,1.28);
+  dye*=mix(vec3(.80,.94,1.18),vec3(1.14,1.04,.87),smoothstep(.14,.61,value));
+  dye*=tone*tone/max(y,.0001);
+  dye+=vec3(.002,.003,.009)*wash;
+  vec3 ink=vec3(.0016,.0011,.005)+.032*c;
+  return mix(mix(dye,c,paper),ink,line*(1.-.74*paper));
+}`;

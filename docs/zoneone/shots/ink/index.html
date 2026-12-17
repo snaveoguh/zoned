@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zone One · Ink studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090d14;color:#edf1ed;font:16px system-ui}
+main{max-width:1600px;margin:auto;padding:2vw}
+header,nav,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between;margin:14px 0}
+strong{font-size:18px;letter-spacing:.08em}
+button,a{font:inherit;color:inherit;padding:8px 13px;border:1px solid #34414c;border-radius:4px;background:none;text-decoration:none;cursor:pointer}
+button[aria-pressed=true],a:hover{background:#a2efd1;color:#101a1b}
+figure{margin:0;position:relative;aspect-ratio:16/9;overflow:hidden;--split:36%}
+img,input,div{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+div{width:var(--split);border-right:2px solid white}
+div:after{content:'↔';position:absolute;right:-18px;top:48%;background:white;color:black;text-align:center;border-radius:50%;font:22px/34px system-ui;width:34px}
+input{opacity:0;cursor:ew-resize}
+figure:focus-within{outline:2px solid #a2efd1}
+small{background:#050913cf;position:absolute;top:12px;padding:6px 10px;font-weight:650;letter-spacing:.08em}
+footer{font-size:14px;color:#becbd1}
+</style>
+<main>
+<header><strong>ZONE ONE　/　INK STUDIES</strong><nav aria-label="Camera angle"></nav></header>
+<figure>
+<img id="new" alt="Illustrated lighting and contours">
+<img id="old" alt="Original game rendering">
+<div></div><small style="left:12px">BEFORE</small><small style="right:12px">INK</small>
+<input type="range" value="36" aria-label="Reveal previous rendering">
+</figure>
+<footer>Drag across the game capture to compare. <a>Play this district ↗</a></footer>
+</main>
+<script>
+const slider=document.querySelector('input'),figure=document.querySelector('figure');
+slider.oninput=()=>figure.style.setProperty('--split',slider.value+'%');
+['Kilima','Village street','Night Swim','Market street'].forEach((label,i)=>{
+ const btn=document.createElement('button');
+ btn.textContent=label;
+ document.querySelector('nav').append(btn);
+ btn.onclick=()=>{
+  for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',b===btn);
+  const place=i<2?'town':'city';
+  document.querySelector('#old').src=place+'before'+i%2+'.jpg';
+  document.querySelector('#new').src=place+'after'+i%2+'.jpg';
+  document.querySelector('a').href='/zoneone/?tour='+(i<2?'village':'night')+'&save=0&wake=0&gi=fast';
+ };
+});
+document.querySelector('button').click();
+</script>
+</html>

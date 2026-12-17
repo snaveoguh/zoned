@@ -1,4 +1,4 @@
-import { contours } from './ink.js';
+import { contours, scenery } from './ink.js';
 // ZONE ONE post pipeline (all HDR until the last pass):
 //   scene -> hdr (half float, MSAA, depth)
 //   volumetrics: raymarch the sun's own depth map through dusty air -> half-res, blurred
@@ -160,7 +160,8 @@ uniform sampler2D streetDepth;
 uniform mat4 streetProj, streetInv;
 uniform mat3 streetWorld;
 uniform vec3 streetEye;
-uniform float streetWet, nightStock;
+uniform float streetWet, nightStock, illustrated;
+${scenery}
 // Split-tone after AgX. Shift blue fluorescents toward verdigris, keep
 // sodium lamps and stop lights warm, let the hottest whites go neutral.
 vec3 nightPrint(vec3 rgb){
@@ -244,7 +245,7 @@ void main() {
   vec2 q = p * axes; float r2 = dot(q, q);
   float zoom = min(.6, min(axes.x, axes.y) * min(axes.x, axes.y));
   vec2 uv = (p * (1.0 - distort * r2) * (1.0 + distort * zoom)) * 0.5 + 0.5;   // barrel
-  vec2 dir = (uv - .5) * ca * r2 * (1.-.75*nightStock);
+  vec2 dir = (uv - .5) * (1.-illustrated) * ca * r2 * (1.-.75*nightStock);
 #if CA == 2
   vec3 c = vec3(scene(uv + dir).r, scene(uv).g, scene(uv - dir).b);
 #elif CA == 1
@@ -258,9 +259,11 @@ void main() {
   float e = texture(tExp, vec2(.5)).x;
   c = finiteLight(c) * e;
   // sensor: slight lift in shadows, cooler blacks (cheap CMOS)
-  c = inkLine(tHdr,uv,agx(c));
+  c = agx(c);
   c = mix(c, c * vec3(0.96, 1.0, 1.04), 0.4);
-  if(nightStock>0.) c=mix(c,nightPrint(c),nightStock);
+  if(nightStock>0.) c=mix(c,nightPrint(c),nightStock*(1.-.28*illustrated));
+  if(illustrated>.5 && texture(tHdr,uv).a>=0.) c=paintedWorld(uv,c);
+  c=inkLine(tHdr,uv,c);
   float vg = 1. - smoothstep(0.25, 1.25, length(p * vec2(1., 1.15)));
   c *= mix(1.0, vg, vig);
   // thirst: the edges of your vision going grey and soft
@@ -271,7 +274,7 @@ void main() {
   // Bound grain in display space. Linear noise used to clip individual
   // shadow channels to black before the sRGB transfer amplified the rest.
   c = srgb(clamp(c, 0., 1.));
-  c += mix(vec3(g.x), g, .22) * grain * (1.-.56*nightStock) * (0.35 + 0.65 * (1.0 - lumg));
+  c += mix(vec3(g.x), g, .22) * grain * (1.-.76*illustrated) * (1.-.56*nightStock) * (0.35 + 0.65 * (1.0 - lumg));
   c = clamp(c, 0., 1.) * (1.0 - fade);
   o = vec4(c, 1.);
 }`;
@@ -316,6 +319,7 @@ export class Post {
     this.lum = pass(LUM_FS, { t: { value: null }, fog: { value: null }, first: { value: 0 } });
     this.adapt = pass(ADAPT_FS, { avg: { value: null }, prev: { value: null }, dt: { value: 0 }, ev: { value: 0 }, speed: { value: 1.4 }, init: { value: 1 } });
     this.final = pass(FINAL_FS, {
+      illustrated: { value: new URLSearchParams(globalThis.location?.search).get("style") === "classic" ? 0 : 1 },
       streetDepth: { value: null }, streetEye: {value:new THREE.Vector3()}, streetWorld:{value:new THREE.Matrix3()},
       streetProj:{value:new THREE.Matrix4()}, streetInv:{value:new THREE.Matrix4()}, streetWet:{value:0}, nightStock:{value:0},
       tHdr: { value: null }, tFog: { value: null }, tBloom: { value: null }, tExp: { value: null }, bloomK: { value: 0.03 },

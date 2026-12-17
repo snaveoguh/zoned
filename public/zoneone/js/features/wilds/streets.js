@@ -194,7 +194,14 @@ export function streets(ctx) {
    float on=step(.68-.24*frontage,id)*step(.18,bay);
    float weather=brokenGrain(wall,uv*.29,col.rg*13.).r;
    float streak=texture2D(metal,uv*vec2(.85,.053)).g;
-   c*=.48+.9*weather+.36*streak;
+   // Separate the sun-facing planes from the cool return walls, then lay
+   // the window ink over that wash. Use local metres so the glints stay
+   // attached to each facade when the streaming window moves.
+   float key=step(.12,dot(normal,vec3(-.73,.32,.48)));
+   c*=mix(vec3(.52,.69,1.07),vec3(1.21,1.11,.88),key);
+   c*=.58+.58*weather+.23*streak;
+   float hood=smoothstep(.86,.88,cell.y)*(1.-smoothstep(.97,.98,cell.y));
+   c*=1.-hood*.38;
    if(kind==5.){
      vec2 brick=uv*vec2(2.1,5.3);brick.x+=.5*mod(floor(brick.y),2.);
      c*=.68+.32*step(.047,min(fract(brick.x),fract(brick.y)));
@@ -205,7 +212,14 @@ export function streets(ctx) {
    float blinds=1.-step(.65,fract(cell.y*13.))*step(cell.y,bay)*.48;
    float mullion=step(.025,e.x)*step(.014,abs(cell.y-.74));
    pane+=blinds*(.26+.55*id)*on*mix(vec3(1.,.57,.24),vec3(.23,.75,.96),step(.58,bay));
-   c=mix(c,pane*(.18+.82*mullion),glass);
+   float sheen=fract((uv.x+.39*uv.y)*.099+col.b);
+   float slash=step(.78,sheen)*step(sheen,.856)+step(.885,sheen)*step(sheen,.9);
+   pane+=vec3(.062,.115,.14)*slash*(1.-on*.78);
+   float frame=max(e.x-ww,e.y-wh);
+   float nib=(1.-smoothstep(.007,.024,abs(frame)))*(1.-frontage)*step(.5,kind)*step(kind,6.)*(1.-smoothstep(22.,62.,dist));
+   if(kind==3. && cell.y>.54)nib=0.;
+   c=mix(c,pane*(.09+.91*mullion),glass);
+   c=mix(c,vec3(.004,.006,.018),nib);
    c+=.051*pow(max(0.,1.-abs(dot(normal,eye))),3.);
    c*=.64+.25*grain+.21*smoothstep(0.,3.,uv.y);
  }
