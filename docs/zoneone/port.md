@@ -19,3 +19,9 @@ of the quay shader, with the span stitched to the same vertex spacing and
 the stays and lamp rails batched into one instanced mesh. Both are original
 procedural geometry, adding two draw calls while visible. The optional water
 taxi still works. The port node tests raycast both lanes and the junction.
+
+### Bell divers
+
+The seaward edge of Salt Quay has forty roaming mechanical observers. They swivel toward people within 12 m. A wanted player within 26 m draws the nearby observer into pursuit along the kerb. Its claws lift during pursuit. These patrols observe and follow only. Combat and damage are handled by other systems.
+
+All geometry and materials are original code in `port/patrol.js`. Two instanced draws cover bodies and articulated claws. Only units within 108 m of the player along the quay are drawn. GPU frame cost has not been measured separately. The patrol uses the usual port entry and requires no extra controls.

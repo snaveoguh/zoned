@@ -1,3 +1,4 @@
+import { patrol } from './port/patrol.js';
 import { harbourSpan } from './port/link.js';
 import { mechanic } from './port/mechanic.js';
 import * as T from 'three';
@@ -74,7 +75,7 @@ registerSystem({
       originalSea,
       removeSpan,
       approaching = false;
-    let people, stalls, engineer, boat, removeQuay, removeReturn, streetY;
+    let sentries, people, stalls, engineer, boat, removeQuay, removeReturn, streetY;
     const info = (state.port = {
       inside: false,
       s: 0,
@@ -106,6 +107,7 @@ registerSystem({
       stalls = market(ctx, group);
       engineer = mechanic(ctx, group);
       people = crowd(ctx, group);
+      sentries = patrol(ctx, group);
       boat = ferry(ctx, group);
       group.traverse((o) => o.layers.set(ctx.layers.EXTERIOR));
       ctx.scene.add(group);
@@ -251,6 +253,7 @@ registerSystem({
         stalls.update(dt, time, s);
         engineer.update(dt, time, s);
         people.update(dt, time, s);
+        sentries.update(dt, time, s);
         boat.update(dt, time, s);
         return;
       }
@@ -291,6 +294,7 @@ registerSystem({
       stalls.update(dt, time, s);
       engineer.update(dt, time, s);
       people.update(dt, time, s);
+      sentries.update(dt, time, s);
       boat.update(dt, time, s);
     };
     let resume = false;
@@ -323,6 +327,7 @@ registerSystem({
       removeSign();
       boat?.dispose();
       people?.dispose();
+      sentries?.dispose();
       stalls?.dispose();
       engineer?.dispose();
       removeSpan?.();
